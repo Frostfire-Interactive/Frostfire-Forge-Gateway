@@ -22,6 +22,8 @@ export function showStaffTools(ids: unknown): void {
   // a tooltip shown for one of its buttons goes with it
   if (old) { hideItemTooltip(); old.remove(); }
   setAllowedStaffTools(ids);
+  // No staff bar on a phone or tablet.
+  if (window.matchMedia("(hover: none) and (pointer: coarse)").matches) return;
   const groups = staffToolGroups(ids);
   if (!groups.length) return;
 
