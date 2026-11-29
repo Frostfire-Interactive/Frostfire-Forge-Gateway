@@ -6523,7 +6523,7 @@ body.tiny-landscape .notification {
 #virtual-mount-button {
   position: fixed;
   bottom: 16px;
-  right: calc(90px + var(--staff-bar));
+  right: 90px;
   left: auto;
   width: 70px !important;
   height: 70px !important;
