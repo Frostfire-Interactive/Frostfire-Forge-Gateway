@@ -4,6 +4,7 @@ import { config } from "../web/global.js";
 import { getCachedImage } from "./images.js";
 import { setupItemTooltip } from "./tooltip.js";
 import { applyItemFrame } from "./itemframe.js";
+import { expectAuction } from "./auction.js";
 
 export interface QuestObjectiveDef {
   id: number;
@@ -336,9 +337,15 @@ export function isInnkeeper(npcId: number): boolean {
   return (npc as any)?.innkeeper === true;
 }
 
-/** Interactable when the NPC has gossip to share, quest business, things to sell, or an inn. */
+/** Whether the NPC runs an auction house (the server says so when it sends the NPC). */
+export function isAuctioneer(npcId: number): boolean {
+  const npc = (Cache.getInstance().npcs || []).find((n: any) => Number(n.id) === Number(npcId));
+  return (npc as any)?.auctioneer === true;
+}
+
+/** Interactable when the NPC has gossip to share, quest business, things to sell, an inn, or an auction house. */
 export function canInteractWith(npcId: number): boolean {
-  return hasGossip(npcId) || hasQuestBusiness(npcId) || isVendor(npcId) || isInnkeeper(npcId);
+  return hasGossip(npcId) || hasQuestBusiness(npcId) || isVendor(npcId) || isInnkeeper(npcId) || isAuctioneer(npcId);
 }
 
 /** Talks to the nearest NPC in reach. True when there was one to talk to. */
@@ -353,8 +360,17 @@ export function tryInteractNpc(): boolean {
     }
   });
   state.lastNpcId = state.nearestNpcId;
-  sendRequest({ type: "NPC_INTERACT", data: { npcId: state.nearestNpcId } });
+  talkTo(state.nearestNpcId);
   return true;
+}
+
+/** Sends the talk to an NPC. An auctioneer answers with its auction house, which is waited for first so the window opens when it arrives. */
+function talkTo(npcId: number) {
+  if (isAuctioneer(npcId)) {
+    const npc = (Cache.getInstance().npcs || []).find((n: any) => Number(n.id) === Number(npcId));
+    expectAuction(npcId, (npc as any)?.name ?? null);
+  }
+  sendRequest({ type: "NPC_INTERACT", data: { npcId } });
 }
 
 const isTouchDevice = () =>
@@ -392,7 +408,7 @@ export function tryTapInteractNpcAt(worldX: number, worldY: number): boolean {
     if (Math.hypot(px - Number(npc.position.x), py - Number(npc.position.y)) > NPC_INTERACT_RADIUS) return false;
   }
   state.lastNpcId = id;
-  sendRequest({ type: "NPC_INTERACT", data: { npcId: id } });
+  talkTo(id);
   return true;
 }
 

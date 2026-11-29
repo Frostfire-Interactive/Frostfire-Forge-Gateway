@@ -99,6 +99,7 @@ import { createInvitationPopup, createDungeonSizePopup } from "./invites.ts";
 import { selectedPlayerOf, setFarPartyTarget, setFarPartyTargetAnim, setPartyTarget } from "./partytarget.ts";
 import { showTrade, closeTrade } from "./trade.ts";
 import { showVendor, closeVendor, refreshVendor } from "./vendor.ts";
+import { showAuctionList, showAuctionMine, auctionAnswer, refreshAuction } from "./auction.ts";
 import { setMailboxes, showMail, mailSent, setUnreadMail, closeMail, refreshMail } from "./mail.ts";
 import { applyGatherSpawn, applyGatherDespawn, clearGatherNodes, heldGatherNodes, dropGatherNodesNotResent } from "./gathering.ts";
 import { applyFishing, clearFishing, setFishingTiles } from "./fishing.ts";
@@ -155,7 +156,7 @@ import {
   flushInventorySlots,
 } from "./ui.ts";
 import { updateXp } from "./xp.ts";
-import { createNPC, reinitNpcSprite, sellsThings } from "./npc.ts";
+import { createNPC, NPC_LONGEST_ARRIVAL_MS, npcsFadedIn, reinitNpcSprite, sellsThings } from "./npc.ts";
 import { applyCreatureSpawn, applyCreatureDespawn, applyCreatureMove, applyCreatureState, applyCreatureHealth, applyCreatureCombatText, applyCreatureTap, applyCreatureLootable, applyCreatureXp, applyCreatureCast, applyCreatureCastEnd, applyCreatureAuras, clearCreatures, parseCreatureTarget, creaturePositionFor } from "./creature.ts";
 import { CREATURE_MOVE_HEADER, decodeCreatureMoves } from "./creaturemoves.ts";
 import { POSE_DATAGRAM_HEADER, applyPoseDatagram, applyPoseUpdate, faceArrival, poseMark, reapplyPose, sheetPoseState } from "./posepacket.ts";
@@ -2290,6 +2291,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         if (updatedNpc.vendor !== undefined || updatedNpc.vendor_items !== undefined) liveNpc.vendor = sellsThings(updatedNpc);
         // The same for an inn it was just given, or no longer keeps.
         if (updatedNpc.innkeeper !== undefined) liveNpc.innkeeper = updatedNpc.innkeeper === true;
+        // And for an auction house.
+        if (updatedNpc.auctioneer !== undefined) liveNpc.auctioneer = updatedNpc.auctioneer === true;
         // What it plays, if it is a sound NPC (npcsounds.ts).
         if (updatedNpc.sound_npc !== undefined) {
           liveNpc.sound_npc = updatedNpc.sound_npc === true;
@@ -2331,6 +2334,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           gossip: updatedNpc.gossip || "",
           vendor: sellsThings(updatedNpc),
           innkeeper: updatedNpc.innkeeper === true,
+          auctioneer: updatedNpc.auctioneer === true,
           sound_npc: updatedNpc.sound_npc === true,
           sound: updatedNpc.sound ?? null,
           sound_radius: updatedNpc.sound_radius ?? 0,
@@ -2597,6 +2601,18 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     case "VENDOR_CLOSED": {
       closeVendor();
       if (data?.message) showNotification(data.message, true, false);
+      break;
+    }
+    case "AUCTION_LIST": {
+      showAuctionList(data);
+      break;
+    }
+    case "AUCTION_MINE": {
+      showAuctionMine(data);
+      break;
+    }
+    case "AUCTION_ANSWER": {
+      auctionAnswer(data);
       break;
     }
     case "MAILBOXES": {
@@ -4903,6 +4919,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         rebuildInventoryGrid();
         // Consumables on the hotbar show how many are left.
         refreshHotbarItems();
+        // What can be listed at an open auction house follows the bags.
+        refreshAuction();
       }
       break;
     case "BAGS": {
@@ -5879,6 +5897,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       // What can be afforded at an open vendor follows the coins, and so does what a mail costs.
       refreshVendor();
       refreshMail();
+      refreshAuction();
       break;
     }
     case "MAP_CHUNK": {
@@ -6032,7 +6051,8 @@ if (version) {
   const versionText = document.createElement("div");
   versionText.style.position = "fixed";
   versionText.style.bottom = "5px";
-  versionText.style.right = "10px";
+  // clear of the staff bar while it shows (--staff-bar, game.css)
+  versionText.style.right = "calc(10px + var(--staff-bar, 0px))";
   versionText.style.fontSize = "14px";
   versionText.style.color = "rgba(255, 255, 255, 0.5)";
   versionText.style.zIndex = "1000";
@@ -6074,10 +6094,29 @@ function waitForInitialFrames(timeoutMs: number): Promise<void> {
   });
 }
 
+/**
+ * Waits for the NPCs to come in (their sprites loaded and their fades done), or `timeoutMs`. Held over two frames in a
+ * row: an NPC whose sprite has just loaded starts its fade only when the next frame draws it.
+ */
+function waitForNpcsFadedIn(timeoutMs: number): Promise<void> {
+  return new Promise((resolve) => {
+    const until = performance.now() + timeoutMs;
+    let settledFrames = 0;
+    const check = () => {
+      const now = performance.now();
+      settledFrames = npcsFadedIn(cache?.npcs || [], now) ? settledFrames + 1 : 0;
+      if (settledFrames >= 2 || now >= until) resolve();
+      else requestAnimationFrame(check);
+    };
+    requestAnimationFrame(check);
+  });
+}
+
 async function hideLoadingScreen() {
   const { loadingScreen, progressBar, progressBarContainer } = await import('./ui.js');
 
   await waitForInitialFrames(5000);
+  await waitForNpcsFadedIn(NPC_LONGEST_ARRIVAL_MS);
 
   const isMobile = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
   if (isMobile) {

@@ -410,7 +410,7 @@ interface Palette {
   halo: [string, string, string]; spill: [string, string, string];
   rune: string; runeBleed: string; sparkHead: string; sparkTail: string; boltEdge: string; boltCore: string;
   wisp: string; wispBright: string; mote: string; moteBright: string;
-  rimGlow?: HTMLCanvasElement; stepGlow?: HTMLCanvasElement; runeCut?: HTMLCanvasElement;
+  rimGlow?: HTMLCanvasElement; stepGlow?: HTMLCanvasElement; runeCut?: HTMLCanvasElement; runeLit?: RuneSprite[];
   night?: { key: string; pool: HTMLCanvasElement; open: HTMLCanvasElement };
 }
 const palettes = new Map<string, Palette>();
@@ -449,8 +449,35 @@ function paletteOf(portal: PlacedPortal): Palette {
     p.rimGlow ??= tinted(rimMask, p.rim);
     p.stepGlow ??= tinted(stepMask, p.rim);
     p.runeCut ??= cutRunes(p.rim);
+    p.runeLit ??= litRunes(p);
   }
   return p;
+}
+
+// How much of a lit rune's light bleeds out of its cut onto the stone round it.
+const RUNE_BLEED = 0.35;
+// A rune lit in a portal's colour at full strength, the light bleeding from its cut round it, on a canvas of its own
+// at (x, y) of the arch: a frame lays it on at the rune's brightness in one draw.
+interface RuneSprite { along: number; canvas: HTMLCanvasElement; x: number; y: number }
+function litRunes(pal: Palette): RuneSprite[] {
+  const sprites: RuneSprite[] = [];
+  for (const rune of runes) {
+    const all = [...rune.pixels, ...rune.rim];
+    if (!all.length) continue;
+    let x0 = W, y0 = H, x1 = 0, y1 = 0;
+    for (const j of all) { const x = j % W, y = (j - x) / W; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    const canvas = document.createElement("canvas");
+    canvas.width = x1 - x0 + 1; canvas.height = y1 - y0 + 1;
+    const g = canvas.getContext("2d");
+    if (!g) continue;
+    g.fillStyle = pal.rune;
+    for (const j of rune.pixels) g.fillRect(j % W - x0, (j - (j % W)) / W - y0, 1, 1);
+    g.globalAlpha = RUNE_BLEED;
+    g.fillStyle = pal.runeBleed;
+    for (const j of rune.rim) g.fillRect(j % W - x0, (j - (j % W)) / W - y0, 1, 1);
+    sprites.push({ along: rune.along, canvas, x: x0, y: y0 });
+  }
+  return sprites;
 }
 
 // A light on the arch in one colour: the mask's shape and strength, the colour's hue.
@@ -536,11 +563,15 @@ function wakeFor(p: { x: number; foot: number }, now: number): Wake {
   return w;
 }
 
-/** The light the portals cast on the ground round their foot, under everyone. */
-export function renderDungeonPortalGround(ctx: CanvasRenderingContext2D, now: number): void {
+/** The light the portals cast on the ground round their foot, under everyone; only near the view (`inView`, map
+ *  pixels), though every portal's clock runs on. */
+export function renderDungeonPortalGround(ctx: CanvasRenderingContext2D, now: number, inView: (x: number, y: number) => boolean = () => true): void {
   const pulse = 0.5 + 0.5 * Math.sin(now / 1000 * 2.2);
-  for (const p of placed()) {
-    const awake = wakeFor(p, now).level, { spill: tone } = paletteOf(p);
+  const all = placed(), near = new Set(portalsInView(all, inView, H));
+  for (const p of all) {
+    const awake = wakeFor(p, now).level;
+    if (!near.has(p)) continue;
+    const { spill: tone } = paletteOf(p);
     // Soft light spilling over the step onto the ground in front: brightest at the step, fading out.
     const a = 0.2 + 0.06 * pulse + 0.14 * awake, rx = W * 0.6, ry = 12;
     ctx.save();
@@ -556,12 +587,13 @@ export function renderDungeonPortalGround(ctx: CanvasRenderingContext2D, now: nu
   }
 }
 
-/** The portals, standing among the characters: drawn in depth order with them, at their foot. */
-export function standingDungeonPortals(ctx: CanvasRenderingContext2D, now: number): Array<{ feet: number; draw: () => void }> {
+/** The portals near the view (`inView`, map pixels), standing among the characters: drawn in depth order with them,
+ *  at their foot. */
+export function standingDungeonPortals(ctx: CanvasRenderingContext2D, now: number, inView: (x: number, y: number) => boolean = () => true): Array<{ feet: number; draw: () => void }> {
   lit = [];
   const portals = placed();
   updatePeeks(portals);
-  return portals.map((p) => ({ feet: p.foot, draw: () => drawPortal(ctx, p.x, p.foot, now / 1000, pictureFor(p, now), wakeFor(p, now), paletteOf(p), transit.flashOf(p.name, now)) }));
+  return portalsInView(portals, inView, H).map((p) => ({ feet: p.foot, draw: () => drawPortal(ctx, p.x, p.foot, now / 1000, pictureFor(p, now), wakeFor(p, now), paletteOf(p), transit.flashOf(p.name, now)) }));
 }
 
 /** A light drawn so far this frame at night on the layers over the scene: whose foot it stands at, how far to each side
@@ -859,15 +891,98 @@ function hash(n: number): number {
   const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return v - Math.floor(v);
 }
-// Smooth noise in [0, 1): the smoke carried round in the vortex.
-function noise(x: number, y: number): number {
+// The noise's corner values for whole x and y from 0 to LATTICE - 1, worked out once: the vortex samples near 40.
+const LATTICE = 128;
+let lattice: Float64Array | null = null;
+const corner = (a: number, b: number): number => hash(a * 57.31 + b * 113.7);
+function latticeOf(): Float64Array {
+  if (!lattice) {
+    lattice = new Float64Array(LATTICE * LATTICE);
+    for (let a = 0; a < LATTICE; a++) for (let b = 0; b < LATTICE; b++) lattice[a * LATTICE + b] = corner(a, b);
+  }
+  return lattice;
+}
+/** Smooth noise in [0, 1): the smoke carried round in the vortex. */
+export function noise(x: number, y: number): number {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
   const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-  const at = (a: number, b: number) => hash(a * 57.31 + b * 113.7);
-  const upper = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * sx;
-  const lower = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * sx;
+  let c00: number, c10: number, c01: number, c11: number;
+  if (ix >= 0 && iy >= 0 && ix < LATTICE - 1 && iy < LATTICE - 1) {
+    const t = latticeOf(), i = ix * LATTICE + iy;
+    c00 = t[i]!; c10 = t[i + LATTICE]!; c01 = t[i + 1]!; c11 = t[i + LATTICE + 1]!;
+  } else {
+    c00 = corner(ix, iy); c10 = corner(ix + 1, iy); c01 = corner(ix, iy + 1); c11 = corner(ix + 1, iy + 1);
+  }
+  const upper = c00 + (c10 - c00) * sx;
+  const lower = c01 + (c11 - c01) * sx;
   return upper + (lower - upper) * sy;
 }
+
+/** The swirl's light over one pixel of the far side: mixed toward the rim's colour by `streak` then `k`, and toward
+ *  the eye's by `eye` then `edge`, laid on as one. Each channel comes out as the far side's times the `keep` returned,
+ *  plus what is written into `add`. */
+export function lightOver(rim: readonly number[], core: readonly number[], streak: number, k: number, eye: number, edge: number, add: Float64Array): number {
+  for (let c = 0; c < 3; c++) {
+    const r = rim[c]!, e = core[c]!;
+    add[c] = ((r * streak * (1 - k) + r * k) * (1 - eye) + e * eye) * (1 - edge) + e * edge;
+  }
+  return (1 - streak) * (1 - k) * (1 - eye) * (1 - edge);
+}
+const lightAdd = new Float64Array(3);
+
+/** The portals near the view, judged at the middle of each arch `height` high; the rest are not drawn. */
+export function portalsInView<P extends { x: number; foot: number }>(portals: readonly P[], inView: (x: number, y: number) => boolean, height: number): P[] {
+  return portals.filter((p) => inView(p.x, p.foot - height / 2));
+}
+
+// What of the swirl at each pixel of the opening holds still from frame to frame, worked out once the arch has loaded:
+// where the pixel is, its angle wound round (as cos and sin), how far out it samples the smoke, how the far side is
+// shaded there, the streaks' strength, how much of the rim's colour reaches it (`fixed` on the opening's edge, where
+// all of it does), and the eye's brightness.
+interface Vortex {
+  n: number; px: Int16Array; py: Int16Array; cos: Float64Array; sin: Float64Array; rx: Float64Array; ry: Float64Array;
+  shade: Float64Array; streak: Float64Array; rimK: Float64Array; fixed: Uint8Array; core: Float64Array;
+}
+let vortex: Vortex | null = null;
+function vortexOf(): Vortex | null {
+  if (vortex || !opening) return vortex;
+  const cx = (openBox.left + openBox.right + 1) / 2, cy = (openBox.top + openBox.bottom + 1) / 2;
+  const ax = (openBox.right - openBox.left + 1) / 2, ay = (openBox.bottom - openBox.top + 1) / 2;
+  const at: number[] = [];
+  for (let py = openBox.top; py <= openBox.bottom; py++) for (let px = openBox.left; px <= openBox.right; px++) if (opening[py * W + px]) at.push(py * W + px);
+  const n = at.length;
+  const v: Vortex = {
+    n, px: new Int16Array(n), py: new Int16Array(n), cos: new Float64Array(n), sin: new Float64Array(n), rx: new Float64Array(n), ry: new Float64Array(n),
+    shade: new Float64Array(n), streak: new Float64Array(n), rimK: new Float64Array(n), fixed: new Uint8Array(n), core: new Float64Array(n),
+  };
+  at.forEach((i, j) => {
+    const px = i % W, py = (i - px) / W, m = opening![i]!;
+    const dx = (px + 0.5 - cx) / ax, dy = (py + 0.5 - cy) / ay;
+    const r = Math.min(1, Math.sqrt(dx * dx + dy * dy));
+    const theta = Math.atan2(dy, dx);
+    // Turning as one, its inner parts wound further round; the far side seen down a tunnel.
+    const wind = VORTEX_WIND * (1 - r) ** 1.5;
+    const rr = r ** VORTEX_DEPTH;
+    v.px[j] = px; v.py[j] = py;
+    v.cos[j] = Math.cos(theta + wind); v.sin[j] = Math.sin(theta + wind);
+    v.rx[j] = (rr * ax) / 6; v.ry[j] = (rr * ay) / 6;
+    // Seen through the portal's light: the far side darkens toward the eye.
+    v.shade[j] = 0.45 + 0.55 * Math.min(1, r * 1.3);
+    // Streaks of light along the way it pours, strongest inward.
+    const band = 0.5 + 0.5 * Math.sin(3 * (theta + wind - STREAK_LEAN * Math.log(r + 0.04)));
+    v.streak[j] = band ** 4 * (0.2 + 0.6 * (1 - r));
+    // The portal's colour at the rim, fading into the opening.
+    const d = rimDist ? rimDist[i]! : 255;
+    v.fixed[j] = m === 2 ? 1 : 0;
+    v.rimK[j] = m === 2 ? 1 : Math.max(0, 1 - d / RIM_REACH);
+    // The bright eye of the vortex.
+    v.core[j] = Math.exp(-((r / 0.22) ** 2));
+  });
+  vortex = v;
+  return v;
+}
+// The far side's waver at this frame, by row, column and the two diagonals of the opening.
+let waverRow = new Float64Array(0), waverCol = new Float64Array(0), waverDiag = new Float64Array(0), waverAnti = new Float64Array(0);
 // The vortex: how far it turns per beat of the portal's clock, how fast the far side is drawn into the
 // eye (doublings in size per beat), and how much its inner parts are wound round past the outer.
 const VORTEX_TURN = 0.7, VORTEX_PULL = 0.3, VORTEX_WIND = 1.6;
@@ -907,10 +1022,12 @@ function drawPortal(ctx: CanvasRenderingContext2D, x: number, foot: number, t: n
   if (frame.width !== FW || frame.height !== H * D) { frame.width = FW; frame.height = H * D; wake.frameData = undefined; }
   const g = frame.getContext("2d");
   if (!g) return;
+  // (made clear; only the opening's pixels are written, every frame, so the rest stay clear)
   const frameData = wake.frameData ??= g.createImageData(FW, H * D);
   const out = frameData.data;
-  out.fill(0);
   const opacity = Math.round(255 * OPENING_ALPHA);
+  const v = vortexOf();
+  if (!v) return;
 
   // The swirl turns round the middle of the opening; it reaches the rim at r = 1.
   const cx = (openBox.left + openBox.right + 1) / 2, cy = (openBox.top + openBox.bottom + 1) / 2;
@@ -920,8 +1037,6 @@ function drawPortal(ctx: CanvasRenderingContext2D, x: number, foot: number, t: n
   const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
   // The portal's own clock: the swirl, sparks, lightning and wisps all hurry as it wakes.
   const awake = wake.level, sp = wake.phase, ws = t * WAVER_SPEED;
-  const mix = (rgb: [number, number, number], to: readonly number[], k: number): [number, number, number] =>
-    [rgb[0] + (to[0]! - rgb[0]) * k, rgb[1] + (to[1]! - rgb[1]) * k, rgb[2] + (to[2]! - rgb[2]) * k];
 
   // The far side pours into the eye without end: two copies of it, one twice the other's size, each
   // shrinking inward and fading out before it starts again from the rim.
@@ -929,55 +1044,57 @@ function drawPortal(ctx: CanvasRenderingContext2D, x: number, foot: number, t: n
     const phase = (sp * VORTEX_PULL + offset) % 1;
     return { scale: 2 ** phase, weight: 1 - Math.abs(2 * phase - 1) };
   });
-  const turn = sp * VORTEX_TURN;
-  for (let py = openBox.top; py <= openBox.bottom; py++) {
-    for (let px = openBox.left; px <= openBox.right; px++) {
-      const m = opening[py * W + px];
-      if (!m) continue;
-      const dx = (px + 0.5 - cx) / ax, dy = (py + 0.5 - cy) / ay;
-      const r = Math.min(1, Math.sqrt(dx * dx + dy * dy));
-      const theta = Math.atan2(dy, dx);
-      // Turning as one, its inner parts wound further round; the far side seen down a tunnel.
-      const wind = VORTEX_WIND * (1 - r) ** 1.5;
-      const a = theta + turn + wind, ca = Math.cos(a), sa = Math.sin(a);
-      const rr = r ** VORTEX_DEPTH;
-      let smoke = 0;
-      for (const layer of layers) smoke += layer.weight * noise((ca * rr * layer.scale * ax) / 6 + 40, (sa * rr * layer.scale * ay) / 6 + 40);
-      // The far side does not turn with the swirl: it holds still, wavering a little as if seen through moving water.
-      const wx = WAVER * (Math.sin(py * 0.45 + ws * 2.3) + 0.5 * Math.sin((px + py) * 0.3 - ws * 1.7));
-      const wy = WAVER * (Math.sin(px * 0.5 - ws * 2.0) + 0.5 * Math.sin((px - py) * 0.27 + ws * 1.4));
-      // Seen through the portal's light: the far side takes its colour, darkens toward the eye and
-      // has smoke drifting across it.
-      const shade = (0.45 + 0.55 * Math.min(1, r * 1.3)) * (0.7 + 0.6 * smoke);
-      // Streaks of light along the way it pours, brighter where the smoke is thick, strongest inward.
-      const band = 0.5 + 0.5 * Math.sin(3 * (theta + wind - STREAK_LEAN * Math.log(r + 0.04)));
-      const streak = Math.min(1, band ** 4 * (0.3 + 0.9 * smoke) * (0.2 + 0.6 * (1 - r)) * (0.8 + 0.4 * awake));
-      // The portal's colour at the rim, fading into the opening.
-      const d = rimDist ? rimDist[py * W + px]! : 255;
-      const k = m === 2 ? 1 : Math.max(0, 1 - d / RIM_REACH) * (0.45 + 0.2 * pulse);
-      // The bright eye of the vortex.
-      const core = Math.min(1, Math.exp(-((r / 0.22) ** 2)) * (0.7 + 0.2 * pulse + 0.3 * awake));
-      // The trim's flash, on the opening's edge, fading inward as the rim's colour does.
-      const edge = trim > 0 ? trim * TRIM_FLASH_EDGE * (m === 2 ? 1 : Math.max(0, 1 - d / RIM_REACH)) : 0;
-      // The light and smoke are per world pixel; the far side under them is drawn D x D finer.
-      for (let sy = 0; sy < D; sy++) {
-        for (let sx = 0; sx < D; sx++) {
-          let pr = 24, pg = 20, pb = 28;
-          if (picture) {
-            const qx = Math.min(picture.width - 1, Math.max(0, Math.floor(picture.width / 2 + (px - cx + wx) * D + sx + 0.5)));
-            const qy = Math.min(picture.height - 1, Math.max(0, Math.floor(picture.height / 2 + (py - my + wy) * D + sy + 0.5)));
-            const q = (qy * picture.width + qx) * 4;
-            pr = picture.data[q]!; pg = picture.data[q + 1]!; pb = picture.data[q + 2]!;
-          }
-          const lum = pr * 0.3 + pg * 0.59 + pb * 0.11;
-          let rgb: RGB = [(pr * 0.55 + lum * pal.tint[0]) * shade, (pg * 0.55 + lum * pal.tint[1]) * shade, (pb * 0.55 + lum * pal.tint[2]) * shade];
-          rgb = mix(rgb, pal.rim, streak);
-          if (k > 0) rgb = mix(rgb, pal.rim, k);
-          rgb = mix(rgb, pal.core, core);
-          if (edge > 0) rgb = mix(rgb, pal.core, edge);
-          const i = ((py * D + sy) * FW + px * D + sx) * 4;
-          out[i] = rgb[0]; out[i + 1] = rgb[1]; out[i + 2] = rgb[2]; out[i + 3] = opacity;
+  // The swirl turns as one: each pixel's fixed angle (Vortex) turned on by this much.
+  const turn = sp * VORTEX_TURN, ct = Math.cos(turn), st = Math.sin(turn);
+  const [l0, l1] = layers as [{ scale: number; weight: number }, { scale: number; weight: number }];
+  // The far side does not turn with the swirl: it holds still, wavering a little as if seen through moving water,
+  // by its row and column and along both diagonals.
+  if (waverRow.length !== H) waverRow = new Float64Array(H);
+  if (waverCol.length !== W) waverCol = new Float64Array(W);
+  if (waverDiag.length !== W + H) { waverDiag = new Float64Array(W + H); waverAnti = new Float64Array(W + H); }
+  for (let py = 0; py < H; py++) waverRow[py] = Math.sin(py * 0.45 + ws * 2.3);
+  for (let px = 0; px < W; px++) waverCol[px] = Math.sin(px * 0.5 - ws * 2.0);
+  for (let s = 0; s < W + H; s++) { waverDiag[s] = Math.sin(s * 0.3 - ws * 1.7); waverAnti[s] = Math.sin((s - H) * 0.27 + ws * 1.4); }
+  const rimK = 0.45 + 0.2 * pulse, eyeK = 0.7 + 0.2 * pulse + 0.3 * awake, streakK = 0.8 + 0.4 * awake;
+  // The trim's flash, on the opening's edge, fading inward as the rim's colour does.
+  const edgeK = trim > 0 ? trim * TRIM_FLASH_EDGE : 0;
+  const [t0, t1, t2] = pal.tint;
+  const pw = picture?.width ?? 0, ph = picture?.height ?? 0, pd = picture?.data;
+  for (let j = 0; j < v.n; j++) {
+    const px = v.px[j]!, py = v.py[j]!;
+    const c0 = v.cos[j]!, s0 = v.sin[j]!;
+    const ca = c0 * ct - s0 * st, sa = s0 * ct + c0 * st;
+    const rx = v.rx[j]!, ry = v.ry[j]!;
+    const smoke = l0.weight * noise(ca * rx * l0.scale + 40, sa * ry * l0.scale + 40) + l1.weight * noise(ca * rx * l1.scale + 40, sa * ry * l1.scale + 40);
+    const wx = WAVER * (waverRow[py]! + 0.5 * waverDiag[px + py]!);
+    const wy = WAVER * (waverCol[px]! + 0.5 * waverAnti[px - py + H]!);
+    // Seen through the portal's light: the far side takes its colour, darkens toward the eye and has smoke drifting
+    // across it, with streaks brighter where the smoke is thick.
+    const shade = v.shade[j]! * (0.7 + 0.6 * smoke);
+    const streak = Math.min(1, v.streak[j]! * (0.3 + 0.9 * smoke) * streakK);
+    const k = v.fixed[j] ? 1 : v.rimK[j]! * rimK;
+    const eye = Math.min(1, v.core[j]! * eyeK);
+    const edge = edgeK * v.rimK[j]!;
+    // The rim's colour (streaks, then the rim), then the eye's (the eye, then the trim's flash), laid on as one.
+    const sk = shade * lightOver(pal.rim, pal.core, streak, k, eye, edge, lightAdd);
+    const a0 = lightAdd[0]!, a1 = lightAdd[1]!, a2 = lightAdd[2]!;
+    // The light and smoke are per world pixel; the far side under them is drawn D x D finer.
+    const qx0 = pw / 2 + (px - cx + wx) * D + 0.5, qy0 = ph / 2 + (py - my + wy) * D + 0.5;
+    for (let sy = 0; sy < D; sy++) {
+      const row = ((py * D + sy) * FW + px * D) * 4;
+      const qrow = pd ? Math.min(ph - 1, Math.max(0, Math.floor(qy0 + sy))) * pw : 0;
+      for (let sx = 0; sx < D; sx++) {
+        let pr = 24, pg = 20, pb = 28;
+        if (pd) {
+          const q = (qrow + Math.min(pw - 1, Math.max(0, Math.floor(qx0 + sx)))) * 4;
+          pr = pd[q]!; pg = pd[q + 1]!; pb = pd[q + 2]!;
         }
+        const lum = pr * 0.3 + pg * 0.59 + pb * 0.11;
+        const i = row + sx * 4;
+        out[i] = (pr * 0.55 + lum * t0) * sk + a0;
+        out[i + 1] = (pg * 0.55 + lum * t1) * sk + a1;
+        out[i + 2] = (pb * 0.55 + lum * t2) * sk + a2;
+        out[i + 3] = opacity;
       }
     }
   }
@@ -1021,16 +1138,11 @@ function drawPortal(ctx: CanvasRenderingContext2D, x: number, foot: number, t: n
   // Runes on the arch, glowing in turn as a wave of light climbs one pillar, crosses the crown and
   // runs down the other.
   const wave = (sp * 0.45) % 1.6 - 0.3;
-  for (const rune of runes) {
+  for (const rune of pal.runeLit ?? []) {
     const near = Math.exp(-((rune.along - wave) ** 2) / 0.02);
-    const lit = Math.min(1, 0.35 + 0.15 * pulse + 0.65 * near + 0.5 * flash + 0.4 * awake);
-    f.globalAlpha = lit;
-    f.fillStyle = pal.rune;
-    for (const j of rune.pixels) f.fillRect(j % W, (j - (j % W)) / W, 1, 1);
-    // the light bleeding out of the cut
-    f.globalAlpha = 0.35 * lit;
-    f.fillStyle = pal.runeBleed;
-    for (const j of rune.rim) f.fillRect(j % W, (j - (j % W)) / W, 1, 1);
+    // (the rune and the light bleeding out of its cut, at its brightness)
+    f.globalAlpha = Math.min(1, 0.35 + 0.15 * pulse + 0.65 * near + 0.5 * flash + 0.4 * awake);
+    f.drawImage(rune.canvas, rune.x, rune.y);
   }
   f.globalAlpha = 1;
   // A halo of the portal's light round the whole arch.

@@ -802,6 +802,7 @@ const CLOSABLE: Array<[element: HTMLElement | null, close: () => void]> = [
   [questFrameUI, () => { import("./questframe.js").then((m) => m.closeQuestFrame()); }],
   // looked up here, not imported: the X is added while the modules are still loading
   [document.getElementById("achievements-container"), () => closeAchievements()],
+  [document.getElementById("debug-container"), () => { if (document.getElementById("debug-container")!.style.display === "block") toggleDebugContainer(); }],
 ];
 for (const [element, close] of CLOSABLE) {
   if (!element || element.querySelector(":scope > .panel-close")) continue;

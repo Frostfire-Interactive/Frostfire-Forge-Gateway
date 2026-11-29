@@ -9,6 +9,14 @@ const resetEmail = currentURL.searchParams.get("email");
 const resetCode = currentURL.searchParams.get("code");
 const isResetMode = !!(resetEmail && resetCode);
 
+document.querySelector('.home-button')?.addEventListener('click', () => {
+  location.href = '/game';
+});
+// The page's forms are sent by their buttons, never by submitting.
+document.querySelectorAll('form').forEach((form) => {
+  form.addEventListener('submit', (event) => event.preventDefault());
+});
+
 function getToken(): string {
   const cookies = document.cookie.split(';');
   for (const cookie of cookies) {

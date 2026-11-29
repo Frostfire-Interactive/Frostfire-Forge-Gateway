@@ -6,6 +6,7 @@ import playerEditor from './playereditor.js';
 import { openReportDialog } from './report.js';
 import { isTrading } from './trade.js';
 import { toZoomedPx, zoomOf } from './uiscale.js';
+import { canOpenStaffTool } from './stafftools.js';
 
 /** Most members of any party; the server refuses invitations from a party this size. */
 const PARTY_CAP = 20;
@@ -72,7 +73,7 @@ const guildContextActions: Record<string, { only_self: boolean, allowed_self: bo
   },
 }
 
-const contextActions: Record<string, { allowed_self: boolean, admin_only?: boolean, label: string, handler: (id: string) => void }> = {
+const contextActions: Record<string, { allowed_self: boolean, staff_tool?: string, label: string, handler: (id: string) => void }> = {
   'inspect-player': {
     label: 'Inspect',
     allowed_self: true,
@@ -178,8 +179,8 @@ const contextActions: Record<string, { allowed_self: boolean, admin_only?: boole
   'edit-player': {
     label: 'Edit Player Attributes',
     allowed_self: true,
-    // Hidden from everyone else; the server checks permission on every editor packet regardless.
-    admin_only: true,
+    // Shown only to those the server lets open the player editor (STAFF_TOOLS); it checks every editor packet regardless.
+    staff_tool: "player_editor",
     handler: (id) => {
       const username = Array.from(cache.players).find(player => player.id === id)?.username;
       playerEditor.open(username || id);
@@ -296,10 +297,10 @@ function createContextMenu(event: MouseEvent, id: string) {
   const isInGuild = currentPlayer?.guild?.includes(targetedPlayer?.username?.toString()) || false;
   const isIgnored = cache.ignored.has(String(targetedPlayer?.username ?? "").toLowerCase());
 
-  Object.entries(contextActions).forEach(([action, { label, handler, allowed_self, admin_only }]) => {
+  Object.entries(contextActions).forEach(([action, { label, handler, allowed_self, staff_tool }]) => {
     if (!allowed_self && isSelf) return;
 
-    if (admin_only && !currentPlayer?.isAdmin) return;
+    if (staff_tool && !canOpenStaffTool(staff_tool)) return;
 
     if (action === 'invite-to-party' && isInParty) return;
     // A full party (the server's PARTY_CAP) cannot invite anyone.

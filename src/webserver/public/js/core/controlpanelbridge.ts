@@ -4,7 +4,7 @@ import {
   tag, titleCount, toast, type IconName,
 } from "./toolkit.js";
 
-type Page = "dashboard" | "players" | "reports" | "communication" | "server" | "world" | "items";
+type Page = "dashboard" | "players" | "reports" | "communication" | "server" | "world" | "items" | "auctions";
 
 function weatherReadings(conditions: WeatherConditions | null | undefined): Array<[string, string]> {
   if (!conditions) return [];
@@ -46,6 +46,20 @@ type Report = {
   map: string | null; x: number | null; y: number | null; target_map: string | null; target_x: number | null; target_y: number | null;
   created_at: number; status: "open" | "resolved"; resolved_by: string | null; resolved_at: number | null; resolution: string | null;
 };
+/** One auction house listing as the server holds it: the price is in copper, times are milliseconds since the epoch. */
+type Auction = {
+  id: number; seller: string; item: string; quantity: number; price: number; deposit: number;
+  listed_at: number; expires_at: number; state: "active" | "sold" | "cancelled" | "expired"; buyer: string | null; settled_at: number | null;
+};
+const AUCTION_STATES: Array<[string, string]> = [["active", "Active"], ["sold", "Sold"], ["cancelled", "Cancelled"], ["expired", "Expired"]];
+
+/** A price in copper as coins: "2g 5s 10c". */
+function coinText(worth: number): string {
+  const gold = Math.floor(worth / 10000);
+  const silver = Math.floor(worth / 100) % 100;
+  const copper = worth % 100;
+  return [gold ? `${num(gold)}g` : "", silver ? `${silver}s` : "", copper || !worth ? `${copper}c` : ""].filter(Boolean).join(" ");
+}
 type Range = "hour" | "six" | "day";
 type SortKey = "username" | "level" | "map" | "node" | "status" | "onlineFor";
 type LootTable = { id: number; name: string; items: ControlPanelLootRow[] };
@@ -85,6 +99,7 @@ const PAGES: Array<{ id: Page; label: string; icon: IconName; group: string; lea
   { id: "server", label: "Server", icon: "server", group: "Operations", lead: "How the server is running, who may log in, and when it restarts." },
   { id: "world", label: "World", icon: "globe", group: "Operations", lead: "The maps of the game, their weather, and how you move through them." },
   { id: "items", label: "Items & Loot", icon: "box", group: "Operations", lead: "Items put into the world by hand, and the tables that chests and creatures drop from." },
+  { id: "auctions", label: "Auctions", icon: "coins", group: "Operations", lead: "Every auction house listing, sold and ended ones too. Cancelling a listing mails the item and the deposit back to the seller." },
 ];
 
 const RANGES: Array<{ id: Range; label: string; seconds: number }> = [
@@ -105,7 +120,7 @@ const ACTION_LABELS: Record<string, string> = {
   "server.subscription.lock": "Lock without subscription", "server.subscription.unlock": "Unlock without subscription",
   "server.restart": "Schedule restart", "server.restart.cancel": "Cancel restart", "server.shutdown": "Shut down",
   "world.reloadmap": "Reload map", "world.warp": "Warp", "world.weather": "Weather",
-  "item.drop": "Drop item", "chest.spawn": "Spawn chest",
+  "item.drop": "Drop item", "chest.spawn": "Spawn chest", "auction_cancel": "Cancel auction",
   "loot.create": "New loot table", "loot.delete": "Delete loot table", "loot.additem": "Add loot row", "loot.removeitem": "Remove loot row", "loot.updateitem": "Change loot row",
 };
 
@@ -184,6 +199,9 @@ class ControlPanel {
   private openReport = 0;
   private lootTables: LootTable[] | null = null;
   private openTable = 0;
+  /** What the Auctions page is looking for, and the page of listings last read for it. */
+  private auctionFilter = { text: "", seller: "", state: "", page: 1 };
+  private auctionList: { pages: number; rows: Auction[] } | null = null;
 
   /** What the fields hold between redraws. */
   private drafts = {
@@ -312,6 +330,10 @@ class ControlPanel {
     } else if (data?.kind === "reports") {
       this.reportList = { open: Array.isArray(data.open) ? data.open : [], resolved: Array.isArray(data.resolved) ? data.resolved : [] };
       if (this.page === "reports") this.renderPage();
+    } else if (data?.kind === "auction_list") {
+      this.auctionList = { pages: Number(data.pages) || 1, rows: Array.isArray(data.rows) ? data.rows : [] };
+      this.auctionFilter.page = Number(data.page) || 1;
+      if (this.page === "auctions") this.renderPage();
     } else if (data?.kind === "players") {
       if (data.query !== this.filter.text.trim().toLowerCase()) return;
       this.matches = { query: data.query, players: data.players || [], truncated: data.truncated || 0 };
@@ -356,6 +378,7 @@ class ControlPanel {
     if (action.startsWith("loot.")) this.request("CONTROL_PANEL_QUERY", { kind: "lootTables" });
     if (action === "player.mute" || action === "player.unmute") this.askModeration();
     if (action === "report.resolve") this.askReports();
+    if (action === "auction_cancel") this.askAuctions();
     this.paintChrome();
     this.renderPage();
     // The list of what admins did has a new line.
@@ -469,6 +492,12 @@ class ControlPanel {
 
   private askReports(): void {
     if (this.can["query.reports"]) this.request("CONTROL_PANEL_QUERY", { kind: "reports" });
+  }
+
+  private askAuctions(): void {
+    if (!this.can["query.auction_list"]) return;
+    const { text, seller, state, page } = this.auctionFilter;
+    this.request("CONTROL_PANEL_QUERY", { kind: "auction_list", text: text.trim(), seller: seller.trim(), state, page });
   }
 
   private select(username: string): void {
@@ -742,6 +771,7 @@ class ControlPanel {
     this.page = page;
     this.errors.clear();
     if (page === "reports") this.askReports();
+    if (page === "auctions") this.askAuctions();
     // The mute shown for the selected player may have been set from another page.
     if (page === "players") {
       this.askModeration();
@@ -885,6 +915,7 @@ class ControlPanel {
       case "server": this.renderServer(inner); break;
       case "world": this.renderWorld(inner); break;
       case "items": this.renderItems(inner); break;
+      case "auctions": this.renderAuctions(inner); break;
       default: this.renderDashboard(inner);
     }
   }
@@ -1791,6 +1822,134 @@ class ControlPanel {
     close.append(closeTitle, line);
     body.appendChild(close);
     return entry;
+  }
+
+  // ---------------------------------------------------------------- auctions
+
+  private renderAuctions(root: HTMLElement): void {
+    if (!this.can.auctions) {
+      empty(root, "lock", "Auctions are for the admins who handle them", "Your account does not hold the admin.auction permission, so the server does not list them for you.");
+      return;
+    }
+    const origin = "auctions.list";
+    const card = el("section", "tl-card tl-table-card");
+    root.appendChild(card);
+    card.appendChild(this.errorSlot(origin));
+    const tools = el("div", "tl-toolbar");
+    card.appendChild(tools);
+
+    const search = (): void => {
+      this.auctionFilter.page = 1;
+      this.askAuctions();
+    };
+    const find = el("div", "tl-search");
+    find.appendChild(icon("search", 15));
+    const input = this.textInput(this.auctionFilter.text, "Search by item", (value) => (this.auctionFilter.text = value), 64, "auctions.search");
+    input.type = "search";
+    input.setAttribute("aria-label", "Search listings by item name");
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") search();
+    });
+    find.appendChild(input);
+    const bySeller = el("div", "tl-search");
+    bySeller.appendChild(icon("user", 15));
+    const sellerInput = this.textInput(this.auctionFilter.seller, "Seller", (value) => (this.auctionFilter.seller = value), 64, "auctions.seller");
+    sellerInput.type = "search";
+    sellerInput.setAttribute("aria-label", "Search listings by seller name");
+    sellerInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") search();
+    });
+    bySeller.appendChild(sellerInput);
+    const state = this.choice(AUCTION_STATES, this.auctionFilter.state, (value) => {
+      this.auctionFilter.state = value;
+      search();
+    }, "Any state");
+    state.dataset.fk = "auctions.state";
+    state.setAttribute("aria-label", "Show listings in one state");
+    tools.append(find, bySeller, state, this.button("Search", search, { icon: "search", fk: "auctions.find" }));
+
+    const scroll = el("div", "tl-table-scroll");
+    scroll.dataset.scroll = "auctions";
+    card.appendChild(scroll);
+    const foot = el("div", "tl-table-foot");
+    foot.setAttribute("aria-live", "polite");
+    card.appendChild(foot);
+
+    const list = this.auctionList;
+    if (!list) {
+      scroll.appendChild(el("div", "tl-loading", "Reading the listings…"));
+      return;
+    }
+    if (list.rows.length === 0) {
+      const filtered = !!(this.auctionFilter.text.trim() || this.auctionFilter.seller.trim() || this.auctionFilter.state);
+      if (filtered) empty(scroll, "search", "No listings match", "Try another item name, seller or state.");
+      else empty(scroll, "coins", "No listings yet", "Listings appear here as players post them.");
+    } else {
+      const table = el("table", "tl-table");
+      const head = el("thead");
+      const headRow = el("tr");
+      for (const [label, className] of [["ID", "tl-num"], ["Item", ""], ["Qty", "tl-num"], ["Seller", ""], ["Price", "tl-num"], ["State", ""], ["Ends or settled", ""], ["Buyer", ""], ["", ""]]) {
+        const th = el("th", className, label);
+        th.scope = "col";
+        headRow.appendChild(th);
+      }
+      head.appendChild(headRow);
+      const body = el("tbody");
+      table.append(head, body);
+      scroll.appendChild(table);
+      for (const row of list.rows) body.appendChild(this.auctionRow(row, origin));
+    }
+
+    // The pages: fifty listings each.
+    const { page } = this.auctionFilter;
+    foot.appendChild(el("span", "", `Page ${num(page)} of ${num(list.pages)}`));
+    const move = (to: number): void => {
+      this.auctionFilter.page = to;
+      this.askAuctions();
+    };
+    const previous = this.button("Previous", () => move(page - 1), { fk: "auctions.previous" });
+    const next = this.button("Next", () => move(page + 1), { fk: "auctions.next" });
+    if (page <= 1) previous.disabled = true;
+    if (page >= list.pages) next.disabled = true;
+    const pager = el("div", "tl-actions");
+    pager.append(previous, next);
+    foot.appendChild(pager);
+  }
+
+  private auctionRow(auction: Auction, origin: string): HTMLElement {
+    const row = el("tr");
+    const active = auction.state === "active";
+    const kinds = { active: "info", sold: "good", cancelled: "muted", expired: "warning" } as const;
+    const label = AUCTION_STATES.find(([key]) => key === auction.state)?.[1] ?? auction.state;
+    const at = active ? auction.expires_at : auction.settled_at ?? auction.expires_at;
+    const when = el("td", "", dayAndTime(at));
+    when.title = new Date(at).toLocaleString();
+
+    // The cells are in the order of the heads: ID, item, quantity, seller, price, state, time, buyer.
+    row.append(
+      el("td", "tl-num", String(auction.id)),
+      el("td", "", auction.item),
+      el("td", "tl-num", num(auction.quantity)),
+      el("td", "", shown(auction.seller)),
+      el("td", "tl-num", coinText(auction.price)),
+    );
+    const stateCell = el("td");
+    stateCell.appendChild(tag(label, kinds[auction.state] ?? "muted"));
+    row.append(stateCell, when, el("td", "", auction.buyer ? shown(auction.buyer) : ""));
+
+    const last = el("td");
+    if (active) {
+      const name = `${auction.item} x${num(auction.quantity)}`;
+      last.appendChild(this.button("Cancel", (fk) => {
+        this.confirmThen(
+          `Cancel ${name}?`,
+          `The listing ends and ${shown(auction.seller)} gets the item and the deposit back by mail. If that character was deleted, the listing just ends: nothing is mailed.`,
+          "Cancel listing", "auction_cancel", { id: auction.id }, { key: origin, fk },
+        );
+      }, { action: "auction_cancel", kind: "quiet-danger", fk: `auction_cancel:${auction.id}` }));
+    }
+    row.appendChild(last);
+    return row;
   }
 
   // ----------------------------------------------------------- communication

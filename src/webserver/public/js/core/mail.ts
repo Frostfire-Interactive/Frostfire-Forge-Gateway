@@ -259,10 +259,12 @@ function renderTabs() {
 
 /** The sender of reward mail from the achievements (engine systems/achievements). Stored as returned so it cannot be sent back, but it was never returned. */
 const REWARD_SENDER = "Achievement Rewards";
+/** The sender of auction house mail (engine systems/auctions), stored as returned the same way. */
+const AUCTION_SENDER = "Auction House";
 
-/** Whether to label the mail "(returned)": a returned mail, except the achievement rewards. */
+/** Whether to label the mail "(returned)": a returned mail, except the achievement rewards and the auction house's mail. */
 function returnedMark(mail: Mail): boolean {
-  return mail.returned && mail.sender !== REWARD_SENDER;
+  return mail.returned && mail.sender !== REWARD_SENDER && mail.sender !== AUCTION_SENDER;
 }
 
 /** One mail in the list: who sent it, its subject, what is attached and how long it has left. */

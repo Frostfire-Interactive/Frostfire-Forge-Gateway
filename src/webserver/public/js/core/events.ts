@@ -28,6 +28,7 @@ import { touchStoneAt } from "./summonstones.js";
 import { setPartyTarget } from "./partytarget.js";
 import { pickablePlayer, shadowsStone, stoneAt } from "./stonelist.js";
 import { isMailOpen, attachItem, openNearestMailbox, mailboxAt } from "./mail.js";
+import { isAuctionOpen, sellAuctionItem } from "./auction.js";
 import { gather, gatherNearest, gatherNodeAt } from "./gathering.js";
 import { fishingClick, installFishingInput } from "./fishing.js";
 import { lootNearestCorpse } from "./creatureloot.js";
@@ -719,7 +720,7 @@ let lastBagTap: { slot: Element; at: number } | null = null;
 document.addEventListener("touchend", (event) => {
   const bagSlot = (event.target as HTMLElement | null)?.closest?.("#inventory .slot") as HTMLElement | null;
   const name = bagSlot?.dataset.itemName;
-  if (!bagSlot || !name || (!isTrading() && !isVendorOpen() && !isMailOpen())) {
+  if (!bagSlot || !name || (!isTrading() && !isVendorOpen() && !isMailOpen() && !isAuctionOpen())) {
     lastBagTap = null;
     return;
   }
@@ -733,7 +734,8 @@ document.addEventListener("touchend", (event) => {
   event.stopPropagation();
   if (isTrading()) offerItem(name);
   else if (isVendorOpen()) sellItem(name);
-  else attachItem(name);
+  else if (isMailOpen()) attachItem(name);
+  else sellAuctionItem(name);
 }, { capture: true });
 
 document.addEventListener("contextmenu", (event) => {
@@ -811,6 +813,12 @@ document.addEventListener("contextmenu", (event) => {
     // At a mailbox, it attaches the item to the mail being written.
     if (bagSlot?.dataset.itemName && isMailOpen()) {
       attachItem(bagSlot.dataset.itemName);
+      event.preventDefault();
+      return;
+    }
+    // At an auctioneer, it picks the item to list on the Sell tab.
+    if (bagSlot?.dataset.itemName && isAuctionOpen()) {
+      sellAuctionItem(bagSlot.dataset.itemName);
       event.preventDefault();
       return;
     }

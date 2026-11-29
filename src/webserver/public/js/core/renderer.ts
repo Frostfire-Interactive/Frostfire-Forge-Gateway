@@ -1314,6 +1314,7 @@ function animationLoop() {
   (window as any).updateNpcInteraction?.(px, py, playerMap);
   (window as any).updateQuestFrameProximity?.(px, py);
   (window as any).updateVendorProximity?.(px, py);
+  (window as any).updateAuctionProximity?.(px, py);
   (window as any).updateMailProximity?.(px, py);
   updateCreatureLootProximity(px, py);
   // footsteps: the sound of the tile under the player's feet, a step at a time while walking
@@ -1600,7 +1601,7 @@ function animationLoop() {
   }
 
   renderGroundAoeZones(ctx, deltaTime);
-  renderDungeonPortalGround(ctx, performance.now());
+  renderDungeonPortalGround(ctx, performance.now(), isInView);
 
   renderSkeletons(ctx);
   // Footprints lie on the ground, under every character and under the water's waves (footprints.ts)
@@ -1753,7 +1754,7 @@ function animationLoop() {
     for (const node of standingGatherNodes()) standing.push({ feet: node.feet, draw: (into = scene) => node.draw(into) });
     // Dungeon portals stand among them, at their foot.
     setPortalWalkers(through, transit.travellers());
-    for (const portal of standingDungeonPortals(scene, performance.now())) standing.push(portal);
+    for (const portal of standingDungeonPortals(scene, performance.now(), isInView)) standing.push(portal);
     stepTornadoes(deltaTime, smoothMapX, smoothMapY);
     if (!MOBILE_RENDERER && aboveCtx) {
       for (const twister of standingTornadoes()) standing.push({ feet: twister.feet, draw: (into = scene) => twister.draw(into) });
