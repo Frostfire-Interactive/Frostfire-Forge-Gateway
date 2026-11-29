@@ -204,6 +204,21 @@ export function npcFadeOf(npc: any, now: number = performance.now()): number {
   return Math.min(1, Math.max(0, (now - npc.shownAt) / NPC_FADE_IN_MS));
 }
 
+/**
+ * Whether the NPCs have all come in: none is still waiting for its sprite, and every one drawn has finished fading in.
+ * The loading screen waits for this (socket.ts).
+ */
+export function npcsFadedIn(npcs: any[], now: number = performance.now()): boolean {
+  return npcs.every((npc) => {
+    if (!npc || npc.hidden || npc.sound_npc) return true;
+    if (npcWaitingForSprite(npc, now)) return false;
+    return !npc.shownAt || now - npc.shownAt >= NPC_FADE_IN_MS;
+  });
+}
+
+/** ms: the longest an NPC can take to come in, from its sprite starting to load to the end of its fade. */
+export const NPC_LONGEST_ARRIVAL_MS = NPC_SPRITE_WAIT_MS + NPC_FADE_IN_MS;
+
 async function reinitNpcSprite(npc: any) {
   npc.layeredAnimation = null;
   npc.staticImage = null;
@@ -366,6 +381,8 @@ function createNPC(data: any) {
     vendor: sellsThings(data),
     // Whether it keeps an inn: an innkeeper can be talked to as well.
     innkeeper: data?.innkeeper === true,
+    // Whether it runs an auction house.
+    auctioneer: data?.auctioneer === true,
     // A sound NPC: not drawn, not talked to, heard within its radius (npcsounds.ts).
     sound_npc: data?.sound_npc === true,
     sound: data?.sound ?? null,
@@ -768,7 +785,7 @@ export function renderNpcInteractBadge(
   const npc = (cache.npcs || []).find((n: any) => Number(n.id) === Number(npcId));
   if (!npc || npc.hidden || npc.sound_npc) return;
   // Interactable only with gossip to share, quest business, or things to sell.
-  if (!hasQuestBusiness(npcId) && !hasNpcGossip(npcId) && !npc.vendor && !npc.innkeeper) return;
+  if (!hasQuestBusiness(npcId) && !hasNpcGossip(npcId) && !npc.vendor && !npc.innkeeper && !npc.auctioneer) return;
   const nx = Number(npc.position?.x);
   const ny = Number(npc.position?.y);
   if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;

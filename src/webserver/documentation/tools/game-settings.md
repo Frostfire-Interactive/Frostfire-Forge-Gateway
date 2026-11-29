@@ -1,6 +1,6 @@
 ---
 title: Game Settings
-description: Change the game-wide values staff can tune: the XP curve, max health and stamina, speeds, regen, mail and trade limits, chat limits, party sizes, loot and corpse times, respawn and weather.
+description: Change the game-wide values staff can tune: the XP curve, max health and stamina, speeds, regen, mail and trade limits, auction house terms, chat limits, party sizes, loot and corpse times, respawn and weather.
 order: 125
 ---
 
@@ -87,6 +87,20 @@ All are whole numbers.
 | Trade reach (px) | 120 | 1 to 1200 |
 | Items per trade side | 8 | 1 to 80 |
 | Trade accept delay (ms) | 2000 | 0 to 20000 |
+
+### Auction house
+
+All are whole numbers. The deposit is fixed when an item is listed, so a change to the deposit settings applies to auctions listed from then on. The cut is fixed the same way: a change to it applies to auctions listed from then on, and listings keep the cut they were listed with.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Auction cut (%) | 5 | 0 to 50 |
+| Auction deposit (% per 12h) | 1 | 0 to 50 |
+| Least auction deposit (copper) | 10 | 0 to 100 |
+| Auctions per player | 20 | 1 to 200 |
+| Highest auction price (gold) | 100000 | 1 to 1000000 |
+
+The cut is the share of the sale price the house keeps. The deposit is taken when a listing is posted: the deposit percent of the price, or the least deposit if that is more, for each 12 hours the listing runs. A 2 or 6 hour listing pays that share of the 12 hour deposit, rounded down to the copper, and never less than 1 copper. It is forfeited when the listing is cancelled or expires. See [Auction House](#/player-guide/auction-house) for how players see it.
 
 ### Social and chat
 

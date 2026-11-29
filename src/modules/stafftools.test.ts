@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { STAFF_TOOLS, commandFor, staffToolGroups } from "../webserver/public/js/core/stafftools.ts";
+import { STAFF_TOOLS, canOpenStaffTool, commandFor, setAllowedStaffTools, staffToolGroups } from "../webserver/public/js/core/stafftools.ts";
 import { ICONS } from "../webserver/public/js/core/toolicons.ts";
 
 const ids = (groups: ReturnType<typeof staffToolGroups>) => groups.map((group) => group.map((tool) => tool.id));
@@ -66,4 +66,14 @@ describe("commandFor", () => {
     expect(commandFor(tool("player_editor"), undefined)).toBe("/player edit");
     expect(commandFor(tool("player_editor"), "  ")).toBe("/player edit");
   });
+});
+
+test("a tool can be opened only once the server has listed it, and only until it sends a list without it", () => {
+  expect(canOpenStaffTool("player_editor")).toBe(false);
+  setAllowedStaffTools(["player_editor", "tile_editor"]);
+  expect(canOpenStaffTool("player_editor")).toBe(true);
+  setAllowedStaffTools(["tile_editor"]);
+  expect(canOpenStaffTool("player_editor")).toBe(false);
+  setAllowedStaffTools(null);
+  expect(canOpenStaffTool("tile_editor")).toBe(false);
 });

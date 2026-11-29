@@ -160,6 +160,14 @@ Players see a pin on their minimap for each inn and each vendor. Place the NPC i
 An NPC that is both an innkeeper and a vendor gets both pins, side by side. On the world map, every house is drawn with `house.png` and every cave with `cave.png`, both from the same icons folder.
 :::
 
+### Auction house
+
+| Field | Notes |
+| --- | --- |
+| Auctioneer | Players who talk to this NPC can open the auction house |
+
+Talking to an auctioneer opens the auction house straight away. Its quests, goods and inn are not shown, so do not give an auctioneer those roles too. The auction house is shared by the whole game server: every auctioneer shows the same listings. A hidden NPC is not an auctioneer, and a player must be alive and standing next to the NPC to use it. Staff can switch the auction house off for players without a subscription with the Auction House lock in the [Control Panel](#/tools/control-panel).
+
 ### Vendor
 
 What the NPC sells. An NPC with at least one item in stock is a vendor: players who talk to it get the vendor window, and it buys what they sell.
@@ -210,7 +218,7 @@ NPCs that exist only to carry particles placed in the map file are edited with t
 :::
 
 :::note NPCs placed by a map are not listed either
-A map file can place a whole NPC itself: a point of type `npc` on one of its object layers. The point is where the NPC stands, its name is the NPC's name, and its properties are `direction`, `dialog`, `gossip`, `hidden`, `sprite_type`, the `sprite_*` sheets and `innkeeper`. These NPCs are drawn and talked to like any other, and an innkeeper among them can be made a home, but they are changed in the map, not here. Each needs a name: its id is made from the map's name and its own, so renaming it or its map makes it a new NPC, and homes set at the old one fall back to the world's starting point.
+A map file can place a whole NPC itself: a point of type `npc` on one of its object layers. The point is where the NPC stands, its name is the NPC's name, and its properties are `direction`, `dialog`, `gossip`, `hidden`, `sprite_type`, the `sprite_*` sheets, `innkeeper` and `auctioneer`. These NPCs are drawn and talked to like any other, and an innkeeper among them can be made a home, but they are changed in the map, not here. Each needs a name: its id is made from the map's name and its own, so renaming it or its map makes it a new NPC, and homes set at the old one fall back to the world's starting point.
 :::
 
 ## Tips

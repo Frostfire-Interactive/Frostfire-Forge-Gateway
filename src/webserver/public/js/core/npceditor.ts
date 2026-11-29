@@ -618,6 +618,7 @@ class NpcEditor {
       questsEnded: [],
       vendor_items: [],
       innkeeper: false,
+      auctioneer: false,
       sound_npc: false,
       sound: null,
       sound_radius: 0,

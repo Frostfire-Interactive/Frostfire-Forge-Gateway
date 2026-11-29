@@ -150,7 +150,7 @@ The client sends `NPC_INTERACT` with the NPC's id. The server:
 
 Quests that are locked by level or by a missing prerequisite are hidden, and do not count toward the "exactly one" rule.
 
-A vendor or an innkeeper never skips the list: with one or more quests it always answers `NPC_GOSSIP`. A vendor (that is not also an innkeeper) with nothing to show opens its goods instead.
+An auctioneer skips all of this after step 3 and answers `AUCTION_LIST` instead. A vendor or an innkeeper never skips the list: with one or more quests it always answers `NPC_GOSSIP`. A vendor (that is not also an innkeeper) with nothing to show opens its goods instead.
 
 Each player may send only a few quest packets of one kind in a short window. Extra ones are dropped.
 

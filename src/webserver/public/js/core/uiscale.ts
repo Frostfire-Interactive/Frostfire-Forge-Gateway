@@ -33,6 +33,8 @@ export function zoomOf(element: Element | null | undefined): number {
 function applyUiScale(): void {
   const touch = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
   document.documentElement.style.setProperty("--ui-scale", String(uiScaleFor(window.innerWidth, window.innerHeight, touch)));
+  // The loading screen's content stays hidden until this is set (game.css), so it first shows at its scale.
+  document.documentElement.classList.add("ui-scaled");
 }
 
 // Set before anything else lays the UI out on a resize (imported first by web/core.ts), so they measure the new size.

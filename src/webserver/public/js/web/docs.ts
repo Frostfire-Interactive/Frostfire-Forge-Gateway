@@ -265,7 +265,8 @@ function renderLocked({ page, section }: Located) {
 }
 
 function renderLoadError() {
-  renderNotice("warning", "The docs could not be loaded", "Check your connection and try again.", `<button class="button button-primary" type="button" onclick="location.reload()">Try again</button>`);
+  renderNotice("warning", "The docs could not be loaded", "Check your connection and try again.", `<button class="button button-primary" type="button" data-reload>Try again</button>`);
+  document.querySelector('.notice [data-reload]')?.addEventListener('click', () => location.reload());
 }
 
 function renderNotFound() {

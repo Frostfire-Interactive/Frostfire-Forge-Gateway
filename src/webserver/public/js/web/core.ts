@@ -12,6 +12,9 @@ import '../core/mobileui';
 import '../core/mobilechat';
 import '../core/minimap';
 
+// No browser context menu over the game.
+document.body.addEventListener('contextmenu', (event) => event.preventDefault());
+
 // Register Service Worker for sprite/asset caching
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

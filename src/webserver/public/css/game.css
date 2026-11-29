@@ -14,32 +14,32 @@
 /*
  * The game windows' scrollbar: a thin bar in the gold of the window frames. Every game window that
  * scrolls and has no bar of its own gets it here; the windows' own rules below draw the same bar. :where() gives
- * this no weight, so any rule for a particular list still wins. Tool panels (the entity editor, ee-*, and the debug
- * menu) keep their own look.
+ * this no weight, so any rule for a particular list still wins. The entity editor's tool panels (ee-*)
+ * keep their own look.
  */
-:where(.ui:not([class*="ee-"]):not(#debug-container):not(#debug-container *))::-webkit-scrollbar {
+:where(.ui:not([class*="ee-"]))::-webkit-scrollbar {
   width: 4px;
   height: 4px;
 }
 
-:where(.ui:not([class*="ee-"]):not(#debug-container):not(#debug-container *))::-webkit-scrollbar-track {
+:where(.ui:not([class*="ee-"]))::-webkit-scrollbar-track {
   background: rgba(101, 59, 29, 0.35);
   border-radius: 4px;
 }
 
-:where(.ui:not([class*="ee-"]):not(#debug-container):not(#debug-container *))::-webkit-scrollbar-thumb {
+:where(.ui:not([class*="ee-"]))::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #ffab25 0%, #e08900 100%);
   border-radius: 4px;
   border: 1px solid #b87100;
 }
 
-:where(.ui:not([class*="ee-"]):not(#debug-container):not(#debug-container *))::-webkit-scrollbar-thumb:hover {
+:where(.ui:not([class*="ee-"]))::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, #ffc25e 0%, #ffab25 100%);
 }
 
 /* Browsers without the bar styles above (Firefox) get the same colours. */
 @supports not selector(::-webkit-scrollbar) {
-  :where(.ui:not([class*="ee-"]):not(#debug-container):not(#debug-container *)) {
+  :where(.ui:not([class*="ee-"])) {
     scrollbar-width: thin;
     scrollbar-color: #e08900 rgba(101, 59, 29, 0.35);
   }
@@ -95,19 +95,16 @@ body {
 
 #fps-counter {
   position: fixed;
-  top: 20px;
-  left: 30px;
+  top: 0;
+  left: 0;
   z-index: 999;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 3px;
   color: #fff;
   -webkit-text-stroke-width: 0.2px;
   -webkit-text-stroke-color: #ffffff;
   text-shadow: 0 0 5px #000000;
   font-weight: lighter;
   font-size: 0.8em;
-  padding: 2px 8px;
+  padding: 0;
   pointer-events: none;
 
   display: none;
@@ -232,11 +229,25 @@ body > #zone-banner,
 body > #achievement-popup,
 body > #creature-loot-popup,
 body > #vendor-window,
+body > #auction-window,
 body > #trade-window,
 body > #mail-window,
 body > .popup,
 body > #cutscene-skip {
   zoom: var(--ui-scale, 1);
+}
+
+/*
+ * Room for the staff bar (js/core/stafftoolbar.ts: 72px wide on the screen, not zoomed, at the right edge) while it
+ * shows: the HUD and windows at the right edge stand that much further in. Inside a zoomed root it is divided by
+ * --ui-scale (or a window's own --pz) to come out at 72px on the screen.
+ */
+body {
+  --staff-bar: 0px;
+}
+
+body:has(> #staff-toolbar) {
+  --staff-bar: 72px;
 }
 
 #overlay input,
@@ -275,7 +286,7 @@ body > #cutscene-skip {
 #inventory {
   position: fixed;
   bottom: 25px;
-  right: 10px;
+  right: calc(10px + var(--staff-bar) / var(--ui-scale, 1));
   z-index: 1002;
   display: none;
   background: url("../img/ui/ui-book.png");
@@ -422,10 +433,26 @@ body > #cutscene-skip {
   min-width: 20px;
 }
 
+/* The inventory's coins, smaller than elsewhere. */
+#currency-display {
+  gap: 6px;
+}
+#currency-display .currency-item {
+  gap: 3px;
+}
+#currency-display .currency-icon {
+  width: 12px;
+  height: 12px;
+}
+#currency-display .currency-amount {
+  font-size: 10px;
+  min-width: 16px;
+}
+
 #guild-container {
   position: fixed;
   top: 100px;
-  right: 10px;
+  right: calc(10px + var(--staff-bar) / var(--ui-scale, 1));
   z-index: 1002;
   display: none;
   background: url("../img/ui/ui-guild.png");
@@ -1068,7 +1095,7 @@ body > #cutscene-skip {
 #friends-list-container {
   position: fixed;
   top: 100px;
-  right: 10px;
+  right: calc(10px + var(--staff-bar) / var(--ui-scale, 1));
   z-index: 1002;
   display: none;
   background: url("../img/ui/ui-book.png");
@@ -1241,7 +1268,7 @@ body > #cutscene-skip {
 
 #spell-book-container, #collectables-container, #quest-frame-container, #quest-log-container {
   top: 100px;
-  right: 10px;
+  right: calc(10px + var(--staff-bar) / var(--ui-scale, 1));
 }
 
 #spell-book-container #grid, #collectables-container #grid {
@@ -1783,6 +1810,11 @@ input {
   overflow: hidden;
 }
 
+/* Hidden until js/core/uiscale.ts has set --ui-scale, so the content first shows at its scale. */
+html:not(.ui-scaled) #loading-screen > * {
+  visibility: hidden;
+}
+
 .loading-brand {
   display: flex;
   flex-direction: column;
@@ -2149,53 +2181,77 @@ input {
   line-height: 1.1;
 }
 
+/* The debug overlay (F2): the options menu's frame (ui-book.png in nine slices), rows, checkboxes and slider. */
 #debug-container {
   display: none;
   position: fixed;
   z-index: 101;
-  backdrop-filter: blur(1px);
-  -webkit-backdrop-filter: blur(1px);
-  background: #ffffff20;
-  border-radius: 3px;
-  min-width: 200px;
+  box-sizing: border-box;
+  min-width: 240px;
   max-width: 500px;
-  padding: 10px;
+  /* inside the frame's edges (33 17 14 22) */
+  padding: 34px 26px 20px 30px;
   /* below the minimap (top 25px, 273px tall), with a gap */
   top: 310px;
-  right: 25px;
-  -webkit-box-shadow: 0 0 10px #00000080;
-  box-shadow: 0 0 10px #00000080;
+  right: calc(10px + var(--staff-bar) / var(--ui-scale, 1));
+  background: none;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 33px 17px 14px 22px stretch;
+  color: #FFF1DA;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
 }
 
 #debug-container div {
-  color: #fff;
-  -webkit-text-stroke-width: 0.2px;
-  -webkit-text-stroke-color: #ffffff;
-  text-shadow: 0 0 5px #000000;
-  font-weight: lighter;
+  line-height: 20px;
+  color: #FFF1DA;
+  font-weight: 600;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
   user-select: none;
-  font-size: 0.8em;
-  text-align: right;
+  text-align: left;
+}
+
+/* A row with a checkbox, slider or button: the name on the left, the control on the right, as a settings row. */
+#debug-container div:has(> input, > button) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+#debug-container label {
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+#debug-container input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: #6b8a6b;
+  border-radius: 3px;
+  -webkit-box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.6);
+  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.6);
 }
 
 #time-override-container {
   margin-top: 6px;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  justify-content: flex-end;
-  padding-top: 4px;
 }
 
 .debug-separator {
   border: none;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  margin: 2px 0;
+  border-top: 1px solid rgba(255, 241, 218, 0.25);
+  margin: 8px 0 2px;
 }
 
-#timelapse-toggle {
-  margin-top: 4px;
-  text-align: right;
+#debug-container #timelapse-toggle {
+  justify-content: center;
+  margin-top: 10px;
 }
 
 body.timelapse-active .ui-hidden-in-timelapse {
@@ -2205,45 +2261,43 @@ body.timelapse-active .ui-hidden-in-timelapse {
 #time-override-slider {
   -webkit-appearance: none;
   appearance: none;
-  height: 4px;
+  width: 100px;
+  height: 3px;
+  margin: 0;
+  padding: 0;
   border-radius: 2px;
-  background: rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  background: linear-gradient(90deg, #5a7a5a 0%, #6b8a6b 100%);
+  -webkit-box-shadow: none;
+  box-shadow: none;
   outline: none;
   cursor: pointer;
-  width: 160px;
 }
 
 #time-override-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.6);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.4);
+  background: linear-gradient(180deg, #6b8a6b 0%, #5a7a5a 100%);
+  border: 2px solid #4a6a4a;
+  -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
   cursor: pointer;
 }
 
 #time-override-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 0 6px rgba(0, 0, 0, 0.4);
+  background: linear-gradient(180deg, #6b8a6b 0%, #5a7a5a 100%);
+  border: 2px solid #4a6a4a;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
   cursor: pointer;
 }
 
 #time-override-label {
-  color: #fff;
-  font-size: 0.8em;
-  text-shadow: 0 0 5px #000000;
-  min-width: 42px;
+  min-width: 38px;
   text-align: right;
 }
 
@@ -2892,20 +2946,21 @@ body.timelapse-active .ui-hidden-in-timelapse {
   box-sizing: border-box;
   max-width: 100%;
   margin-top: 8px;
-  padding: 10px 10px 10px 14px;
+  /* inside the frame's edges (24 14 10 18) */
+  padding: 26px 18px 14px 22px;
   overflow: hidden;
   pointer-events: auto;
-  background: linear-gradient(135deg, rgba(20, 15, 30, 0.97), rgba(30, 20, 40, 0.97));
-  border: 2px solid rgba(255, 215, 0, 0.4);
-  border-radius: 8px;
-  -webkit-box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+  /* The game windows' frame: ui-book.png in nine slices at the picture's own size, as the staff bar. */
+  background: none;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
+  -webkit-box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   font-family: 'Comic Relief';
   color: #FFF1DA;
   /* Comes in from the right, and goes the way it came while the stack closes up over it. */
   opacity: 0;
   transform: translateX(24px);
-  transition: opacity 0.2s ease, transform 0.2s ease, height 0.2s ease, margin 0.2s ease, padding 0.2s ease, border-width 0.2s ease;
+  transition: opacity 0.2s ease, transform 0.2s ease, height 0.2s ease, margin 0.2s ease, padding 0.2s ease;
 }
 
 .game-notification.in {
@@ -2919,7 +2974,6 @@ body.timelapse-active .ui-hidden-in-timelapse {
   margin-top: 0;
   padding-top: 0;
   padding-bottom: 0;
-  border-width: 0;
   pointer-events: none;
 }
 
@@ -2929,8 +2983,8 @@ body.timelapse-active .ui-hidden-in-timelapse {
 }
 
 @keyframes game-notification-again {
-  0% { border-color: rgba(255, 215, 0, 1); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7), 0 0 14px rgba(255, 215, 0, 0.6); }
-  100% { border-color: rgba(255, 215, 0, 0.4); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7); }
+  0% { filter: brightness(1.25); }
+  100% { filter: none; }
 }
 
 .game-notification-text {
@@ -2947,27 +3001,34 @@ body.timelapse-active .ui-hidden-in-timelapse {
   overflow-wrap: anywhere;
 }
 
+/* The windows' close button (.menu-close-button), smaller. */
 .game-notification-close {
   flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   width: 22px;
   height: 22px;
   padding: 0;
   margin: -2px 0 0 0;
-  border: none;
+  border: 2px solid #7a3838;
   outline: none;
   border-radius: 4px;
-  background: rgba(255, 241, 218, 0.1);
+  background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
+  -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.2);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.2);
   color: #FFF1DA;
   font-family: 'Comic Relief';
-  font-size: 12px;
-  line-height: 22px;
-  text-align: center;
+  font-size: 11px;
+  font-weight: 700;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
   cursor: pointer;
 }
 
 .game-notification-close:hover,
 .game-notification-close:focus-visible {
-  background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
+  background: linear-gradient(180deg, #b86565 0%, #a85555 100%);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2999,7 +3060,7 @@ body.timelapse-active .ui-hidden-in-timelapse {
   .game-notification {
     margin-top: 0;
     margin-bottom: 6px;
-    padding: 8px 8px 8px 12px;
+    padding: 24px 16px 12px 20px;
     /* Comes down from the top edge, and goes back up to it. */
     transform: translateY(-16px);
   }
@@ -3047,26 +3108,24 @@ body.timelapse-active .ui-hidden-in-timelapse {
   pointer-events: none;
 }
 
+/* The tile editor's notifications, in the frame and text of the game's (.game-notification). */
 .te-notification {
-  background: rgba(30, 41, 59, 0.9);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border-radius: 6px;
-  padding: 12px 16px;
-  border: 1px solid rgba(71, 85, 105, 0.5);
-  -webkit-box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-  color: #f1f5f9;
-  font-size: 0.875rem;
+  box-sizing: border-box;
+  padding: 26px 18px 14px 22px;
+  background: none;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
+  -webkit-box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  font-family: 'Comic Relief';
+  color: #FFF1DA;
+  font-size: 0.9em;
+  font-weight: 600;
+  line-height: 1.35;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
   animation: slideInRight 0.3s ease;
   cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: opacity 0.3s ease, transform 0.3s ease;
   pointer-events: auto;
-}
-
-.te-notification:hover {
-  transform: translateX(-2px);
-  border-color: rgba(34, 197, 94, 0.3);
 }
 
 .te-notification.hiding {
@@ -4192,6 +4251,475 @@ input[type=range]:disabled {
   }
 }
 
+/* The auction house (js/core/auction.ts): browsing what players list, listing from the bags, and the
+   player's own listings. Drawn as the vendor window is: its paper, tabs, rows, buttons and close.
+   Every tab has the same body height, so the window keeps one size when a tab is picked. */
+#auction-window {
+  position: fixed;
+  z-index: 1003;
+  top: 10%;
+  left: 50%;
+  width: 640px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  transform: translateX(-50%);
+  padding: 42px 28px 24px;
+  /* ui-book.png (416 x 320) in nine slices: taller than the vendor window, so a stretched picture would thicken
+     its top edge into the title. */
+  background: none;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 33px 17px 14px 22px stretch;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: 'Comic Relief', sans-serif;
+  color: #FFF1DA;
+}
+
+#auction-window h2 {
+  margin: 0;
+  font-family: 'Comic Relief';
+  font-size: 1.4em;
+  font-weight: 600;
+  text-align: center;
+  color: #FFF1DA;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+  letter-spacing: 0.5px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#auction-window .auction-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* The tabs, and the small buttons that work like them (search, the pages, how long it runs), as the vendor's tabs. */
+#auction-window .auction-tab,
+#auction-window .auction-button {
+  height: 26px;
+  padding: 0 14px;
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.25);
+  color: #FFF1DA;
+  font-family: 'Comic Relief';
+  font-size: 0.8em;
+  font-weight: 600;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  cursor: pointer;
+  outline: none;
+}
+
+/* The three tabs are one width. */
+#auction-window .auction-tab {
+  width: 112px;
+  padding: 0 6px;
+}
+
+#auction-window .auction-tab:hover,
+#auction-window .auction-button:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+#auction-window .auction-tab[aria-selected="true"],
+#auction-window .auction-button[aria-pressed="true"] {
+  border-color: #8b7030;
+  background: rgba(139, 112, 48, 0.45);
+}
+
+#auction-window .auction-tab.drop,
+#auction-window .auction-bags.drop {
+  border-color: #FFD700;
+}
+
+/* Buy and Post, as the vendor's Buy. */
+#auction-window .auction-button.auction-go {
+  min-width: 52px;
+  padding: 0 8px;
+  border-color: #3d6b3d;
+  background: linear-gradient(180deg, #5a8f5a 0%, #4a7a4a 100%);
+  font-size: 0.75em;
+}
+
+#auction-window .auction-button.auction-go:hover:not(:disabled) {
+  background: linear-gradient(180deg, #6aa06a 0%, #5a8f5a 100%);
+}
+
+/* Cancel, as the vendor's Close. */
+#auction-window .auction-button.auction-stop {
+  min-width: 52px;
+  padding: 0 8px;
+  border-color: #7a3838;
+  background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
+  font-size: 0.75em;
+}
+
+#auction-window .auction-button.auction-stop:hover:not(:disabled) {
+  background: linear-gradient(180deg, #b86565 0%, #a85555 100%);
+}
+
+#auction-window .auction-button:disabled {
+  cursor: default;
+  filter: grayscale(0.8);
+  opacity: 0.6;
+}
+
+/* The search box, the drop-downs and the amounts, as the vendor's amount box. */
+#auction-window .auction-select,
+#auction-window .auction-text,
+#auction-window .auction-amount {
+  height: 26px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 241, 218, 0.35);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #FFF1DA;
+  font-family: 'Comic Relief';
+  font-size: 12px;
+  outline: none;
+}
+
+#auction-window .auction-text:focus,
+#auction-window .auction-select:focus,
+#auction-window .auction-amount:focus {
+  border-color: #FFD700;
+}
+
+#auction-window .auction-text::placeholder {
+  color: rgba(255, 241, 218, 0.55);
+}
+
+#auction-window .auction-text {
+  flex: 1;
+  min-width: 120px;
+  padding: 0 6px;
+}
+
+#auction-window .auction-select {
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+#auction-window .auction-select option {
+  background: #2a1d10;
+  color: #FFF1DA;
+}
+
+#auction-window .auction-amount {
+  width: 72px;
+  height: 22px;
+  /* As for the vendor's amount: the digits of this font sit a pixel high, and the padding puts them in the middle. */
+  padding: 3px 4px 1px;
+  line-height: normal;
+  text-align: right;
+  font-family: 'Alfa Slab One', sans-serif;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+#auction-window input::-webkit-outer-spin-button,
+#auction-window input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* The tab's page: one height for every tab, with the list taking what the rest leaves. */
+#auction-window .auction-body {
+  height: 360px;
+  max-height: 58vh;
+}
+
+#auction-window .auction-page {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 100%;
+}
+
+#auction-window .auction-search {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+#auction-window .auction-head,
+#auction-window .auction-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 32px 92px 92px 52px 76px 60px;
+  align-items: center;
+  gap: 8px;
+}
+
+/* The column names sit over the columns: the list's border and padding, and the row's, are matched. */
+#auction-window .auction-head {
+  flex: none;
+  padding: 0 16px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+#auction-window .auction-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  gap: 5px;
+  padding: 6px;
+  overflow-y: auto;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+#auction-window .auction-list::-webkit-scrollbar {
+  width: 4px;
+}
+
+#auction-window .auction-list::-webkit-scrollbar-track {
+  background: rgba(101, 59, 29, 0.35);
+  border-radius: 4px;
+}
+
+#auction-window .auction-list::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ffab25 0%, #e08900 100%);
+  border-radius: 4px;
+  border: 1px solid #b87100;
+}
+
+#auction-window .auction-list::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #ffc25e 0%, #ffab25 100%);
+}
+
+#auction-window .auction-row {
+  flex: none;
+  padding: 4px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+#auction-window .auction-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+#auction-window .auction-name {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#auction-window .auction-price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-family: 'Alfa Slab One', sans-serif;
+  font-size: 11px;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 1);
+}
+
+#auction-window .auction-price.short,
+#auction-window .auction-sum.short {
+  color: #ff6b6b;
+}
+
+#auction-window .auction-qty,
+#auction-window .auction-time,
+#auction-window .auction-seller {
+  min-width: 0;
+  font-size: 12px;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The bags on the Sell tab: a row is picked with a click. */
+#auction-window .auction-pick {
+  display: flex;
+  cursor: pointer;
+}
+
+#auction-window .auction-pick:hover {
+  background: rgba(0, 0, 0, 0.4);
+}
+
+#auction-window .auction-pick[aria-selected="true"] {
+  border-color: #8b7030;
+  background: rgba(139, 112, 48, 0.45);
+}
+
+#auction-window .auction-form {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+#auction-window .auction-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#auction-window .auction-field > span {
+  flex: none;
+  min-width: 120px;
+}
+
+#auction-window .auction-hours {
+  display: flex;
+  gap: 6px;
+}
+
+#auction-window .auction-sums {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#auction-window .auction-sum {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#auction-window .auction-post {
+  align-self: flex-end;
+  min-width: 80px;
+}
+
+#auction-window .auction-pager {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#auction-window .auction-none,
+#auction-window .auction-status {
+  margin: 0;
+  font-size: 12px;
+  text-align: center;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#auction-window .auction-none {
+  margin: auto 12px;
+  opacity: 0.85;
+}
+
+/* One line of a set height, empty or not: a message does not change the window's height. */
+#auction-window .auction-status {
+  flex: none;
+  height: 1.5em;
+  line-height: 1.5em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#auction-window .button-container {
+  display: flex;
+  justify-content: center;
+}
+
+/* As the vendor's Close. */
+#auction-close {
+  width: 100px;
+  height: 32px;
+  outline: none;
+  cursor: pointer;
+  color: #FFF1DA;
+  font-family: 'Comic Relief';
+  font-weight: 600;
+  font-size: 0.9em;
+  border-radius: 5px;
+  border: 2px solid #7a3838;
+  background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  transition: all 0.2s ease;
+}
+
+#auction-close:hover {
+  background: linear-gradient(180deg, #b86565 0%, #a85555 100%);
+  transform: translateY(-2px);
+}
+
+@media (max-width: 640px) {
+  #auction-window {
+    top: 8px;
+    padding: 40px 22px 18px;
+  }
+
+  #auction-window .auction-search {
+    flex-wrap: wrap;
+  }
+
+  #auction-window .auction-head {
+    display: none;
+  }
+
+  /* On a narrow screen the item has the line to itself, and the rest runs under it. */
+  #auction-window .auction-row {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
+    row-gap: 4px;
+  }
+
+  #auction-window .auction-row .auction-item {
+    grid-column: 1 / -1;
+  }
+
+  #auction-window .auction-tab {
+    width: auto;
+    flex: 1;
+  }
+
+  #auction-window .auction-field {
+    flex-wrap: wrap;
+  }
+}
+
+/* An iPhone draws a text shadow far heavier than a desktop does. */
+body.ios-device #auction-window h2 {
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+body.ios-device #auction-window .auction-name,
+body.ios-device #auction-window .auction-button,
+body.ios-device #auction-window .auction-tab,
+body.ios-device #auction-window .auction-none,
+body.ios-device #auction-window .auction-status,
+body.ios-device #auction-window .auction-price,
+body.ios-device #auction-close {
+  text-shadow: 0.5px 0.5px 1px rgba(0, 0, 0, 0.4);
+}
+
 /* What a vendor pays for an item, at the foot of its tooltip. */
 #tooltip-sell {
   display: none;
@@ -4758,35 +5286,29 @@ input[type=range]:disabled {
   opacity: 0.65;
 }
 
+/* Console messages (js/web/notification.ts), in the frame and text of the game's notifications (.game-notification). */
 .notification {
   position: fixed;
   bottom: 25px;
   right: 25px;
-  background: rgba(57, 43, 68, 1);
-  color: #DCBEAC;
-  padding: 5px 10px;
-  -webkit-box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+  box-sizing: border-box;
+  max-width: min(360px, calc(100vw - 40px));
+  padding: 26px 18px 14px 22px;
+  background: none;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
+  -webkit-box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   z-index: 100000000000;
-  border-right: 5px solid transparent;
-  font-size: 16px;
-  line-height: 1.5;
+  font-family: 'Comic Relief';
+  color: #FFF1DA;
+  font-size: 0.9em;
+  font-weight: 600;
+  line-height: 1.35;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-.notification-info {
-  border-right: 5px solid var(--blue);
-}
-
-.notification-error {
-  border-right: 5px solid var(--red);
-}
-
-.notification-success {
-  border-right: 5px solid var(--green);
-}
-
-.notification-warning {
-  border-right: 5px solid var(--orange);
+.notification p {
+  margin: 0;
 }
 
 #server-time-container {
@@ -4936,7 +5458,7 @@ input[type=range]:disabled {
 
 #cutscene-skip {
   position: fixed;
-  right: 24px;
+  right: calc(24px + var(--staff-bar) / var(--ui-scale, 1));
   bottom: 24px;
   z-index: 55;
   padding: 6px 16px;
@@ -5126,7 +5648,7 @@ body.cutscene-framed #cutscene-layer {
   padding: 0 !important;
   position: fixed !important;
   bottom: 20px;
-  right: 20px !important;
+  right: calc(20px + var(--staff-bar)) !important;
   left: auto !important;
   top: auto !important;
   transform: none !important;
@@ -5198,7 +5720,7 @@ body.mobile-landscape {
   }
 
   #inventory.open {
-    right: 25px;
+    right: calc(25px + var(--staff-bar) / var(--ui-scale, 1));
   }
 
   #party-container {
@@ -5284,7 +5806,7 @@ body.mobile-landscape {
   .notification {
     bottom: 8px;
     right: 8px;
-    padding: 4px 8px;
+    padding: 24px 16px 12px 20px;
     font-size: 12px;
     transform: scale(0.75);
     transform-origin: bottom right;
@@ -5433,7 +5955,7 @@ body.ios-device #cancel-guild-leader {
 }
 
 body.ios-device.mobile-landscape #inventory.open {
-  right: 175px;
+  right: calc(175px + var(--staff-bar) / var(--ui-scale, 1));
 }
 body.ios-device.mobile-landscape #spell-book-container,
 body.ios-device.mobile-landscape #collectables-container,
@@ -6001,7 +6523,7 @@ body.tiny-landscape .notification {
 #virtual-mount-button {
   position: fixed;
   bottom: 16px;
-  right: 90px;
+  right: calc(90px + var(--staff-bar));
   left: auto;
   width: 70px !important;
   height: 70px !important;
@@ -7079,7 +7601,7 @@ body.tiny-landscape #stats-container {
      instead, whatever size that is, and ends above those buttons (92 px from the bottom). */
   body.mobile-landscape #quest-tracker {
     top: calc(14px + 191px * var(--minimap-scale));
-    right: 8px;
+    right: calc(8px + var(--staff-bar) / var(--ui-scale, 1));
     width: max(170px, calc(182px * var(--minimap-scale)));
     max-height: calc(100vh - 14px - 191px * var(--minimap-scale) - 92px);
   }
@@ -7242,12 +7764,12 @@ body.tiny-landscape #stats-container {
   #quest-log-container,
   #friends-list-container {
     top: calc((20px + min(env(safe-area-inset-top, 0px), 12px)) / var(--pz, 1)) !important;
-    right: calc((20px + min(env(safe-area-inset-right, 0px), 12px)) / var(--pz, 1)) !important;
+    right: calc((20px + min(env(safe-area-inset-right, 0px), 12px) + var(--staff-bar)) / var(--pz, 1)) !important;
   }
 
   #guild-container {
     top: calc((10px + min(env(safe-area-inset-top, 0px), 12px)) / var(--pz, 1)) !important;
-    right: calc((10px + min(env(safe-area-inset-right, 0px), 12px)) / var(--pz, 1)) !important;
+    right: calc((10px + min(env(safe-area-inset-right, 0px), 12px) + var(--staff-bar)) / var(--pz, 1)) !important;
   }
 
   #inventory {
@@ -7495,7 +8017,11 @@ body.tiny-landscape #stats-container {
 .item-frame[data-quality="legendary"]{border-color:transparent;background:rgba(255,128,0,0.12);position:relative;overflow:visible}
 .item-frame[data-quality="legendary"]::before{content:'';position:absolute;inset:-2px;border-radius:6px;padding:2px;background:linear-gradient(135deg,#ff6b6b,#ffb347,#ffe66d,#51cf66,#45b7d1,#9b59b6,#ff6b6b);background-size:300% 300%;animation:rainbow-shift-gradient 4s ease-in-out infinite;pointer-events:none;-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude}
 
-#timelapse-btn{font-size:0.75em;padding:2px 6px;margin-top:3px;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);color:#fff;border-radius:2px;cursor:pointer}
+/* A settings button (.pause-button), at the height of a row of the overlay. */
+#timelapse-btn {
+  height: 30px;
+  font-size: 0.9em;
+}
 
 #guild-create-section{display:none}
 
@@ -8333,7 +8859,7 @@ body.ios-device #mobile-chat-peek .message {
 #quest-tracker {
   position: fixed;
   top: 310px;
-  right: 25px;
+  right: calc(25px + var(--staff-bar) / var(--ui-scale, 1));
   z-index: 1001;
   width: 210px;
   max-height: calc(100vh - 280px);
@@ -8347,66 +8873,22 @@ body.ios-device #mobile-chat-peek .message {
   font-family: 'Comic Relief', sans-serif;
   font-size: 12px;
 }
-/* The staff panel (js/core/stafftoolbar.ts): floating, dragged by the top of its frame, minimized to it. The
-   windows' own frame (ui-book.png in nine slices, as #pause-menu, at the picture's own size so it fits round one
-   column of slots), the hotbar's slots, and the windows' button at the frame's corner. The script sets left and top. */
+/* The staff bar (js/core/stafftoolbar.ts): fixed to the middle of the right edge of the screen. The windows' own frame
+   (ui-book.png in nine slices, as #pause-menu, at the picture's own size so it fits round one column of slots) and
+   the hotbar's slots. The script sets its height. */
 #staff-toolbar {
   position: fixed;
-  top: 0;
-  left: 0;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
   z-index: 1001;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
   max-height: calc(100vh - 16px);
-  padding: 0 14px 10px 18px;
+  padding: 24px 14px 10px 18px;
   background: none;
   border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
-}
-.staff-toolbar-header {
-  flex: none;
-  height: 24px;
-  cursor: move;
-  user-select: none;
-  -webkit-user-select: none;
-  touch-action: none;
-}
-/* A plain chevron in the middle of the frame's top, in the frame's brown: points up to fold the panel, down to open it. */
-#staff-toolbar > .staff-toolbar-minimize {
-  top: 4px;
-  right: auto;
-  left: calc(50% - 10px);
-  width: 20px;
-  height: 16px;
-  background: none;
-  border: none;
-  border-radius: 0;
-  box-shadow: none;
-  -webkit-box-shadow: none;
-  font-size: 0;
-  color: #653b1d;
-}
-#staff-toolbar > .staff-toolbar-minimize::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  margin-top: 4px;
-  border-left: 2px solid currentColor;
-  border-top: 2px solid currentColor;
-  transform: rotate(45deg);
-}
-#staff-toolbar.minimized > .staff-toolbar-minimize::before {
-  margin-top: -4px;
-  transform: rotate(225deg);
-}
-#staff-toolbar > .staff-toolbar-minimize:hover,
-#staff-toolbar > .staff-toolbar-minimize:focus-visible,
-#staff-toolbar > .staff-toolbar-minimize:active {
-  background: none;
-  color: #a0643a;
-}
-#staff-toolbar > .staff-toolbar-minimize:active {
-  transform: none;
 }
 .staff-toolbar-tools {
   display: flex;
@@ -8417,9 +8899,6 @@ body.ios-device #mobile-chat-peek .message {
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;
-}
-#staff-toolbar.minimized .staff-toolbar-tools {
-  display: none;
 }
 .staff-toolbar-button {
   display: flex;
@@ -9246,7 +9725,7 @@ body.ios-device #mail-window .mail-postage-amount {
   width: 404px;
   height: 388px;
   top: 100px;
-  right: 10px;
+  right: calc(10px + var(--staff-bar) / var(--ui-scale, 1));
   flex-direction: column;
   box-sizing: border-box;
 }
@@ -9438,7 +9917,7 @@ body.ios-device #mail-window .mail-postage-amount {
   #achievements-container {
     position: fixed !important;
     top: calc((20px + min(env(safe-area-inset-top, 0px), 12px)) / var(--pz, 1)) !important;
-    right: calc((20px + min(env(safe-area-inset-right, 0px), 12px)) / var(--pz, 1)) !important;
+    right: calc((20px + min(env(safe-area-inset-right, 0px), 12px) + var(--staff-bar)) / var(--pz, 1)) !important;
     bottom: auto !important;
     left: auto !important;
     transform: none !important;

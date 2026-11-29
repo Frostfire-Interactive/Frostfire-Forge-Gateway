@@ -715,6 +715,16 @@ class NpcEditorBridge {
       this.draft, "innkeeper"
     ));
 
+    // The auction house is a service of its own, with or without an inn or goods.
+    const auction = this.section(main, "Auction House", "Where players buy from and sell to each other");
+    auction.appendChild(this.field(
+      {
+        key: "auctioneer", label: "Auctioneer", type: "switch", wide: true,
+        hint: "Players who talk to this NPC can browse the auction house, list items for sale and cancel their listings.",
+      },
+      this.draft, "auctioneer"
+    ));
+
     const stock = this.edit.stock;
     if (stock.length === 0) {
       const none = card(main, "Vendor", "What this NPC sells to players");
@@ -866,6 +876,7 @@ class NpcEditorBridge {
     const stocked = this.edit.stock.filter((entry) => this.itemNamed(entry.item)).length;
     if (stocked > 0) say(`A vendor: sells ${count(stocked, "item")}, and buys what players sell.`);
     if (d.innkeeper) say("An innkeeper: players can make this inn their home.");
+    if (d.auctioneer) say("An auctioneer: players can buy and sell at the auction house.");
 
     if (this.edit.particles.length > 0) say(`Plays ${listed(this.edit.particles)} around it.`);
     if (String(d.script ?? "").trim()) say("Runs a script.");
@@ -924,6 +935,7 @@ class NpcEditorBridge {
       hidden: !!d?.hidden,
       quest_giver: !!d?.quest_giver,
       innkeeper: !!d?.innkeeper,
+      auctioneer: !!d?.auctioneer,
       name: text(d?.name),
       dialog: text(d?.dialog),
       gossip: text(d?.gossip),
@@ -953,7 +965,7 @@ class NpcEditorBridge {
     // A sound NPC keeps none of what its hidden tabs hold: nothing of it would be seen, and nothing is saved unseen.
     if (sound) {
       Object.assign(data, {
-        quest_giver: false, innkeeper: false, dialog: null, gossip: null, script: null,
+        quest_giver: false, innkeeper: false, auctioneer: false, dialog: null, gossip: null, script: null,
         questsGiven: [], questsEnded: [], vendor_items: [], particles: [],
         sprite_type: "none", sprite_body: null, sprite_head: null, sprite_helmet: null, sprite_shoulderguards: null,
         sprite_neck: null, sprite_hands: null, sprite_chest: null, sprite_feet: null, sprite_legs: null, sprite_weapon: null,

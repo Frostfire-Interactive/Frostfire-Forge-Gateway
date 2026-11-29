@@ -4,7 +4,7 @@ description: The admin dashboard of a game server: live charts, players, message
 order: 20
 ---
 
-The control panel is a dashboard for the admins of one game server. It shows how the server is doing and gives a control for every admin command, each running under that command's own permission. This page walks through its seven pages and explains how its actions are checked.
+The control panel is a dashboard for the admins of one game server. It shows how the server is doing and gives a control for every admin command, each running under that command's own permission. This page walks through its eight pages and explains how its actions are checked.
 
 ## Opening it
 
@@ -41,6 +41,7 @@ Inside the panel, every control stands for one admin command and is checked with
 | Unmute | `/unmute` | `admin.unmute` or `admin.*` |
 | Reports page, Resolve | `/reports` | `admin.reports` or `admin.*` |
 | Trades group on a player | `/trades` | `admin.trades` or `admin.*` |
+| Auctions page, Cancel | none: the panel's own action | `admin.auction` or `admin.*` |
 | Make admin, Remove admin | `/admin` | `server.admin` or `server.*` |
 | Give item, Drop item, Spawn chest | `/give`, `/drop`, `/spawnchest` | `admin.items` or `admin.*` |
 | See, give, take, set and clear permissions | `/permission` | `admin.permission` or `admin.*`, plus `permission.list`, `permission.add` or `permission.remove` (or `permission.*`) for the part used |
@@ -60,7 +61,7 @@ The commands themselves are documented in [Admin Commands](#/engine/admin-comman
 
 | Area | Contents |
 | --- | --- |
-| Navigation | The seven pages, grouped as Overview, People and Operations, with who is logged in at the foot |
+| Navigation | The eight pages, grouped as Overview, People and Operations, with who is logged in at the foot |
 | Top bar | The page name and a status pill for the server |
 | Banner | A line shown when something needs attention |
 | Page | Cards for the page in view |
@@ -159,6 +160,23 @@ What players have reported about each other, for admins who hold `admin.reports`
 
 The reported player is never told about a report, and the list refreshes on its own when a report arrives or another admin resolves one.
 
+## Auctions
+
+Every listing in the auction house, for admins who hold `admin.auction` or `admin.*`. Without the permission the page shows a lock message.
+
+| Part | Contents |
+| --- | --- |
+| Search | A box that matches the item name, a box that matches the seller's name (press Enter in either or select **Search**), and a state filter: active, sold, cancelled or expired |
+| Table | ID, item, quantity, seller, price in gold, silver and copper, state, when it ends or was settled, and the buyer |
+| Pager | **Previous** and **Next**, 50 listings to a page |
+| Cancel | On active listings only. It asks first. |
+
+Cancelling a listing here takes it down at once and mails the item back to its seller, together with the deposit. When a player cancels their own listing the deposit is forfeited; a staff cancel is the one that refunds it. The seller gets a mail notice if they are online. The list is read again after a cancel.
+
+When a seller's character is deleted, their active listings end within a minute, as cancelled, and nothing is mailed: the item went with the character. Until then they are left out of the auction house, and a cancel here ends them the same way.
+
+Settled listings stay in the table for 30 days, then are deleted.
+
 ## Communication
 
 **Send a message** sends a notification to the screen of everyone it is addressed to.
@@ -223,7 +241,7 @@ Each row of a loot table has an item, the fewest and most that drop, a chance in
 
 ## Confirmations
 
-Anything that cannot be taken back asks first: kick, ban, kill, the admin role, permission changes, restart, shutdown and deleting a loot table.
+Anything that cannot be taken back asks first: kick, ban, kill, the admin role, permission changes, restart, shutdown, cancelling an auction and deleting a loot table.
 
 ## Packets
 
@@ -232,7 +250,7 @@ Anything that cannot be taken back asks first: kick, ban, kill, the admin role, 
 | `TOGGLE_CONTROL_PANEL` | Server to client | Open or close the panel window |
 | `CONTROL_PANEL_LOAD` | Client to server | Ask for the current state. The first request is full, later ones only ask for what is new. |
 | `CONTROL_PANEL_DATA` | Server to client | Status, players, worlds, readings and activity |
-| `CONTROL_PANEL_QUERY` | Client to server | A list read on request: players, items, permissions, loot tables, reports, and one player's mute |
+| `CONTROL_PANEL_QUERY` | Client to server | A list read on request: players, items, permissions, loot tables, reports, auctions, and one player's mute |
 | `CONTROL_PANEL_RESULTS` | Server to client | The answer to a query |
 | `CONTROL_PANEL_ACTION` | Client to server | Run one action, such as `player.kick` or `server.broadcast` |
 | `CONTROL_PANEL_RESULT` | Server to client | What the command answered and how things now stand |

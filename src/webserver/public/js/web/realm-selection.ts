@@ -230,6 +230,10 @@ document.getElementById('subscribe-button')?.addEventListener('click', () => {
     window.location.href = '/manage-profile';
 });
 
+document.querySelector('.back-button')?.addEventListener('click', () => {
+    location.href = '/';
+});
+
 async function continueToGame(serverId: string | null): Promise<void> {
     if (await showSubscriptionNeeded()) return;
     if (serverId) {

@@ -34,11 +34,19 @@ export function itemFrame(iconUrl: string | null | undefined, quality: unknown, 
   return frame;
 }
 
+// An icon from itemFrameHtml that fails to load is hidden. Load errors do not bubble, so this listens while they are captured.
+if (typeof document !== "undefined") {
+  document.addEventListener("error", (event) => {
+    const target = event.target;
+    if (target instanceof HTMLImageElement && target.hasAttribute("data-hide-on-error")) target.style.display = "none";
+  }, true);
+}
+
 /** Same frame as HTML, for code that builds rows from template strings. */
 export function itemFrameHtml(iconUrl: string, quality: unknown, size: number, alt: string, imgClass = ""): string {
   const escape = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
   const img = iconUrl
-    ? `<img${imgClass ? ` class="${imgClass}"` : ""} src="${escape(iconUrl)}" alt="${escape(alt)}" onerror="this.style.display='none'">`
+    ? `<img${imgClass ? ` class="${imgClass}"` : ""} src="${escape(iconUrl)}" alt="${escape(alt)}" data-hide-on-error>`
     : `<span class="item-frame-missing">?</span>`;
   return `<span class="item-frame" data-quality="${qualityOf(quality)}" style="width:${size}px;height:${size}px">${img}</span>`;
 }

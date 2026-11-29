@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS permission_types (
 
 `permissions.permissions` holds the whole list for one player as text, for example `admin.*,server.*,permission.*`. A player with no permission has no row.
 
-`permission_types` is the list of names that may be granted. The setup script fills it. When the server starts, the class, mailbox, gathering, achievement, mount and cutscene editors add their own node if it is missing. Nothing else writes to it.
+`permission_types` is the list of names that may be granted. The setup script fills it. When the server starts, the class, mailbox, gathering, achievement, mount and cutscene editors and the auction house (`admin.auction`) add their own node if it is missing. Nothing else writes to it.
 
 :::warning The list is limited to 255 characters
 The column is 255 characters wide. The player editor and the control panel refuse a list that is longer. Use the wildcard nodes to keep lists short.
@@ -98,6 +98,7 @@ Every node name found in the engine source, and where it is checked.
 | `admin.unmute` | `/unmute` | Yes |
 | `admin.reports` | `/reports`, the control panel's Reports page, and the notification when a report arrives | Yes |
 | `admin.trades` | `/trades`, and the Trades group on a player in the control panel | Yes |
+| `admin.auction` | The control panel's Auctions page, and cancelling a listing from it | Yes |
 | `admin.kick` | `/kick`, `/disconnect` | No |
 | `admin.kill` | `/kill` | Yes |
 | `admin.revive` | `/revive` | Yes |

@@ -6,7 +6,7 @@ mock.module("../webserver/public/js/core/map", () => ({ loadTilesets: async () =
 mock.module("../webserver/public/js/core/cache", () => ({ default: { getInstance: () => ({ players: [] }) } }));
 mock.module("../webserver/public/js/core/ambience", () => ({ getAmbientLevel: () => [1, 1, 1], getNightFactor: () => 0 }));
 
-const { glowPasses, inLightOf, layOn, mirrorTransform, onPicture, portalPalette, rimGlowFalloff } = await import("../webserver/public/js/core/portalfx");
+const { glowPasses, inLightOf, layOn, lightOver, mirrorTransform, noise, onPicture, portalPalette, portalsInView, rimGlowFalloff } = await import("../webserver/public/js/core/portalfx");
 const { PEEK_HALF_H, PEEK_HALF_W } = await import("../webserver/public/js/core/portalpeek");
 
 const channels = (css: string): number[] => {
@@ -112,4 +112,40 @@ test("whoever stands in front of a light, up to 120 past its foot and 40 past it
   expect(inLightOf({ feet: 216, x: 181 }, lights)).toEqual([stone]);
   expect(inLightOf({ feet: 216, x: 182 }, lights)).toEqual([]);
   expect(inLightOf({ feet: 216, x: 18 }, lights)).toEqual([]);
+});
+
+test("the vortex's smoke is the same noise it always was, inside the looked-up lattice and past it", () => {
+  // the noise as first written: every corner's value worked out from sin
+  const hash = (n: number) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
+  const reference = (x: number, y: number) => {
+    const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const at = (a: number, b: number) => hash(a * 57.31 + b * 113.7);
+    const upper = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * sx;
+    const lower = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * sx;
+    return upper + (lower - upper) * sy;
+  };
+  for (const [x, y] of [[40, 40], [27.3, 51.9], [55.01, 24.6], [0.5, 0.5], [126.7, 3.2], [-3.5, 40.2], [300.25, 12.75], [41.999, 39.001]] as const) {
+    expect(noise(x, y)).toBe(reference(x, y));
+  }
+});
+
+test("the swirl's four colour mixes laid on as one: what they keep of the far side, and what they add", () => {
+  const mix = (c: number[], to: readonly number[], k: number) => c.map((v, i) => v + (to[i]! - v) * k);
+  const rim = [110, 170, 255] as const, core = [160, 200, 255] as const;
+  for (const [streak, k, eye, edge] of [[0, 0, 0, 0], [0.3, 0.6, 0.2, 0], [1, 0.1, 0.9, 0.5], [0.05, 1, 0, 0.25]] as const) {
+    const far = [37, 81, 140];
+    const add = new Float64Array(3);
+    const keep = lightOver(rim, core, streak, k, eye, edge, add);
+    const expected = mix(mix(mix(mix(far, rim, streak), rim, k), core, eye), core, edge);
+    far.forEach((v, i) => expect(v * keep + add[i]!).toBeCloseTo(expected[i]!, 9));
+  }
+});
+
+test("only the portals near the view are drawn, judged at the middle of the arch", () => {
+  const portals = [{ name: "a", x: 100, foot: 300 }, { name: "b", x: 5000, foot: 300 }, { name: "c", x: 100, foot: 470 }];
+  // the view reaches y 400: the arch of "c" stands 114 high, its middle at 413
+  const near = (x: number, y: number) => x >= 0 && x <= 800 && y >= 0 && y <= 400;
+  expect(portalsInView(portals, near, 114).map((p) => p.name)).toEqual(["a"]);
+  expect(portalsInView(portals, () => true, 114).map((p) => p.name)).toEqual(["a", "b", "c"]);
 });

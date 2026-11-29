@@ -35,6 +35,19 @@ export const STAFF_TOOLS: readonly StaffTool[] = [
   { id: "cutscene_editor", name: "Cutscene Editor", icon: "play", command: "/cse", group: "effects" },
 ];
 
+/** The ids of the tools the server last said this player may open (STAFF_TOOLS). */
+let allowedTools = new Set<string>();
+
+/** Keeps the ids the server sent in STAFF_TOOLS; anything that is not a list of ids allows none. */
+export function setAllowedStaffTools(ids: unknown): void {
+  allowedTools = new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+}
+
+/** Whether the server said this player may open the tool. */
+export function canOpenStaffTool(id: string): boolean {
+  return allowedTools.has(id);
+}
+
 /**
  * The tools the bar shows for the ids the server sent, in the bar's order and grouped.
  * Ids it does not know are left out, as is anything that is not a list of ids. No groups: no bar.
