@@ -32,27 +32,43 @@ const REFRESH_INTERVAL_MS = 5000;
 let lastRefreshAt = 0;
 let loadInFlight = false;
 
+// One timed round trip to the server's /ping, or null on failure.
+async function timePing(url: string): Promise<number | null> {
+    const start = performance.now();
+    const response = await fetch(url, {
+        method: 'GET',
+        cache: 'no-store',
+        mode: 'cors'
+    });
+    await response.arrayBuffer();
+    return response.ok ? performance.now() - start : null;
+}
+
+// The first request to a server pays for DNS, TCP and the TLS handshake, so
+// on first load it reads several times the real latency. Two requests run in
+// sequence and the lower one counts: the second reuses the warm connection.
+const PING_SAMPLES = 2;
+
 async function measureServerPing(server: any): Promise<number | null> {
     try {
         const protocol = server.useSSL ? 'https' : 'http';
         const url = `${protocol}://${server.publicHost}:${server.port}/ping`;
 
-        const start = performance.now();
-        const response = await fetch(url, {
-            method: 'GET',
-            cache: 'no-cache',
-            mode: 'cors'
-        });
+        let best: number | null = null;
+        for (let i = 0; i < PING_SAMPLES; i++) {
+            const sample = await timePing(url);
+            if (sample !== null && (best === null || sample < best)) best = sample;
+        }
 
-        if (response.ok) {
-            const end = performance.now();
-            const ping = Math.round(end - start);
+        if (best !== null) {
+            const ping = Math.round(best);
             serverPings.set(server.id, ping);
             return ping;
         }
     } catch (error) {
         console.error(`Failed to ping server ${server.id}:`, error);
     }
+    serverPings.delete(server.id);
     return null;
 }
 
@@ -83,7 +99,12 @@ async function loadServers(): Promise<void> {
 
         const data = await response.json();
         servers = data.servers;
-        serverPings.clear();
+        // Keep the last reading for each online server until the new one lands,
+        // so the list does not flash "measuring..." on every refresh.
+        const online = new Set(servers.filter(s => s.status !== 'offline').map(s => s.id));
+        for (const id of serverPings.keys()) {
+            if (!online.has(id)) serverPings.delete(id);
+        }
 
         renderServers();
         // the realm last played, or the only one: its start area is likely the one wanted
