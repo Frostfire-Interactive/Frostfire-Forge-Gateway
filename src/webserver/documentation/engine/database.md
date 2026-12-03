@@ -101,7 +101,7 @@ Besides the tables, the scripts seed:
 
 - The permission types (`admin.*`, `server.*`, `tools.*` and so on). See [Permissions](#/engine/permissions).
 - Default spells, a default mount, the home item `Home Stone` and demo quests.
-- The weathers `clear`, `thunderstorm`, `darkness`, `rainy`, `snowy`, `sandstorm`, `tornado` and `blizzard`.
+- The weathers `clear`, `thunderstorm`, `darkness`, `rainy`, `snowy`, `sandstorm`, `tornado`, `blizzard`, `fog`, `partial_cloudy` and `cloudy`.
 - The world `overworld` with the weather `rainy` (the SQLite script also adds a world named `default`).
 - Indexes.
 

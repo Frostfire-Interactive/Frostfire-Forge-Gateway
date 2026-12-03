@@ -11,6 +11,10 @@ import { rainUnderBlizzard } from "./zonelogic.ts";
 import { drawFog } from "./fog.ts";
 import { setWeatherSound, playEffect, loadEffect, soundLength } from "./audio.js";
 import { worldZoom } from "./worldzoom.js";
+import { flashEnd, flashLevel, flashPulses, stormSwell, thunderFor, THUNDER_FAR, type FlashPulse } from "./storm.ts";
+import { epilepsyMode } from "./accessibility.ts";
+import { cloudCoverOf, drawCloudShadows } from "./cloudshadows.ts";
+import { getDaylight } from "./ambience.ts";
 
 const isMobileDevice = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 const buffer = 200;
@@ -349,10 +353,16 @@ for (let i = 0; i < splashPoolSize; i++) {
   splashPool.push(new SplashParticle());
 }
 
+// ---- Lightning ----
+// A strike lights the world in strokes (storm.ts flashPulses): the overlay is screen-blended, so it brightens what is under
+// it rather than washing it out, and its light comes from where the strike is. Far flashes, with no bolt, light the clouds
+// now and then between the server's strikes, and their thunder comes later and quieter.
+
 let lightningOverlay: HTMLDivElement | null = null;
-let lightningFlashIntensity = 0;
-let lightningTriggered = false;
-let lightningFlickerCount = 0;
+let flashStrokes: FlashPulse[] = [];
+let flashUntil = 0;
+/** How bright a flash right overhead is (the overlay's opacity at a full stroke); far ones are dimmer. */
+const FLASH_MAX = 0.55;
 
 interface LightningBolt {
   worldX: number;
@@ -364,52 +374,46 @@ interface LightningBolt {
 
 const activeBolts: LightningBolt[] = [];
 
-function ensureLightningOverlay() {
+function ensureLightningOverlay(): HTMLDivElement {
   if (!lightningOverlay) {
     lightningOverlay = document.createElement('div');
     lightningOverlay.id = 'lightning-flash';
-    lightningOverlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:#aaccff;z-index:51;pointer-events:none;opacity:0;';
+    lightningOverlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:#b8ccff;mix-blend-mode:screen;z-index:51;pointer-events:none;opacity:0;';
     document.body.appendChild(lightningOverlay);
   }
+  return lightningOverlay;
 }
 
-function triggerLightning() {
-  ensureLightningOverlay();
-  lightningFlashIntensity = 1;
-  lightningTriggered = true;
-  lightningFlickerCount = 0;
+/** Lights a flash from (`fx`, `fy`), fractions of the screen (outside 0 to 1 when off it), `strength` 0 to 1. */
+function triggerLightning(strength: number, far: boolean, fx: number, fy: number, at: number = performance.now()) {
+  // Epilepsy mode (Settings): no flash at all
+  if (epilepsyMode()) return;
+  const overlay = ensureLightningOverlay();
+  const x = (fx * 100).toFixed(1), y = (fy * 100).toFixed(1);
+  overlay.style.background = far
+    ? `radial-gradient(ellipse 140% 120% at ${x}% ${y}%, #9fb4f0 0%, #4f5f8f 60%, #20283f 100%)`
+    : `radial-gradient(ellipse 120% 120% at ${x}% ${y}%, #f2f6ff 0%, #b8ccff 40%, #6a7fb8 100%)`;
+  const now = performance.now();
+  // a flash still going on keeps its strokes: the new ones are added
+  flashStrokes = flashStrokes.filter((p) => now < p.at + p.decay * 5).concat(flashPulses(at, strength, far));
+  flashUntil = flashEnd(flashStrokes);
 }
 
 function updateLightning(deltaTime: number) {
-  if (lightningFlashIntensity > 0) {
-    lightningFlashIntensity -= deltaTime * 0.08;
-    if (lightningFlashIntensity < 0) lightningFlashIntensity = 0;
-
-    if (lightningFlashIntensity < 0.3 && lightningFlickerCount < 2) {
-      lightningFlashIntensity = 1;
-      lightningFlickerCount++;
-    }
-
-    if (lightningOverlay) {
-      lightningOverlay.style.opacity = (lightningFlashIntensity * 0.15).toFixed(3);
-    }
-  }
-
-  if (lightningTriggered && lightningFlashIntensity <= 0.01) {
-    lightningFlashIntensity = 0;
-    lightningTriggered = false;
-    if (lightningOverlay) {
+  const now = performance.now();
+  if (lightningOverlay && flashStrokes.length) {
+    if (now > flashUntil) {
+      flashStrokes = [];
       lightningOverlay.style.opacity = '0';
+    } else {
+      lightningOverlay.style.opacity = (Math.min(1, flashLevel(flashStrokes, now)) * FLASH_MAX).toFixed(3);
     }
   }
-
   for (let i = activeBolts.length - 1; i >= 0; i--) {
     const bolt = activeBolts[i];
     bolt.age += deltaTime;
     bolt.alpha -= deltaTime * 0.06;
-    if (bolt.alpha <= 0) {
-      activeBolts.splice(i, 1);
-    }
+    if (bolt.alpha <= 0) activeBolts.splice(i, 1);
   }
 }
 
@@ -433,12 +437,36 @@ function generateBoltSegments(x: number, y: number): Array<{ x: number; y: numbe
   return segments;
 }
 
-const THUNDER_DELAY_MIN = 0.2, THUNDER_DELAY_MAX = 0.6, THUNDER_FALLBACK = 4;
-/** performance.now() until which the last thunder plays: no strike before then. */
+/** How strong a strike `distance` world px from the player looks, 0.4 (far off) to 1 (right here). */
+function strikeStrength(distance: number): number {
+  return 1 - 0.6 * Math.min(1, distance / THUNDER_FAR);
+}
+
+/** Where a world point is on the screen, as fractions of it. */
+function screenFraction(worldX: number, worldY: number): { fx: number; fy: number } {
+  const zoom = worldZoom();
+  const vw = window.innerWidth, vh = window.visualViewport?.height || window.innerHeight;
+  const cameraX = cameraOffsetX + width / 2, cameraY = cameraOffsetY + height / 2;
+  return { fx: ((worldX - cameraX) * zoom + vw / 2) / vw, fy: ((worldY - cameraY) * zoom + vh / 2) / vh };
+}
+
+const THUNDER_FALLBACK = 4;
+/** performance.now() until which the last near thunder plays: no strike before then. */
 let thunderUntil = 0;
+/** performance.now() until which a far flash's thunder plays: no other far thunder before then. */
+let farThunderUntil = 0;
 /** The weather last asked for (updateWeatherSound): thunder due after the storm has gone is not played. */
 let currentType: string | null = null;
 let currentData: any = null;
+
+/** Plays one of the weather's thunders after `delay` s at `volume` of its own; returns how long until it ends (ms from now). */
+function playThunder(delay: number, volume: number): number {
+  // any of the weather's thunders: they have no range (USER REQUEST 2026-10-21)
+  const heard = thundersOf(currentData);
+  const thunder = heard.length ? heard[Math.floor(Math.random() * heard.length)] : null;
+  if (thunder) setTimeout(() => { if (currentType === "thunderstorm") playEffect(thunder.name, { track: "weather", volume: thunder.volume * volume }); }, delay * 1000);
+  return (delay + ((thunder && soundLength(thunder.name)) ?? THUNDER_FALLBACK)) * 1000;
+}
 
 /** A strike is for one map (`map`, the packet's): one for another map, or come when no storm is shown here, is let go. */
 function addLightningStrike(worldX: number, worldY: number, map?: string) {
@@ -446,24 +474,40 @@ function addLightningStrike(worldX: number, worldY: number, map?: string) {
   if (currentType !== "thunderstorm" || (map && here && map.replace(".json", "") !== here)) return;
   const now = performance.now();
   if (now < thunderUntil) return;
-  // any of the weather's thunders: they have no range (USER REQUEST 2026-10-21)
-  const heard = thundersOf(currentData);
-  const thunder = heard.length ? heard[Math.floor(Math.random() * heard.length)] : null;
-  const delay = (THUNDER_DELAY_MIN + Math.random() * (THUNDER_DELAY_MAX - THUNDER_DELAY_MIN)) * 1000;
-  thunderUntil = now + delay + ((thunder && soundLength(thunder.name)) ?? THUNDER_FALLBACK) * 1000;
-  strikeNow(worldX, worldY);
-  if (thunder) setTimeout(() => { if (currentType === "thunderstorm") playEffect(thunder.name, { track: "weather", volume: thunder.volume }); }, delay);
+  // the farther the strike, the dimmer its flash and the later and quieter its thunder
+  const distance = Math.hypot(worldX - focusX, worldY - focusY);
+  const { delay, volume } = thunderFor(distance);
+  thunderUntil = now + playThunder(delay, volume);
+  strikeNow(worldX, worldY, strikeStrength(distance));
 }
 
-function strikeNow(worldX: number, worldY: number) {
-  triggerLightning();
-  activeBolts.push({
-    worldX,
-    worldY,
-    alpha: 1,
-    age: 0,
-    segments: generateBoltSegments(worldX, worldY),
-  });
+function strikeNow(worldX: number, worldY: number, strength: number) {
+  activeBolts.push({ worldX, worldY, alpha: 1, age: 0, segments: generateBoltSegments(worldX, worldY) });
+  // the light comes from above the strike, where the cloud lights up
+  const { fx, fy } = screenFraction(worldX, worldY - 200);
+  triggerLightning(strength, false, fx, fy);
+}
+
+/** performance.now() of the next far flash (0: none due yet). */
+let nextFarFlash = 0;
+
+/** Lights far flashes now and then while a thunderstorm shows, each from a random side of the sky. */
+function updateFarLightning(storm: boolean) {
+  const now = performance.now();
+  if (!storm) { nextFarFlash = 0; return; }
+  if (!nextFarFlash) { nextFarFlash = now + 4000 + Math.random() * 8000; return; }
+  if (now < nextFarFlash) return;
+  nextFarFlash = now + 6000 + Math.random() * 14000;
+  if (now < flashUntil) return; // a strike is lighting the sky already
+  // (in Epilepsy mode only its far thunder is heard: triggerLightning shows no flash)
+  // mostly from above and the sides: the sky, not the ground
+  const angle = Math.PI * (1.05 + Math.random() * 0.9);
+  const fx = 0.5 + Math.cos(angle) * 0.95, fy = 0.5 + Math.sin(angle) * 0.85;
+  triggerLightning(0.3 + Math.random() * 0.25, true, fx, fy);
+  if (now >= Math.max(thunderUntil, farThunderUntil)) {
+    const { delay } = thunderFor(THUNDER_FAR + Math.random() * 2500);
+    farThunderUntil = now + playThunder(delay, 0.3 + Math.random() * 0.15);
+  }
 }
 
 function drawBolts() {
@@ -481,7 +525,8 @@ function drawBolts() {
 
     const ctx = weatherCtx;
     ctx.save();
-    ctx.globalAlpha = bolt.alpha;
+    // (Epilepsy mode: the bolt is dimmer)
+    ctx.globalAlpha = bolt.alpha * (epilepsyMode() ? 0.5 : 1);
 
     ctx.strokeStyle = '#aaccff';
     ctx.lineWidth = 4;
@@ -527,6 +572,24 @@ function drawBolts() {
   }
 }
 
+// ---- Clouds ----
+// By day the clouds' shadows drift over the ground (cloudshadows.ts), as many as the sky has clouds. A thunderstorm's sky
+// opens and closes a little with its squalls, and a squall deepens the gloom.
+
+/** How much of the storm's gloom shows, 0 to 1: it comes and goes over a few seconds as the storm does. */
+let stormShown = 0;
+
+/** Draws the gloom of a thunderstorm's squalls, in world px (the canvas scaled to the zoom). */
+function drawSquallGloom(ctx: CanvasRenderingContext2D, deltaMs: number, storm: boolean, swell: number, viewWidth: number, viewHeight: number) {
+  stormShown += ((storm ? 1 : 0) - stormShown) * Math.min(1, deltaMs / 2500);
+  if (stormShown < 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = stormShown * swell * 0.04;
+  ctx.fillStyle = '#080a16';
+  ctx.fillRect(0, 0, viewWidth, viewHeight);
+  ctx.restore();
+}
+
 function weather(type: string, weatherData?: any): void {
   if (!weatherCtx) return;
 
@@ -546,6 +609,24 @@ function weather(type: string, weatherData?: any): void {
 
   updateLightning(deltaTime);
 
+  const zoom = worldZoom();
+  const viewWidth = width / zoom, viewHeight = height / zoom;
+  const viewX = cameraOffsetX + (width - viewWidth) / 2, viewY = cameraOffsetY + (height - viewHeight) / 2;
+
+  // A thunderstorm comes in squalls: the rain, the cloud shadows and the gloom swell and ease together.
+  const storm = type === "thunderstorm";
+  const swell = stormSwell(currentTime / 1000);
+  updateFarLightning(storm);
+  weatherCtx.save();
+  weatherCtx.scale(zoom, zoom);
+  drawCloudShadows(weatherCtx, {
+    deltaMs, daylight: getDaylight(), mph: Number(baseWindSpeed) || 0, windDirection, viewX, viewY, viewWidth, viewHeight,
+    // (a storm's sky breaks a little in its lulls)
+    cover: Math.min(1, cloudCoverOf(type, weatherData) - (storm ? 0.12 * (1 - swell) : 0)),
+  });
+  drawSquallGloom(weatherCtx, deltaMs, storm, swell, viewWidth, viewHeight);
+  weatherCtx.restore();
+
   // What falls is rain, or snow when the weather is "snowy" or it is freezing; how much is the weather's precipitation.
   const wet = type === "rainy" || type === "thunderstorm";
   const freezing = Number(weatherData?.temperature ?? NaN) < FREEZING;
@@ -553,7 +634,7 @@ function weather(type: string, weatherData?: any): void {
 
   if (wet && !freezing) {
 
-    const count = Math.round(rainParticles.length * rainUnderBlizzard(share, blizzardShown));
+    const count = Math.round(rainParticles.length * Math.min(1, rainUnderBlizzard(share, blizzardShown) * rainSurge(type, swell)));
     for (let i = 0; i < count; i++) {
       const p = rainParticles[i];
       p.update(deltaTime, windSpeed, windDirection);
@@ -579,13 +660,8 @@ function weather(type: string, weatherData?: any): void {
     }
   }
 
-  if (type === "thunderstorm") {
-    drawBolts();
-  }
+  if (storm) drawBolts();
 
-  const zoom = worldZoom();
-  const viewWidth = width / zoom, viewHeight = height / zoom;
-  const viewX = cameraOffsetX + (width - viewWidth) / 2, viewY = cameraOffsetY + (height - viewHeight) / 2;
   weatherCtx.save();
   weatherCtx.scale(zoom, zoom);
 
@@ -619,7 +695,12 @@ function rainAmount(type: string | null, weatherData?: any): number {
   if (Number(weatherData?.temperature ?? NaN) < FREEZING) return 0;
   // (the weather not drawn for a while, in a house or between maps: no blizzard shows either)
   const blizzard = performance.now() - lastFrameTime > 250 ? 0 : blizzardShown;
-  return rainUnderBlizzard(fallShare(weatherData), blizzard);
+  return Math.min(1, rainUnderBlizzard(fallShare(weatherData), blizzard) * rainSurge(type, stormSwell(performance.now() / 1000)));
+}
+
+/** How much more or less it rains in a thunderstorm's squalls and lulls than its precipitation says: 0.7 to 1.2. */
+function rainSurge(type: string | null, swell: number): number {
+  return type === "thunderstorm" ? 0.7 + 0.5 * swell : 1;
 }
 const WIND_FULL = 40, WIND_CURVE = 1, PITCH_LOW = 0.85, PITCH_HIGH = 1.15, WIND_GLIDE = 0.35;
 const WIND_DIRECTIONS = ["left", "right", "up", "down"];

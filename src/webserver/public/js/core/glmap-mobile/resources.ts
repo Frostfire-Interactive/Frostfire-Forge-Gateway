@@ -1,4 +1,5 @@
 import { getAllGL } from "./context.js";
+import { tileWavesRevision, waveBitsFor, WAVE_CELL_MASK } from "../tilewaves.js";
 
 function resourcesFor(s: any) {
   let r = surfaceResources.get(s.id);
@@ -119,8 +120,36 @@ function buildMapResources(s: any) {
     remapWidth,
     remapSize,
     remapData,
-    animated: []
+    remapRows,
+    animated: [],
+    // wave bits (tilewaves.ts) for each gid, already shifted into place; filled by updateWaves
+    waves: new Uint32Array(remapData.length),
+    waveRev: -1,
+    anyWave: false
   };
+}
+/**
+ * Put each tile's wave bits (tilewaves.ts) into the remap table, when the map is built or the list changes.
+ * Only the small remap table is uploaded again; the atlas stays.
+ */
+function updateWaves(s: any, res: any, tilesets: any) {
+  res.waveRev = tileWavesRevision();
+  res.waves.fill(0);
+  res.anyWave = false;
+  for (const [gid, bits] of waveBitsFor(tilesets)) {
+    if (gid < 0 || gid >= res.remapSize)
+      continue;
+    res.waves[gid] = bits;
+    res.anyWave = true;
+  }
+  const data = res.remapData;
+  for (let i = 0;i < data.length; i++) {
+    const cell = data[i] & WAVE_CELL_MASK;
+    data[i] = cell ? (cell | res.waves[i]) >>> 0 : 0;
+  }
+  const gl = s.gl;
+  gl.bindTexture(gl.TEXTURE_2D, res.remap);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, res.remapWidth, res.remapRows, gl.RED_INTEGER, gl.UNSIGNED_INT, data);
 }
 function growAtlas(s: any, res: any, cells: any) {
   const gl = s.gl;
@@ -255,7 +284,7 @@ function ensureTiles(s: any, res: any, gids: any) {
     packTiles(s, res, pending);
   let minGid = Infinity, maxGid = -Infinity;
   const touch = (gid: any, cellPlus: any) => {
-    res.remapData[gid] = cellPlus;
+    res.remapData[gid] = cellPlus ? (cellPlus | res.waves[gid]) >>> 0 : 0;
     minGid = Math.min(minGid, gid);
     maxGid = Math.max(maxGid, gid);
   };
@@ -306,6 +335,8 @@ export function getMapResources(s: any) {
   return r.map;
 }
 export function updateAnimations(s: any, res: any, now: any) {
+  if (res.waveRev !== tileWavesRevision() && mapSource)
+    updateWaves(s, res, mapSource.mapData.tilesets);
   if (res.animated.length === 0)
     return;
   const gl = s.gl;
@@ -320,7 +351,8 @@ export function updateAnimations(s: any, res: any, now: any) {
       gl.bindTexture(gl.TEXTURE_2D, res.remap);
       bound = true;
     }
-    texel[0] = cellPlus;
+    texel[0] = cellPlus ? (cellPlus | res.waves[entry.gid]) >>> 0 : 0;
+    res.remapData[entry.gid] = texel[0];
     gl.texSubImage2D(gl.TEXTURE_2D, 0, entry.gid % res.remapWidth, Math.floor(entry.gid / res.remapWidth), 1, 1, gl.RED_INTEGER, gl.UNSIGNED_INT, texel);
   }
 }

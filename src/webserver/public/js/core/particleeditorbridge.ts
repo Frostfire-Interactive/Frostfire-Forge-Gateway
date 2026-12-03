@@ -2,43 +2,12 @@ import { EditorShell, type ListRow } from "./tooleditor.js";
 import { FieldRenderer, type AssetOption, type Field } from "./toolfields.js";
 import { askText, button, card, confirmDialog, count, el, icon, iconButton, note, num, setIcon, tag, toast, tooltip, type AskOptions } from "./toolkit.js";
 import { colourField, colourValue, rangeValue, sliderField, timeField, timeValue } from "./particleeditorparts.js";
+import { carryByWind, resetWind, type WindCarried } from "./particlewind.js";
+import { windGust } from "./windgust.js";
 
-const WIND_BURST_CYCLE = 3000;
-const WIND_BURST_RAMP_UP = 400;
-const WIND_BURST_HOLD = 200;
-const WIND_BURST_RAMP_DOWN = 400;
-
-class WindBurstTracker {
-  private windBurstIntensity: number = 0;
-  private windBurstTimer: number = 0;
-
-  update(deltaTimeMs: number): void {
-    this.windBurstTimer += deltaTimeMs;
-    if (this.windBurstTimer >= WIND_BURST_CYCLE) { this.windBurstTimer -= WIND_BURST_CYCLE; }
-    const rup = WIND_BURST_RAMP_UP, hld = rup + WIND_BURST_HOLD, rdn = hld + WIND_BURST_RAMP_DOWN;
-    if (this.windBurstTimer < rup) this.windBurstIntensity = (this.windBurstTimer / WIND_BURST_RAMP_UP) * Math.sin(Math.PI / 2);
-    else if (this.windBurstTimer < hld) this.windBurstIntensity = 1;
-    else if (this.windBurstTimer < rdn) this.windBurstIntensity = Math.cos(((this.windBurstTimer - hld) / WIND_BURST_RAMP_DOWN) * Math.PI / 2);
-    else this.windBurstIntensity = 0;
-  }
-  getIntensity(): number { return this.windBurstIntensity; }
-  reset(): void { this.windBurstTimer = 0; this.windBurstIntensity = 0; }
-}
-const windBurst = new WindBurstTracker();
-
-function calculateWindSpeed(baseWindSpeed: number, burstIntensity: number): number { return baseWindSpeed + baseWindSpeed * burstIntensity * 0.5; }
-function applyWindVelocity(vx: number, vy: number, windSpeed: number, windDirection: string | null, maxVelX: number, maxVelY: number): { vx: number; vy: number } {
-  let newVx: number;
-  if (windDirection && windSpeed > 0 && (windDirection === "left" || windDirection === "right")) {
-    const rad = (windDirection === "left" ? 180 : 0) * (Math.PI / 180);
-    newVx = Math.min(Math.max(vx, -maxVelX + Math.cos(rad) * windSpeed * 0.5), maxVelX + Math.cos(rad) * windSpeed * 0.5);
-  } else { newVx = Math.min(Math.max(vx, -maxVelX), maxVelX); }
-  return { vx: newVx, vy: Math.min(Math.max(vy, -maxVelY), maxVelY) };
-}
-function getWindBias(windSpeed: number, windDirection: string | null): { x: number; y: number } {
-  const bias = { x: 0, y: 0 };
-  if (windDirection && (windDirection === "left" || windDirection === "right")) { bias.x = Math.cos((windDirection === "left" ? 180 : 0) * Math.PI / 180) * windSpeed * 0.5; }
-  return bias;
+/** A particle's own speed, held to the emitted one: the wind carries it on top (particlewind.ts). */
+function clampVelocity(vx: number, vy: number, maxVelX: number, maxVelY: number): { vx: number; vy: number } {
+  return { vx: Math.min(Math.max(vx, -maxVelX), maxVelX), vy: Math.min(Math.max(vy, -maxVelY), maxVelY) };
 }
 
 /** The settings that are set with a slider, and what each slider can hold. */
@@ -875,32 +844,39 @@ class ParticleEditorBridge {
       const emitInt = (pData.interval || 1) / 60 * 1000; this.lastEmitInterval += dt * 1000;
       while (this.lastEmitInterval >= emitInt && this.previewParticles.length < (pData.amount || 1)) {
         const randExt = Math.random() * (pData.staggertime || 0), baseLife = pData.lifetime || 1000;
-        const wd = (typeof pData.weather === 'object' ? pData.weather : null) as any;
-        const wBias = getWindBias(wd?.wind_speed || 0, wd?.wind_direction || null);
+        const wind: WindCarried = { localposition: { x: 0, y: 0 }, velocity: { x: pData.velocity.x, y: pData.velocity.y } };
+        resetWind(wind);
         this.previewParticles.push({
           x: pData.localposition.x + (Math.random() < 0.5 ? -1 : 1) * Math.random() * pData.spread.x * 0.5,
           y: pData.localposition.y + (Math.random() < 0.5 ? -1 : 1) * Math.random() * pData.spread.y * 0.5,
-          vx: pData.velocity.x + wBias.x, vy: pData.velocity.y + wBias.y,
+          vx: pData.velocity.x, vy: pData.velocity.y, wind,
           lifetime: baseLife + randExt, currentLife: baseLife + randExt,
         });
         this.lastEmitInterval -= emitInt;
       }
 
-      windBurst.update(dt * 1000);
       let wSpd = 0, wDir: string | null = null;
-      if (pData.affected_by_weather) { const wd = (typeof pData.weather === 'object' ? pData.weather : null) as any; wSpd = calculateWindSpeed(wd?.wind_speed || 0, windBurst.getIntensity()); wDir = wd?.wind_direction || null; }
+      const seconds = performance.now() / 1000, gust = windGust(seconds);
+      if (pData.affected_by_weather) { const wd = (typeof pData.weather === 'object' ? pData.weather : null) as any; wSpd = Number(wd?.wind_speed) || 0; wDir = wd?.wind_direction || null; }
       const maxVelX = Math.abs(pData.velocity.x) || 1, maxVelY = Math.abs(pData.velocity.y) || 1;
       for (let i = this.previewParticles.length - 1; i >= 0; i--) {
         const pp = this.previewParticles[i]; pp.currentLife -= dt * 1000;
         if (pp.currentLife <= 0) { this.previewParticles.splice(i, 1); continue; }
         pp.vy += pData.gravity.y * dt; pp.vx += pData.gravity.x * dt;
-        const nv = applyWindVelocity(pp.vx, pp.vy, wSpd, wDir, maxVelX, maxVelY); pp.vx = nv.vx; pp.vy = nv.vy;
+        const nv = clampVelocity(pp.vx, pp.vy, maxVelX, maxVelY); pp.vx = nv.vx; pp.vy = nv.vy;
         pp.x += pp.vx * dt; pp.y += pp.vy * dt;
+        if (wSpd > 0 && pp.wind) {
+          // the wind takes over from its own motion (particlewind.ts)
+          pp.wind.velocity = { x: pp.vx, y: pp.vy };
+          carryByWind(pp.wind, wSpd, wDir, gust, dt, seconds);
+          pp.vx = pp.wind.velocity.x; pp.vy = pp.wind.velocity.y;
+        }
         const fIn = pp.lifetime * 0.4, fOut = pp.lifetime * 0.4; let alpha: number;
         if (pp.lifetime - pp.currentLife < fIn) alpha = ((pp.lifetime - pp.currentLife) / fIn) * pData.opacity;
         else if (pp.currentLife < fOut) alpha = (pp.currentLife / fOut) * pData.opacity; else alpha = pData.opacity;
         ctx.globalAlpha = alpha;
-        ctx.drawImage(sprite.canvas, originX + pp.x - sprite.half, originY + pp.y - sprite.half, sprite.half * 2, sprite.half * 2);
+        const wx = pp.wind?.localposition.x ?? 0, wy = pp.wind?.localposition.y ?? 0;
+        ctx.drawImage(sprite.canvas, originX + pp.x + wx - sprite.half, originY + pp.y + wy - sprite.half, sprite.half * 2, sprite.half * 2);
       }
     }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.restore();

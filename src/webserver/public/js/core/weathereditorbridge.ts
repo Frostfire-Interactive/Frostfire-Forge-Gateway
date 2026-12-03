@@ -1,4 +1,5 @@
 import { EditorShell, type ListRow, type RecordState } from "./tooleditor.js";
+import { cloudCoverOf } from "./cloudshadows.js";
 import { FieldRenderer, setFieldError, type Field } from "./toolfields.js";
 import { button, card, count, el, empty, iconButton, listed, note, noticeDialog, shown, subcard, tag, thumb, toast, type IconName } from "./toolkit.js";
 import { config } from "../web/global.js";
@@ -18,6 +19,8 @@ interface Weather {
   wind_direction: string;
   precipitation: number | null;
   ambience: number | null;
+  /** How much of the sky is cloud, 0 to 100; null: guessed from the name (cloudshadows.ts cloudCoverOf). */
+  clouds: number | null;
   sounds: Sounds;
 }
 
@@ -78,6 +81,8 @@ const DRAWN: Record<string, { icon: IconName; short: string; long: string; ambie
   blizzard: { icon: "sparkle", short: "Blizzard in snow zones", long: "Draws a blizzard only where the player stands in a snow zone (clear elsewhere): a cold whiteout, rolling snow and driven flakes, harsher the higher Wind speed is (a few mph a faint drift, 15 light, 35 heavy, 45 and over a whiteout); flakes fall as much as Precipitation says.", ambience: false },
   sandstorm: { icon: "wind", short: "Sandstorm in deserts", long: "Draws a sandstorm only where the player stands in a desert zone (clear elsewhere): an orange tint, rolling dust and blowing sand, harsher the higher Wind speed is (a few mph a faint drift, 15 light, 35 heavy, 45 and over the worst).", ambience: false },
   fog: { icon: "cloud", short: "Fog haze", long: "Draws a pale haze over the whole map, drifting slowly with the wind, thicker the higher Humidity is (none at 50 or below, full at 100).", ambience: false },
+  partial_cloudy: { icon: "cloud", short: "Scattered clouds", long: "A dry sky with scattered clouds: their shadows drift over the ground with the wind by day, as many as Clouds says (45% if it is blank).", ambience: false },
+  cloudy: { icon: "cloud", short: "Cloudy sky", long: "A dry, mostly covered sky: big cloud shadows drift over the ground with the wind by day and the daylight is a little dimmer, as much as Clouds says (85% if it is blank).", ambience: false },
 };
 
 const lower = (s: unknown): string => String(s ?? "").toLowerCase();
@@ -92,10 +97,10 @@ function numberError(value: unknown, rule: NumberRule): string | null {
 
 class WeatherEditorBridge {
   private data: {
-    weathers: Weather[]; worlds: WorldWeather[]; directions: string[]; numbers: Record<string, NumberRule>;
+    weathers: Weather[]; worlds: WorldWeather[]; directions: string[]; numbers: Record<string, NumberRule>; clouds: NumberRule;
     nameMax: number; reserved: string[]; protected: string[]; fallback: string; sounds: SoundsRules;
   } = {
-    weathers: [], worlds: [], directions: ["none", "left", "right", "up", "down"], numbers: {},
+    weathers: [], worlds: [], directions: ["none", "left", "right", "up", "down"], numbers: {}, clouds: { label: "Clouds", min: 0, max: 100 },
     nameMax: 45, reserved: ["random", "none"], protected: ["clear"], fallback: "clear",
     sounds: {
       kinds: ["rain", "wind", "thunder"], max: 12, nameMax: 100,
@@ -208,7 +213,8 @@ class WeatherEditorBridge {
     if (!data || typeof data !== "object") return;
     this.data = { ...this.data, ...data };
     if (!Array.isArray(this.data.weathers)) this.data.weathers = [];
-    this.data.weathers = this.data.weathers.map((w) => ({ ...w, sounds: soundsFrom(w.sounds) }));
+    // (a server from before the Clouds field sends none: guessed from the name)
+    this.data.weathers = this.data.weathers.map((w) => ({ ...w, clouds: w.clouds ?? null, sounds: soundsFrom(w.sounds) }));
     if (!Array.isArray(this.data.worlds)) this.data.worlds = [];
     this.ready = true;
     this.shell.arrived();
@@ -314,6 +320,12 @@ class WeatherEditorBridge {
       const message = rule ? numberError(d[key], rule) : null;
       if (message) errors[key] = message;
     }
+    // Clouds may be left empty.
+    if (d.clouds != null) {
+      const message = numberError(d.clouds, this.data.clouds);
+      // (the server's words: a number that is not one may also be left empty)
+      if (message) errors.clouds = message.endsWith("must be a number.") ? `${this.data.clouds.label} must be a number, or left empty.` : message;
+    }
     const { rules, max, nameMax } = this.data.sounds;
     for (const kind of this.data.sounds.kinds) {
       const rule = rules[kind];
@@ -359,7 +371,7 @@ class WeatherEditorBridge {
   }
 
   private blank(): Weather {
-    return { name: "new_weather", temperature: 68, humidity: 30, wind_speed: 0, wind_direction: "none", precipitation: 0, ambience: 0, sounds: noSounds() };
+    return { name: "new_weather", temperature: 68, humidity: 30, wind_speed: 0, wind_direction: "none", precipitation: 0, ambience: 0, clouds: null, sounds: noSounds() };
   }
 
   /** The row of the open weather as the list holds it, or the open weather itself while it is not saved. */
@@ -571,6 +583,13 @@ class WeatherEditorBridge {
 
     const sky = this.section(main, "Sky");
     sky.appendChild(this.number("ambience", "Ambience", "How much thunderstorm and darkness darken the scene: 0 not at all, 1 fully black. No other name uses it.", 0.05));
+    const guess = Math.round(cloudCoverOf(String(this.draft?.name ?? ""), null) * 100);
+    const clouds = this.data.clouds;
+    sky.appendChild(this.field({
+      key: "clouds", label: "Clouds", type: "number", unit: "%", min: clouds.min, max: clouds.max, step: 5,
+      placeholder: `From the name (${guess}%)`,
+      hint: `How much of the sky is cloud. By day, cloud shadows drift over the ground with the wind: a few small ones at 20, big ones at 60, and none at 100, where the whole sky is grey and the light only dims a little. Leave it empty to use what the name suggests (${guess}% for this name). From ${clouds.min} to ${clouds.max}.`,
+    }, "clouds"));
 
     const climate = this.section(main, "Climate", "Temperature and precipitation shape the rain and snow of the names that draw them. Humidity is only stored");
     climate.appendChild(this.number("temperature", "Temperature", "Degrees Fahrenheit: clear is 68. Below 32, rain falls as snow."));
@@ -792,7 +811,7 @@ class WeatherEditorBridge {
     const d = this.draft;
     this.beginRequest("save", "WEATHER_EDITOR_SAVE", {
       name: String(d.name ?? "").trim(), temperature: d.temperature, humidity: d.humidity, wind_speed: d.wind_speed,
-      wind_direction: d.wind_direction, precipitation: d.precipitation, ambience: d.ambience, originalName: this.originalName,
+      wind_direction: d.wind_direction, precipitation: d.precipitation, ambience: d.ambience, clouds: d.clouds ?? null, originalName: this.originalName,
       sounds: Object.fromEntries(this.data.sounds.kinds.map((kind) => [kind, (d.sounds?.[kind] ?? []).map((s) => {
         const name = String(s.name ?? "").trim();
         // a sound of a kind with no range is sent without one

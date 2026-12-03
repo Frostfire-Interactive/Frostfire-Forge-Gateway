@@ -22,7 +22,7 @@ const objectLabel = (type: string): string => OBJECTS.find((o) => o.type === typ
 /** How large the tiles of the palette can be shown: whole multiples, so every pixel stays a square. */
 const ZOOMS = [1, 2, 3, 4];
 const ZOOM_KEY = "ff-map-editor-zoom";
-type View = "paint" | "sounds" | "fishing" | "footprints";
+type View = "paint" | "sounds" | "fishing" | "footprints" | "waves";
 const VIEW_KEY = "ff-map-editor-view";
 interface Catch { item: string; chance: number }
 interface FishItem { name: string; image: string | null; quality: string | null }
@@ -50,9 +50,21 @@ const PRINT_STYLES: Array<[PrintStyle, string]> = [["boot", "Boots"], ["bare", "
 const MIN_DARKNESS = 5, MAX_DARKNESS = 100, MIN_FADE = 1, MAX_FADE = 600;
 /** How long a footprints save may go without the server's answer before it is called not saved. */
 const PRINT_SAVE_WAIT_MS = 6000;
+/** How often the palette looks for an animated tile that has moved on to its next frame. */
+const PALETTE_ANIM_CHECK_MS = 50;
 /** A footprint setting as text, the same for the same setting: to tell them apart and to colour them. */
 const printKey = (print: Footprint | null | undefined): string => (print ? `${print.style}|${print.color}|${print.opacity}|${print.fade}` : "");
 const styleWords = (style: PrintStyle): string => PRINT_STYLES.find(([value]) => value === style)?.[1] ?? style;
+type WaveStyle = "sway" | "bend";
+interface TileWave { style: WaveStyle; strength: number }
+const WAVE_STYLES: Array<[WaveStyle, string]> = [["sway", "Sway"], ["bend", "Bend"]];
+/** Strength from and to: the server's limits. */
+const MIN_WAVE = 10, MAX_WAVE = 100;
+/** How long a wave save may go without the server's answer before it is called not saved. */
+const WAVE_SAVE_WAIT_MS = 6000;
+/** A wave setting as text, the same for the same setting: to tell them apart. */
+const waveKey = (wave: TileWave | null | undefined): string => (wave ? `${wave.style}|${wave.strength}` : "");
+const waveWords = (wave: TileWave): string => `${wave.style === "bend" ? "bends" : "sways"}, strength ${wave.strength}`;
 const PREVIEW_W = 192, PREVIEW_H = 48, PREVIEW_SCALE = 2, PREVIEW_START = 6, PREVIEW_SPEED = 60;
 const PREVIEW_STRIDE = 44, PREVIEW_APART = 4, PREVIEW_FADE_MAX = 3;
 /** How much of its time a print stays as laid before it fades (the game's HOLD). */
@@ -132,6 +144,11 @@ class TileEditorBridge {
 
   private paletteAnimRunning = false;
   private lastPaletteAnimSignature = '';
+  /** The palette's picture, animation frames and grid, drawn once (paletteBaseFor). */
+  private paletteBase: { canvas: HTMLCanvasElement; tileset: any; image: HTMLImageElement; anim: string } | null = null;
+  private animatedLookups = new WeakMap<object, { tiles: unknown; lookup: Map<number, { animation: Array<{ tileid: number; duration: number }>; totalDuration: number }> }>();
+  /** The frame the palette is to be drawn in, when one is asked for (scheduleDrawTileset). */
+  private drawTilesetFrame: number | null = null;
 
   /** The four tools are off (the selected layer is locked, or an object layer is selected), and Paste is off. */
   private toolsOff = false;
@@ -214,6 +231,21 @@ class TileEditorBridge {
   /** A save on its way: the tiles and the prints they are to have, null for none. */
   private printSaving: { key: string; ids: number[]; print: Footprint | null } | null = null;
   private printPreview = el("canvas", "me-print-preview");
+  /** The Wave tab: its bar, the tiles set to wave on every map (tileset key -> tile id -> wave), and its picks. */
+  private waveBar = el("div", "me-toolbar-set");
+  private tileWaves: Record<string, Record<string, TileWave>> = {};
+  private wavePicked = new Map<number, Set<number>>();
+  /** The wave to give the picked tiles, as set on the bar. */
+  private waveDraft: TileWave = { style: "sway", strength: 50 };
+  private waveStyleSeg!: HTMLElement;
+  private waveStrengthInput!: HTMLInputElement;
+  private waveStrengthLabel = el("span", "me-print-value");
+  private waveApplyBtn!: HTMLButtonElement;
+  private waveClearBtn!: HTMLButtonElement;
+  private waveTakeBtn!: HTMLButtonElement;
+  private waveSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A save on its way: the tiles and the wave they are to have, null for none. */
+  private waveSaving: { key: string; ids: number[]; wave: TileWave | null } | null = null;
   private previewPrints: Array<{ x: number; side: number; born: number }> = [];
   private previewWalk = { x: -PREVIEW_START, walked: 0, side: 1, waitUntil: 0 };
   /** The preview's own clock (s): it runs faster than real time for a long fade, so a print is seen fading. */
@@ -328,6 +360,9 @@ class TileEditorBridge {
         case 'tileFootprintsUpdate':
           this.handleFootprintsUpdate(msg);
           break;
+        case 'tileWavesUpdate':
+          this.handleWavesUpdate(msg);
+          break;
         case 'fishingUpdate':
           this.handleFishingUpdate(msg);
           break;
@@ -438,6 +473,7 @@ class TileEditorBridge {
     this.buildSoundBar();
     this.buildFishBar();
     this.buildPrintBar();
+    this.buildWaveBar();
 
     this.viewTabs.setAttribute("role", "tablist");
     this.viewTabs.setAttribute("aria-label", "What to do");
@@ -446,6 +482,7 @@ class TileEditorBridge {
       ["sounds", "Sounds", "megaphone", "Give tiles the footstep sound they make, on every map"],
       ["fishing", "Fishing", "fish", "Choose what can be caught from tiles, on every map: those tiles become water to fish in"],
       ["footprints", "Footprints", "paw", "Give tiles the footprints players leave on them, on every map"],
+      ["waves", "Wave", "wind", "Make tiles wave in the wind, like leaves and tall grass, on every map"],
     ];
     for (const [id, label, glyph, does] of views) {
       const tab = el("button", "tl-seg-item");
@@ -463,14 +500,14 @@ class TileEditorBridge {
     this.zonesTab.addEventListener("click", () => this.openZoneMap());
     this.viewTabs.appendChild(this.zonesTab);
     arrowKeys(this.viewTabs);
-    this.toolbarEl.append(this.viewTabs, el("span", "tl-topbar-rule"), this.paintBar, this.soundBar, this.fishBar, this.printBar);
+    this.toolbarEl.append(this.viewTabs, el("span", "tl-topbar-rule"), this.paintBar, this.soundBar, this.fishBar, this.printBar, this.waveBar);
     let kept: string | null = null;
     try {
       kept = localStorage.getItem(VIEW_KEY);
     } catch {
       // No storage here: the window opens on Paint.
     }
-    this.setView(kept === "sounds" || kept === "fishing" || kept === "footprints" ? kept : "paint", false);
+    this.setView(kept === "sounds" || kept === "fishing" || kept === "footprints" || kept === "waves" ? kept : "paint", false);
   }
 
   private buildPalette() {
@@ -654,11 +691,13 @@ class TileEditorBridge {
       this.soundPicked.clear();
       this.fishPicked.clear();
       this.printPicked.clear();
+      this.wavePicked.clear();
     }
     this.tilesets = msg.tilesets || [];
     this.currentTilesetIndex = 0;
     this.tileSounds = msg.tileSounds && typeof msg.tileSounds === "object" ? msg.tileSounds : {};
     this.tileFootprints = msg.tileFootprints && typeof msg.tileFootprints === "object" ? msg.tileFootprints : {};
+    this.tileWaves = msg.tileWaves && typeof msg.tileWaves === "object" ? msg.tileWaves : {};
 
     this.layerData = msg.layers || [];
 
@@ -1280,68 +1319,23 @@ class TileEditorBridge {
 
     if (!tileset || !image || !image.complete) return;
 
-    const scale = 1;
-    this.tilesetCanvas.width = tileset.imagewidth * scale;
-    this.tilesetCanvas.height = tileset.imageheight * scale;
+    // This window shares the game's main thread (a same-origin popup), so the palette is drawn
+    // cheaply: the canvas is only resized when the tileset's size changes (a resize reallocates
+    // it), and the picture, animation frames and grid come from a cached copy.
+    if (this.tilesetCanvas.width !== tileset.imagewidth || this.tilesetCanvas.height !== tileset.imageheight) {
+      this.tilesetCanvas.width = tileset.imagewidth;
+      this.tilesetCanvas.height = tileset.imageheight;
+    } else {
+      this.tilesetCtx.clearRect(0, 0, this.tilesetCanvas.width, this.tilesetCanvas.height);
+    }
     this.sizeCanvas();
 
     this.tilesetCtx.imageSmoothingEnabled = false;
-    this.tilesetCtx.drawImage(image, 0, 0, tileset.imagewidth * scale, tileset.imageheight * scale);
+    this.tilesetCtx.drawImage(this.paletteBaseFor(tileset, image), 0, 0);
 
-    const animatedTiles = this.getAnimatedTilesForTileset(tileset);
-    if (animatedTiles.size > 0) {
-      const animTilesPerRow = Math.floor(tileset.imagewidth / tileset.tilewidth);
-      const animTw = tileset.tilewidth * scale;
-      const animTh = tileset.tileheight * scale;
-      const animNow = performance.now();
-      animatedTiles.forEach((info, localId) => {
-        const col = localId % animTilesPerRow;
-        const rowIdx = Math.floor(localId / animTilesPerRow);
-        const destX = col * animTw;
-        const destY = rowIdx * animTh;
-        const frameTileId = this.getCurrentAnimationTileId(info.animation, info.totalDuration, animNow);
-        const srcX = (frameTileId % animTilesPerRow) * tileset.tilewidth;
-        const srcY = Math.floor(frameTileId / animTilesPerRow) * tileset.tileheight;
-
-        this.tilesetCtx.clearRect(destX, destY, animTw, animTh);
-        this.tilesetCtx.drawImage(
-          image,
-          srcX, srcY, tileset.tilewidth, tileset.tileheight,
-          destX, destY, animTw, animTh
-        );
-
-        const badge = Math.max(4, Math.min(animTw, animTh) * 0.28);
-        this.tilesetCtx.fillStyle = 'rgba(255, 210, 40, 0.9)';
-        this.tilesetCtx.beginPath();
-        this.tilesetCtx.moveTo(destX, destY);
-        this.tilesetCtx.lineTo(destX + badge, destY);
-        this.tilesetCtx.lineTo(destX, destY + badge);
-        this.tilesetCtx.closePath();
-        this.tilesetCtx.fill();
-      });
-    }
-
-    this.tilesetCtx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
-    this.tilesetCtx.lineWidth = 1;
-
-    const tileWidth = tileset.tilewidth * scale;
-    const tileHeight = tileset.tileheight * scale;
+    const tileWidth = tileset.tilewidth;
+    const tileHeight = tileset.tileheight;
     const cols = Math.floor(tileset.imagewidth / tileset.tilewidth);
-    const rows = Math.floor(tileset.imageheight / tileset.tileheight);
-
-    this.tilesetCtx.beginPath();
-
-    for (let x = 0; x <= cols; x++) {
-      this.tilesetCtx.moveTo(x * tileWidth, 0);
-      this.tilesetCtx.lineTo(x * tileWidth, rows * tileHeight);
-    }
-
-    for (let y = 0; y <= rows; y++) {
-      this.tilesetCtx.moveTo(0, y * tileHeight);
-      this.tilesetCtx.lineTo(cols * tileWidth, y * tileHeight);
-    }
-
-    this.tilesetCtx.stroke();
 
     if (this.view === "sounds") {
       this.drawSounds(tileset, tileWidth, tileHeight, cols);
@@ -1353,6 +1347,10 @@ class TileEditorBridge {
     }
     if (this.view === "footprints") {
       this.drawPrints(tileset, tileWidth, tileHeight, cols);
+      return;
+    }
+    if (this.view === "waves") {
+      this.drawWaves(tileset, tileWidth, tileHeight, cols);
       return;
     }
 
@@ -1406,15 +1404,92 @@ class TileEditorBridge {
     }
   }
 
+  /** The tileset's animated tiles, worked out once per tileset (and again if its tile list is replaced). */
   private getAnimatedTilesForTileset(tileset: any): Map<number, { animation: Array<{ tileid: number; duration: number }>; totalDuration: number }> {
+    if (!tileset || typeof tileset !== "object") return new Map();
+    const cached = this.animatedLookups.get(tileset);
+    if (cached && cached.tiles === tileset.tiles) return cached.lookup;
     const lookup = new Map<number, { animation: Array<{ tileid: number; duration: number }>; totalDuration: number }>();
-    if (!tileset || !Array.isArray(tileset.tiles)) return lookup;
-    for (const tile of tileset.tiles) {
+    for (const tile of Array.isArray(tileset.tiles) ? tileset.tiles : []) {
       if (!Array.isArray(tile.animation) || tile.animation.length === 0) continue;
       const totalDuration = tile.animation.reduce((sum: number, frame: any) => sum + (frame.duration || 0), 0);
       lookup.set(tile.id, { animation: tile.animation, totalDuration });
     }
+    this.animatedLookups.set(tileset, { tiles: tileset.tiles, lookup });
     return lookup;
+  }
+
+  /**
+   * The palette without anything picked or hovered: the tileset's picture with each animated tile on
+   * its current frame (and its corner badge), and the grid. Kept, and drawn again only when the
+   * tileset, its picture or an animation frame changes.
+   */
+  private paletteBaseFor(tileset: any, image: HTMLImageElement): HTMLCanvasElement {
+    const anim = this.computePaletteAnimSignature();
+    const base = this.paletteBase;
+    if (base && base.tileset === tileset && base.image === image && base.anim === anim) return base.canvas;
+
+    const canvas = base?.canvas ?? document.createElement("canvas");
+    if (canvas.width !== tileset.imagewidth || canvas.height !== tileset.imageheight) {
+      canvas.width = tileset.imagewidth;
+      canvas.height = tileset.imageheight;
+    } else {
+      canvas.getContext("2d")!.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    const ctx = canvas.getContext("2d")!;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(image, 0, 0, tileset.imagewidth, tileset.imageheight);
+
+    const tw = tileset.tilewidth;
+    const th = tileset.tileheight;
+    const cols = Math.floor(tileset.imagewidth / tw);
+    const rows = Math.floor(tileset.imageheight / th);
+
+    const animatedTiles = this.getAnimatedTilesForTileset(tileset);
+    if (animatedTiles.size > 0) {
+      const now = performance.now();
+      animatedTiles.forEach((info, localId) => {
+        const destX = (localId % cols) * tw;
+        const destY = Math.floor(localId / cols) * th;
+        const frameTileId = this.getCurrentAnimationTileId(info.animation, info.totalDuration, now);
+        ctx.clearRect(destX, destY, tw, th);
+        ctx.drawImage(image, (frameTileId % cols) * tw, Math.floor(frameTileId / cols) * th, tw, th, destX, destY, tw, th);
+
+        const badge = Math.max(4, Math.min(tw, th) * 0.28);
+        ctx.fillStyle = 'rgba(255, 210, 40, 0.9)';
+        ctx.beginPath();
+        ctx.moveTo(destX, destY);
+        ctx.lineTo(destX + badge, destY);
+        ctx.lineTo(destX, destY + badge);
+        ctx.closePath();
+        ctx.fill();
+      });
+    }
+
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x <= cols; x++) {
+      ctx.moveTo(x * tw, 0);
+      ctx.lineTo(x * tw, rows * th);
+    }
+    for (let y = 0; y <= rows; y++) {
+      ctx.moveTo(0, y * th);
+      ctx.lineTo(cols * tw, y * th);
+    }
+    ctx.stroke();
+
+    this.paletteBase = { canvas, tileset, image, anim };
+    return canvas;
+  }
+
+  /** Draw the palette once before the next frame, however many times this is asked for until then (pointer moves come faster than frames). */
+  private scheduleDrawTileset() {
+    if (this.drawTilesetFrame !== null) return;
+    this.drawTilesetFrame = requestAnimationFrame(() => {
+      this.drawTilesetFrame = null;
+      this.drawTileset();
+    });
   }
 
   private getCurrentAnimationTileId(animation: Array<{ tileid: number; duration: number }>, totalDuration: number, now: number): number {
@@ -1443,17 +1518,18 @@ class TileEditorBridge {
   private startPaletteAnimation() {
     if (this.paletteAnimRunning) return;
     this.paletteAnimRunning = true;
+    // Checked a few times a second, not every frame: animation frames last 100 ms or more, and this
+    // window's work slows the game's own frames. Nothing is checked while the window is hidden.
     const tick = () => {
-      if (this.tilesetCtx && this.tilesets.length > 0) {
+      if (!document.hidden && this.tilesetCtx && this.tilesets.length > 0 && this.getAnimatedTilesForTileset(this.tilesets[this.currentTilesetIndex]).size > 0) {
         const sig = this.computePaletteAnimSignature();
         if (sig !== this.lastPaletteAnimSignature) {
           this.lastPaletteAnimSignature = sig;
-          this.drawTileset();
+          this.scheduleDrawTileset();
         }
       }
-      requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    setInterval(tick, PALETTE_ANIM_CHECK_MS);
   }
 
   // ------------------------------------------- what is picked, in words
@@ -1481,6 +1557,7 @@ class TileEditorBridge {
     if (this.view === "sounds") return this.paintSoundPicked();
     if (this.view === "fishing") return this.paintFishPicked();
     if (this.view === "footprints") return this.paintPrintPicked();
+    if (this.view === "waves") return this.paintWavePicked();
     let said: string;
     let none = false;
     if (this.isSelectingTiles && this.selectionStartTile && this.selectionEndTile) {
@@ -1515,7 +1592,7 @@ class TileEditorBridge {
     const cols = Math.floor(tileset.imagewidth / tileset.tilewidth);
     const rows = Math.floor(tileset.imageheight / tileset.tileheight);
     const at = this.hoveredTilesetPos;
-    if (at && at.x >= 0 && at.y >= 0 && at.x < cols && at.y < rows) this.underEl.textContent = `Column ${num(at.x + 1)}, row ${num(at.y + 1)}${this.view === "sounds" ? ` · ${this.soundWords(tileset, at.y * cols + at.x)}` : this.view === "fishing" ? ` · ${this.tileFishWords(tileset, at.y * cols + at.x)}` : this.view === "footprints" ? ` · ${this.printWords(this.tileFootprints[this.keyOf(tileset)]?.[String(at.y * cols + at.x)])}` : ""}`;
+    if (at && at.x >= 0 && at.y >= 0 && at.x < cols && at.y < rows) this.underEl.textContent = `Column ${num(at.x + 1)}, row ${num(at.y + 1)}${this.view === "sounds" ? ` · ${this.soundWords(tileset, at.y * cols + at.x)}` : this.view === "fishing" ? ` · ${this.tileFishWords(tileset, at.y * cols + at.x)}` : this.view === "footprints" ? ` · ${this.printWords(this.tileFootprints[this.keyOf(tileset)]?.[String(at.y * cols + at.x)])}` : this.view === "waves" ? ` · ${this.tileWaveWords(tileset, at.y * cols + at.x)}` : ""}`;
     else this.underEl.textContent = `${num(cols)} × ${num(rows)} tiles of ${num(tileset.tilewidth)} px`;
   }
 
@@ -1612,22 +1689,24 @@ class TileEditorBridge {
     const tileY = Math.floor(y / tileset.tileheight);
 
     if (this.soundDrag) {
+      if (this.soundDrag.end.x === tileX && this.soundDrag.end.y === tileY) return;
       this.soundDrag.end = { x: tileX, y: tileY };
-      this.drawTileset();
+      this.scheduleDrawTileset();
       this.paintPicked();
       return;
     }
 
     if (this.isSelectingTiles) {
+      if (this.selectionEndTile?.x === tileX && this.selectionEndTile?.y === tileY) return;
       this.selectionEndTile = { x: tileX, y: tileY };
-      this.drawTileset();
+      this.scheduleDrawTileset();
       this.paintPicked();
       return;
     }
 
     if (!this.hoveredTilesetPos || this.hoveredTilesetPos.x !== tileX || this.hoveredTilesetPos.y !== tileY) {
       this.hoveredTilesetPos = { x: tileX, y: tileY };
-      this.drawTileset();
+      this.scheduleDrawTileset();
       this.paintUnder();
     }
   }
@@ -1804,6 +1883,7 @@ class TileEditorBridge {
     this.soundBar.hidden = view !== "sounds";
     this.fishBar.hidden = view !== "fishing";
     this.printBar.hidden = view !== "footprints";
+    this.waveBar.hidden = view !== "waves";
     if (view === "footprints") this.startPrintPreview();
     else this.stopPrintPreview();
     if (keep) {
@@ -1820,7 +1900,7 @@ class TileEditorBridge {
     this.drawTileset();
     this.paintPicked();
     // (the Fishing tab draws its own legend in the same place, from paintPicked)
-    if (view !== "fishing" && view !== "footprints") this.paintSoundLegend();
+    if (view !== "fishing" && view !== "footprints" && view !== "waves") this.paintSoundLegend();
   }
 
   private buildSoundBar() {
@@ -1880,7 +1960,7 @@ class TileEditorBridge {
 
   /** The tiles picked in the tileset in view, in the tab in view (Sounds and Fishing each keep their own). */
   private pickedHere(): Set<number> {
-    const all = this.view === "fishing" ? this.fishPicked : this.view === "footprints" ? this.printPicked : this.soundPicked;
+    const all = this.view === "fishing" ? this.fishPicked : this.view === "footprints" ? this.printPicked : this.view === "waves" ? this.wavePicked : this.soundPicked;
     let set = all.get(this.currentTilesetIndex);
     if (!set) all.set(this.currentTilesetIndex, set = new Set());
     return set;
@@ -2107,6 +2187,12 @@ class TileEditorBridge {
       if (this.printApplyBtn.disabled) return;
       e.preventDefault();
       this.applyPrints(this.printDraft);
+      return;
+    }
+    if (this.view === "waves") {
+      if (this.waveApplyBtn.disabled) return;
+      e.preventDefault();
+      this.applyWave(this.waveDraft);
       return;
     }
     if (!this.soundApplyBtn.disabled) {
@@ -2889,6 +2975,270 @@ class TileEditorBridge {
       toast(`Saved for ${count(saved.ids.length, "tile")}, on every map: ${saved.print === null ? "no footprints" : this.printWords(saved.print)}.`);
     }
     if (this.view === "footprints") {
+      this.drawTileset();
+      this.paintPicked();
+    }
+  }
+
+  // --------------------------------------------------------- the Wave tab
+
+  private buildWaveBar() {
+    this.waveStyleSeg = segments(WAVE_STYLES, this.waveDraft.style, (style) => {
+      this.waveDraft = { ...this.waveDraft, style };
+      this.paintWaveBar();
+    }, "Wave style");
+    tooltip(this.waveStyleSeg, "Sway moves the whole tile, so the tiles of one tree canopy move together. Bend keeps the foot of the tile still and moves its top, for grass, reeds and flowers.");
+
+    this.waveStrengthInput = el("input", "me-print-dark");
+    this.waveStrengthInput.type = "range";
+    this.waveStrengthInput.min = String(MIN_WAVE);
+    this.waveStrengthInput.max = String(MAX_WAVE);
+    this.waveStrengthInput.step = "5";
+    this.waveStrengthInput.value = String(this.waveDraft.strength);
+    this.waveStrengthInput.setAttribute("aria-label", "Strength of the wave");
+    this.waveStrengthInput.addEventListener("input", () => {
+      this.waveDraft = { ...this.waveDraft, strength: Number(this.waveStrengthInput.value) };
+      this.paintWaveBar();
+    });
+    const strength = el("label", "me-print-field");
+    strength.append(el("span", "", "Strength"), this.waveStrengthInput, this.waveStrengthLabel);
+    tooltip(strength, `How hard the tile moves in the wind, ${MIN_WAVE} to ${MAX_WAVE}: at 100 about 2.5 px in a thunderstorm (25 mph), more in its gusts. Any wind moves every waving tile at least 1 px. It always follows the weather: the stronger the wind, the more and faster it waves, and in still air it stands still.`);
+
+    this.waveApplyBtn = button("Apply", () => this.applyWave(this.waveDraft), { icon: "check", kind: "primary", tip: "Make the picked tiles wave like this, on every map that uses the tileset" });
+    this.waveClearBtn = button("Stop waving", () => this.applyWave(null), { icon: "close", kind: "quiet", fold: true, tip: "Take the wave set here off the picked tiles (a tile its map makes wave with a Tiled \"wave\" property still waves)" });
+    this.waveTakeBtn = button("Take from picked", () => this.takeWave(), { icon: "copy", kind: "quiet", fold: true, tip: "Set the bar to the wave the picked tiles have now" });
+    const same = button("Pick all with these", () => this.pickSameWave(), { icon: "target", kind: "quiet", fold: true, tip: "Pick every tile of this tileset that waves like this now" });
+    const end = el("div", "me-toolbar-end");
+    end.append(same);
+    this.waveBar.append(this.waveStyleSeg, strength, this.waveApplyBtn, this.waveClearBtn, this.waveTakeBtn, end);
+  }
+
+  /** Every tile of a tileset that waves: how, and whether the list says so (else its map's own Tiled property does). */
+  private wavesOf(tileset: any): Map<number, { wave: TileWave; set: boolean }> {
+    const out = new Map<number, { wave: TileWave; set: boolean }>();
+    for (const t of tileset?.tiles ?? []) {
+      const props: any[] = t?.properties ?? [];
+      const p = props.find((q: any) => String(q?.name).toLowerCase() === "wave");
+      if (!p || p.value === false || p.value === undefined) continue;
+      const strength = Math.round(Number(p.value === true ? 50 : p.value));
+      if (!Number.isFinite(strength) || strength <= 0) continue;
+      const styleProp = props.find((q: any) => String(q?.name).toLowerCase() === "wave_style");
+      const style: WaveStyle = String(styleProp?.value ?? "").toLowerCase() === "bend" ? "bend" : "sway";
+      out.set(Number(t.id), { wave: { style, strength: Math.min(MAX_WAVE, strength) }, set: false });
+    }
+    for (const [id, wave] of Object.entries(this.tileWaves[this.keyOf(tileset)] ?? {})) out.set(Number(id), { wave, set: true });
+    return out;
+  }
+
+  /** A tile's wave, in words. */
+  private tileWaveWords(tileset: any, id: number): string {
+    const it = this.wavesOf(tileset).get(id);
+    return it ? `${waveWords(it.wave)} (${it.set ? "set here" : "from the map"})` : "does not wave";
+  }
+
+  /** The wave set here that the picked tiles share, null when they differ (undefined: none has one). */
+  private pickedWave(): TileWave | null | undefined {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    const picked = this.wavePicked.get(this.currentTilesetIndex);
+    if (!tileset || !picked || picked.size === 0) return undefined;
+    const row = this.tileWaves[this.keyOf(tileset)] ?? {};
+    let first: string | null = null, wave: TileWave | undefined;
+    for (const id of picked) {
+      const here = row[String(id)];
+      const key = waveKey(here);
+      if (first === null) {
+        first = key;
+        wave = here;
+      } else if (key !== first) return null;
+    }
+    return wave;
+  }
+
+  /** On the palette: each waving tile tinted green with a wave mark in its corner (dashed: its map's own property), then what is picked. */
+  private drawWaves(tileset: any, tw: number, th: number, cols: number) {
+    const ctx = this.tilesetCtx;
+    for (const [id, { wave, set }] of this.wavesOf(tileset)) {
+      const x = (id % cols) * tw, y = Math.floor(id / cols) * th;
+      const color = wave.style === "bend" ? "rgb(132, 204, 22)" : "rgb(34, 197, 94)";
+      ctx.fillStyle = color;
+      ctx.globalAlpha = 0.12 + 0.28 * (wave.strength / MAX_WAVE);
+      ctx.fillRect(x, y, tw, th);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.setLineDash(set ? [] : [2, 2]);
+      ctx.strokeRect(x + 1.5, y + 1.5, tw - 3, th - 3);
+      ctx.setLineDash([]);
+      // a small wave in the corner, outlined dark so it shows on light art
+      const k = Math.max(6, Math.round(Math.min(tw, th) * 0.5));
+      const x0 = x + tw - k - 2, cy = y + th - k * 0.35 - 2;
+      ctx.beginPath();
+      for (let i = 0; i <= 8; i++) {
+        const px = x0 + (k * i) / 8, py = cy + Math.sin((i / 8) * Math.PI * 2) * k * 0.2;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(0, 150, 255, 0.4)";
+    ctx.strokeStyle = "rgba(0, 150, 255, 1)";
+    ctx.lineWidth = 1;
+    for (const id of this.wavePicked.get(this.currentTilesetIndex) ?? []) {
+      const x = (id % cols) * tw, y = Math.floor(id / cols) * th;
+      ctx.fillRect(x, y, tw, th);
+      ctx.strokeRect(x + 0.5, y + 0.5, tw - 1, th - 1);
+    }
+    const d = this.soundDrag;
+    if (d) {
+      const minX = Math.min(d.start.x, d.end.x), maxX = Math.max(d.start.x, d.end.x);
+      const minY = Math.min(d.start.y, d.end.y), maxY = Math.max(d.start.y, d.end.y);
+      const rgb = d.mode === "remove" ? "248, 113, 113" : "0, 150, 255";
+      ctx.fillStyle = `rgba(${rgb}, 0.25)`;
+      ctx.fillRect(minX * tw, minY * th, (maxX - minX + 1) * tw, (maxY - minY + 1) * th);
+      ctx.strokeStyle = `rgba(${rgb}, 1)`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(minX * tw, minY * th, (maxX - minX + 1) * tw, (maxY - minY + 1) * th);
+    } else if (this.hoveredTilesetPos) {
+      ctx.fillStyle = "rgba(0, 150, 255, 0.4)";
+      ctx.fillRect(this.hoveredTilesetPos.x * tw, this.hoveredTilesetPos.y * th, tw, th);
+    }
+  }
+
+  /** Under the palette: how many tiles are picked, and the wave they share. */
+  private paintWavePicked() {
+    const picked = this.wavePicked.get(this.currentTilesetIndex) ?? new Set<number>();
+    let said: string;
+    let none = false;
+    const d = this.soundDrag;
+    if (d) {
+      const w = Math.abs(d.end.x - d.start.x) + 1, h = Math.abs(d.end.y - d.start.y) + 1;
+      said = `${d.mode === "remove" ? "Taking away" : d.mode === "add" ? "Adding" : "Picking"} ${w * h === 1 ? "1 tile" : `${num(w)} × ${num(h)} tiles`}`;
+    } else if (picked.size > 0) {
+      const shared = this.pickedWave();
+      said = `${count(picked.size, "tile")} picked · ${shared === null ? "they wave differently" : shared ? `all ${waveWords(shared)}` : "none is set to wave here"}`;
+    } else {
+      said = "Nothing picked. Click a tile or drag across several; Shift adds, Alt takes away.";
+      none = true;
+    }
+    this.pickedEl.classList.toggle("is-none", none);
+    this.pickedEl.replaceChildren(el("span", "", said));
+    this.pickedEl.title = said;
+    this.paintUnder();
+    this.paintWaveBar();
+    this.paintWaveLegend();
+  }
+
+  /** The wave bar: the settings as made, and what can be done now. */
+  private paintWaveBar() {
+    if (!this.waveApplyBtn) return;
+    const draft = this.waveDraft;
+    for (const btn of this.waveStyleSeg.querySelectorAll<HTMLElement>("[data-value]")) btn.setAttribute("aria-checked", String(btn.dataset.value === draft.style));
+    this.waveStrengthInput.value = String(draft.strength);
+    this.waveStrengthLabel.textContent = String(draft.strength);
+    const picked = this.wavePicked.get(this.currentTilesetIndex)?.size ?? 0;
+    const busy = this.waveSaving !== null;
+    this.waveApplyBtn.querySelector("span")!.textContent = picked > 0 ? `Apply to ${count(picked, "tile")}` : "Apply";
+    this.waveApplyBtn.disabled = busy || picked === 0 || !this.inited;
+    this.waveApplyBtn.title = picked === 0 ? "Pick tiles first" : "Make the picked tiles wave like this, on every map that uses the tileset (Enter)";
+    this.waveClearBtn.disabled = busy || picked === 0 || !this.inited;
+    this.waveTakeBtn.disabled = !this.pickedWave();
+  }
+
+  /** At the foot of the palette: the waves of the tileset in view, most used first. */
+  private paintWaveLegend() {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    this.soundLegendEl.replaceChildren();
+    this.soundLegendEl.hidden = this.view !== "waves" || !tileset;
+    if (this.soundLegendEl.hidden) return;
+    const groups = new Map<string, { wave: TileWave; n: number }>();
+    for (const { wave } of this.wavesOf(tileset).values()) {
+      const key = waveKey(wave);
+      const held = groups.get(key);
+      if (held) held.n++;
+      else groups.set(key, { wave, n: 1 });
+    }
+    const all = [...groups.values()].sort((a, b) => b.n - a.n);
+    if (all.length === 0) {
+      this.soundLegendEl.appendChild(el("span", "", "No tile of this tileset waves yet"));
+      return;
+    }
+    for (const { wave, n } of all.slice(0, 5)) {
+      const entry = el("span", "me-sound-key");
+      const swatch = el("span", "me-sound-swatch");
+      swatch.style.background = wave.style === "bend" ? "rgb(132, 204, 22)" : "rgb(34, 197, 94)";
+      swatch.style.opacity = String(0.35 + 0.65 * (wave.strength / MAX_WAVE));
+      entry.append(swatch, el("span", "", `${wave.style === "bend" ? "Bend" : "Sway"} ${wave.strength} · ${num(n)}`));
+      this.soundLegendEl.appendChild(entry);
+    }
+    if (all.length > 5) this.soundLegendEl.appendChild(el("span", "", `and ${num(all.length - 5)} more`));
+    tooltip(this.soundLegendEl, "Waving tiles are tinted green, deeper the stronger they wave, with a wave in the corner. A dashed edge: the map's own Tiled \"wave\" property makes it wave. The number is how many tiles wave so.");
+  }
+
+  /** Set the bar to the wave the picked tiles have now. */
+  private takeWave() {
+    const shared = this.pickedWave();
+    if (!shared) return;
+    this.waveDraft = { ...shared };
+    this.paintWaveBar();
+  }
+
+  /** Pick every tile of the tileset in view that waves as the bar says now. */
+  private pickSameWave() {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    if (!tileset) return;
+    const want = waveKey(this.waveDraft);
+    const set = this.pickedHere();
+    set.clear();
+    for (const [id, { wave }] of this.wavesOf(tileset)) if (waveKey(wave) === want) set.add(id);
+    if (set.size === 0) toast(`No tile of ${tileset.name || "this tileset"} ${waveWords(this.waveDraft)}.`);
+    this.drawTileset();
+    this.paintPicked();
+  }
+
+  private applyWave(wave: TileWave | null) {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    const ids = [...(this.wavePicked.get(this.currentTilesetIndex) ?? [])].sort((a, b) => a - b);
+    if (!tileset || ids.length === 0 || this.waveSaving) return;
+    if (wave === null && !ids.some((id) => this.tileWaves[this.keyOf(tileset)]?.[String(id)])) {
+      toast("None of the picked tiles is set to wave here.");
+      return;
+    }
+    const kept = wave === null ? null : { style: wave.style, strength: Math.max(MIN_WAVE, Math.min(MAX_WAVE, Math.round(wave.strength))) };
+    this.waveSaving = { key: this.keyOf(tileset), ids, wave: kept };
+    this.send({ type: 'tileWavesSave', changes: [{ tileset: this.keyOf(tileset), ids, wave: kept }] });
+    setBusy(wave === null ? this.waveClearBtn : this.waveApplyBtn, true);
+    this.paintWaveBar();
+    if (this.waveSaveTimer) clearTimeout(this.waveSaveTimer);
+    this.waveSaveTimer = setTimeout(() => {
+      this.waveSaveDone();
+      toast("The waves were not saved: the server did not answer.\nThe game window shows the reason when it gave one (an account that may not save maps, for one).", "error");
+    }, WAVE_SAVE_WAIT_MS);
+  }
+
+  private waveSaveDone() {
+    if (this.waveSaveTimer) clearTimeout(this.waveSaveTimer);
+    this.waveSaveTimer = null;
+    this.waveSaving = null;
+    setBusy(this.waveApplyBtn, false);
+    setBusy(this.waveClearBtn, false);
+    this.paintWaveBar();
+  }
+
+  /** The tiles set to wave as they are now, after a save (this window's or anyone's). */
+  private handleWavesUpdate(msg: any) {
+    this.tileWaves = msg.tileWaves && typeof msg.tileWaves === "object" ? msg.tileWaves : {};
+    const saved = this.waveSaving;
+    const row = saved ? this.tileWaves[saved.key] ?? {} : {};
+    if (saved && saved.ids.every((id) => (saved.wave === null ? row[String(id)] === undefined : waveKey(row[String(id)]) === waveKey(saved.wave)))) {
+      this.waveSaveDone();
+      toast(`Saved for ${count(saved.ids.length, "tile")}, on every map: ${saved.wave === null ? "no wave set here" : waveWords(saved.wave)}.`);
+    }
+    if (this.view === "waves") {
       this.drawTileset();
       this.paintPicked();
     }

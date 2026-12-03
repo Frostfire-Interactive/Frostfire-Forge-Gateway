@@ -21,6 +21,10 @@ function weatherOpacity(strength: unknown, fallback: number): number {
 let nightFactor: number = 0;
 function getNightFactor(): number { return nightFactor; }
 
+/** How much sun there is, 0 (night, or no sky) to 1 (full day), by the hour alone: a storm's gloom does not change it. */
+let daylight = 0;
+function getDaylight(): number { return daylight; }
+
 let ambientLevel: [number, number, number] = [1, 1, 1];
 function getAmbientLevel(): [number, number, number] { return ambientLevel; }
 function setAmbientLevel(colors: string[], opacity: number) {
@@ -238,9 +242,12 @@ function updateAmbience() {
     ambienceCool.style.opacity = "0";
     hideSunFlare();
     nightFactor = 0;
+    daylight = 0;
     ambientLevel = [1, 1, 1];
     return;
   }
+
+  daylight = darknessActive ? 0 : dayWindow(effective.hours + effective.minutes / 60);
 
   if (darknessActive) {
     ambience.style.background = "#05060d";
@@ -396,4 +403,4 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-export { updateTime, getServerTime, getEffectiveTime, setHasWeather, getHasWeather, setScriptedHour, setStormAmbience, setDarknessAmbience, isDarkness, getNightFactor, getAmbientLevel, getAmbiencePaint };
+export { updateTime, getServerTime, getEffectiveTime, setHasWeather, getHasWeather, setScriptedHour, setStormAmbience, setDarknessAmbience, isDarkness, getNightFactor, getDaylight, getAmbientLevel, getAmbiencePaint };

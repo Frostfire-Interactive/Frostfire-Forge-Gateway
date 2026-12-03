@@ -1,6 +1,9 @@
 import { particlePool, getParticleSprite, particleBrightness } from "./npc.js";
 import { queueGlow } from "./glowqueue.js";
-import { windBurst, calculateWindSpeed, applyWindVelocity, getWindBias } from "./windphysics.ts";
+import { applyWindVelocity } from "./windphysics.ts";
+import { carryByWind, resetWind } from "./particlewind.ts";
+import { windGust } from "./windgust.ts";
+import { liveWind } from "./liveweather.ts";
 
 export function updateSourceParticle(particle: Particle, entity: any, context: CanvasRenderingContext2D, deltaTime: number): void {
 
@@ -27,11 +30,6 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
       while (entity.lastEmitTime[particle.name || ''] >= emitInterval && particleArray.length < (particle.amount || 1)) {
         const randomLifetimeExtension = Math.random() * (particle.staggertime || 0);
         const baseLifetime = particle.lifetime || 1000;
-        const windDirection = typeof particle.weather === 'object' ? particle.weather.wind_direction : null;
-        const windSpeed = typeof particle.weather === 'object' ? particle.weather.wind_speed || 0 : 0;
-
-        const windBias = getWindBias(windSpeed, windDirection);
-
         // Reuse pooled particle object
         const newParticle = particlePool.acquire();
         newParticle.size = particle.size || 5;
@@ -45,8 +43,10 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         newParticle.weather = typeof particle.weather === 'object' ? { ...particle.weather } : 'none';
         newParticle.localposition.x = Number(particle.localposition?.x || 0) + (Math.random() < 0.5 ? -1 : 1) * Math.random() * Number(particle.spread?.x || 0) * 0.5;
         newParticle.localposition.y = Number(particle.localposition?.y || 0) + (Math.random() < 0.5 ? -1 : 1) * Math.random() * Number(particle.spread?.y || 0) * 0.5;
-        newParticle.velocity.x = Number(particle.velocity?.x || 0) + windBias.x;
-        newParticle.velocity.y = Number(particle.velocity?.y || 0) + windBias.y;
+        newParticle.velocity.x = Number(particle.velocity?.x || 0);
+        newParticle.velocity.y = Number(particle.velocity?.y || 0);
+        // it catches the wind once out (particlewind.ts), rather than leaving with it
+        resetWind(newParticle);
 
         particleArray.push(newParticle);
         entity.lastEmitTime[particle.name || ''] -= emitInterval;
@@ -58,21 +58,20 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         return;
       }
 
-      // Update wind burst cycle - creates pulsating wind effect
-      const deltaTimeMs = clampedDelta * 1000; // Convert deltaTime back to ms
-      windBurst.update(deltaTimeMs);
-
       const entityPosX = entity.position.x;
       const entityPosY = entity.position.y;
 
       // Only apply wind if particle is affected by weather
       let windSpeed = 0;
       let windDirection = null;
+      // the wind's gusts, on the slow uneven curve the wind streaks and wind sound follow
+      const seconds = performance.now() / 1000;
+      const gust = windGust(seconds);
       if (particle.affected_by_weather) {
-        const weatherData = typeof particle.weather === 'object' ? particle.weather : null;
-        const baseWindSpeed = weatherData?.wind_speed || 0;
-        windSpeed = calculateWindSpeed(baseWindSpeed, windBurst.getIntensity());
-        windDirection = weatherData?.wind_direction || null;
+        // the wind blowing on the map now, not the weather the server copied into the particle when it started
+        const wind = liveWind();
+        windSpeed = wind.mph;
+        windDirection = wind.direction;
       }
 
       const gravX = particle.gravity?.x || 0;
@@ -112,12 +111,12 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         p.velocity.y += gravY * physDelta;
         p.velocity.x += gravX * physDelta;
 
-        // Apply wind velocity clamping
+        // Its own speed, held to the emitted one (the wind carries it on top, below)
         const newVelocity = applyWindVelocity(
           p.velocity.x,
           p.velocity.y,
-          windSpeed,
-          windDirection,
+          0,
+          null,
           maxVelX,
           maxVelY
         );
@@ -127,6 +126,7 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         // Always apply velocity to position
         p.localposition.x += p.velocity.x * physDelta;
         p.localposition.y += p.velocity.y * physDelta;
+        if (windSpeed > 0) carryByWind(p, windSpeed, windDirection, gust, physDelta, seconds);
 
         const fadeInDur = p.lifetime * 0.4;
         const fadeOutDur = p.lifetime * 0.4;
