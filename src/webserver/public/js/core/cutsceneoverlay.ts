@@ -1,5 +1,6 @@
 import { barsAt, blackAt, envelope, typedText, type CutsceneDoc, type Plan, type TextClip } from "./cutscenedoc.js";
 import { NUMBER_FONT, TEXT_FONT } from "./fonts.js";
+import { EPILEPSY_FLASH_SHARE, epilepsyMode } from "./accessibility.js";
 
 /** Sizes below are for a 1920 by 1080 frame and scale with it. */
 const scaleFor = (w: number, h: number) => Math.min(w / 1920, h / 1080);
@@ -115,7 +116,8 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, doc: CutsceneDoc, pla
   ctx.save();
 
   for (const clip of plan.screens) {
-    const amount = clip.amount * envelope(t, clip.t, clip.d, clip.in, clip.out);
+    // (Epilepsy mode: a flash is drawn much softer)
+    const amount = clip.amount * envelope(t, clip.t, clip.d, clip.in, clip.out) * (clip.effect === "flash" && epilepsyMode() ? EPILEPSY_FLASH_SHARE : 1);
     if (amount <= 0) continue;
     ctx.globalAlpha = amount;
     if (clip.effect === "vignette") {

@@ -231,9 +231,10 @@ function paintFrame(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const lightning = document.getElementById("lightning-flash");
   const flash = lightning ? opacityOf(lightning) : 0;
   if (flash > 0) {
-    ctx.globalCompositeOperation = "source-over";
+    // the flash overlay is screen-blended (weather.ts), so it brightens what is under it
+    ctx.globalCompositeOperation = "screen";
     ctx.globalAlpha = flash;
-    ctx.fillStyle = "#aaccff";
+    ctx.fillStyle = "#b8ccff";
     ctx.fillRect(0, 0, w, h);
     ctx.globalAlpha = 1;
   }

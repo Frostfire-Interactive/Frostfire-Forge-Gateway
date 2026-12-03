@@ -104,6 +104,7 @@ import { setMailboxes, showMail, mailSent, setUnreadMail, closeMail, refreshMail
 import { applyGatherSpawn, applyGatherDespawn, clearGatherNodes, heldGatherNodes, dropGatherNodesNotResent } from "./gathering.ts";
 import { applyFishing, clearFishing, setFishingTiles } from "./fishing.ts";
 import { clearFootprints, setTileFootprints } from "./footprints.ts";
+import { setTileWaves } from "./tilewaves.ts";
 import { rememberVisit } from "./visitedmaps.ts";
 import { startItemCooldown, refreshHotbarItems, clearItemCooldowns } from "./consumables.ts";
 import { showNotification } from "./notifications.ts";
@@ -123,6 +124,7 @@ import {
   weatherSlider,
   mutedCheckbox,
   autoLootCheckbox,
+  epilepsyCheckbox,
   statUI,
   packetsSentReceived,
   onlinecount,
@@ -2052,6 +2054,11 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     case "TILE_FOOTPRINTS": {
       // The footprints set in the map editor's Footprints tab, all of them: at login and after someone saved (footprints.ts)
       setTileFootprints(data?.tilesets);
+      break;
+    }
+    case "TILE_WAVES": {
+      // The waving tiles set in the map editor's Wave tab, all of them: at login and after someone saved (tilewaves.ts)
+      setTileWaves(data?.tilesets);
       break;
     }
     case "TILE_SOUNDS": {
@@ -5305,6 +5312,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       audioSettingsApplied();
       // (a server from before the Auto loot setting sends none: off)
       if (autoLootCheckbox) autoLootCheckbox.checked = config.auto_loot === true;
+      // (Epilepsy mode the same way: off when the server sends none)
+      if (epilepsyCheckbox) epilepsyCheckbox.checked = config.epilepsy_mode === true;
 
       if (config.hotbar_config) {
         loadHotbarConfiguration(config.hotbar_config);

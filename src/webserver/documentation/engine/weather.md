@@ -49,6 +49,10 @@ The setup scripts insert these rows if they are missing:
 | `tornado` | 0.85 | right, 30 | 85 | 68 | 75 |
 | `blizzard` | 0 | right, 35 | 85 | 10 | 80 |
 | `fog` | 0.15 | none, 3 | 95 | 50 | 0 |
+| `partial_cloudy` | 0 | right, 5 | 50 | 66 | 0 |
+| `cloudy` | 0 | right, 8 | 70 | 60 | 0 |
+
+`partial_cloudy` is seeded with Clouds at 45 and `cloudy` at 85; the others leave Clouds empty.
 
 The seeded weathers other than `blizzard` and `fog` are given default rain, wind and thunder sounds when they have none.
 
@@ -79,6 +83,8 @@ The client picks what to draw by the weather's name. The row's values shape it.
 | `sandstorm` | Blowing dust and an orange tint, only while the player stands in a desert zone of a world map. Its wind speed sets how harsh it is. |
 | `blizzard` | Blowing snow and a cold tint, only while the player stands in a snow zone of a world map. Its wind speed sets how harsh it is. |
 | `fog` | A pale haze over the whole map, with soft cloud drifting slowly along the wind. Its humidity sets how thick it is: none at 50 or below, full at 100. |
+| `partial_cloudy` | A dry sky with scattered cloud shadows drifting over the ground by day. |
+| `cloudy` | A dry, mostly covered sky: big cloud shadows by day and slightly dimmer daylight. |
 | `clear` or any other name | No rain, snow or darkening. Only its wind. |
 
 The server tells a `tornado` world as `thunderstorm`, with `sandstorm` and `blizzard` set to `true` in `weatherData`, so it also blows a sandstorm in desert zones and a blizzard in snow zones. The desert and snow zones come from a world's manifest (see [World maps](#/engine/world-maps)).
@@ -179,7 +185,7 @@ How it behaves (`src/systems/weatherapi.ts`):
 
 ### From a reading to a weather
 
-The client only knows the names it can draw, so it is never told `weather_api`. The server translates the reading's condition code and wind into one of six names:
+The client only knows the names it can draw, so it is never told `weather_api`. The server translates the reading's condition code, wind and cloud cover into one of eight names:
 
 | OpenWeatherMap condition id | Shown as |
 |-----------------------------|----------|
@@ -188,6 +194,8 @@ The client only knows the names it can draw, so it is never told `weather_api`. 
 | 600 to 699 (snow) | `snowy` |
 | 701 (mist), 741 (fog), at any wind | `fog` |
 | Everything else, with a wind of 1 mph or more, or sand and dust (731, 751, 761) | `sandstorm` |
+| Everything else, with 70% cloud cover or more | `cloudy` |
+| Everything else, with 25% cloud cover or more | `partial_cloudy` |
 | Everything else | `clear` |
 
 A reading with a wind of 1 mph or more also has `blizzard` set to `true` in `weatherData`, so it blows a blizzard in snow zones.

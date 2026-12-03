@@ -6,7 +6,8 @@
 // walk in ends on the plane and their walk out starts on the far one, as far to the side, and between the two they
 // are drawn standing there.
 // Worked out from what the client already has: a player last seen in or just in front of a portal's rectangle who
-// leaves the view or jumps away went in there; one who appears or lands at a portal's arrival spot came out of it.
+// leaves the view or jumps away went in there; one the server says a portal put here who appears at its arrival spot,
+// or one who jumps there from a portal, came out of it.
 // It is all drawing: where the server has a player is never moved.
 
 import { PLAYER_FEET } from "./depthorder.js";
@@ -311,10 +312,11 @@ export class TransitTracker<T> {
         continue;
       }
       if (!settled || Math.hypot(p.x - prev.x, p.y - prev.y) <= JUMP_PX) continue;
-      // A warp on the map: onto an arrival spot they walk out. From a portal they walk on into it first, and walk out
-      // of the far one once that is over (not drawn there until then).
+      // A warp on the map from a portal: they walk on into it first, and walk out of the far one once that is over (not
+      // drawn there until then). A warp that did not start at a portal (a click to warp, a teleport spell or command) is
+      // not a portal trip, even when it lands on a portal's arrival spot: the player is just there.
       const into = portalWentInto(portals, prev, TOUCH_REACH);
-      const from = cameOutOf(portals, p, p.id === localId && into ? LOCAL_ARRIVAL_REACH : ARRIVAL_REACH);
+      const from = into ? cameOutOf(portals, p, p.id === localId ? LOCAL_ARRIVAL_REACH : ARRIVAL_REACH) : null;
       const walkIn = into ? this.goIn(prev, into, now) : null;
       // The local player's: far off, the ground where they land is still to be loaded. They wait in the portal they
       // went into (gone) until it is there (landed), and then walk out. (Gone already, the next map is on its way.)

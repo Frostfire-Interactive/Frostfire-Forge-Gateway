@@ -4,7 +4,7 @@ import { isSelfDead, isSelfActionLocked } from "./death.js";
 import Cache from "./cache.js";
 import "./renderer.js";
 const cache = Cache.getInstance();
-import { chatInput, pauseMenu, optionsMenu, fpsSlider, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, canvas, ctx, friendsList } from "./ui.js";
+import { chatInput, pauseMenu, optionsMenu, fpsSlider, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, epilepsyCheckbox, canvas, ctx, friendsList } from "./ui.js";
 import { showItemTooltip, hideItemTooltip } from "./tooltip.js";
 import { frameSize } from "./cutsceneframe.js";
 import { getUserHasInteracted, setUserHasInteracted, setControllerConnected, getLastSentDirection, setLastSentDirection, setStickDirection,
@@ -699,7 +699,7 @@ weatherSlider.addEventListener("input", () => {
   )!.innerText = `Weather: (${weatherSlider.value})`;
 });
 
-[fpsSlider, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox].forEach(element => {
+[fpsSlider, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, epilepsyCheckbox].forEach(element => {
   element.addEventListener("change", () => {
     sendRequest({
       type: "CLIENTCONFIG",
@@ -711,6 +711,7 @@ weatherSlider.addEventListener("input", () => {
             weather_volume: parseInt(weatherSlider.value) || 0,
             muted: mutedCheckbox.checked,
             auto_loot: autoLootCheckbox.checked,
+            epilepsy_mode: epilepsyCheckbox.checked,
           } as ConfigData,
     });
   });

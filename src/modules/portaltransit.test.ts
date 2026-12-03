@@ -271,6 +271,23 @@ describe("TransitTracker", () => {
     expect(t.drawnAt("bob", now + 16, { x: 900, y: 900 })).toEqual({ x: 900, y: 900 });
   });
 
+  test("a warp onto a portal's arrival spot that did not start at a portal (a click to warp) does not walk out of it", () => {
+    // the local player
+    const { t, now } = settled([at("me", 300, 300)]);
+    frame(t, now + 16, [at("me", gateFront.x, gateFront.y)]);
+    expect(t.walkOutOf("me")).toBeUndefined();
+    expect(t.drawnAt("me", now + 16, gateFront)).toEqual(gateFront);
+    expect(t.cameraAt(now + 16, gateFront)).toEqual(gateFront);
+    expect(t.flashOf("Gate", now + 16 + 70)).toBe(0);
+    expect(t.landingSpot()).toBeNull();
+    expect(t.warps).toBe(0);
+    // another player
+    const u = settled([at("me", 300, 300), at("bob", 600, 600)]);
+    frame(u.t, u.now + 16, [at("me", 300, 300), at("bob", gateFront.x, gateFront.y)]);
+    expect(u.t.walkOutOf("bob")).toBeUndefined();
+    expect(u.t.drawnAt("bob", u.now + 16, gateFront)).toEqual(gateFront);
+  });
+
   test("one who steps into a portal that does not take them (refused, or a choice open) is just drawn where they are", () => {
     const me = at("me", 300, 300), bob = at("bob", 116, 150);
     const { t, now } = settled([me, bob]);

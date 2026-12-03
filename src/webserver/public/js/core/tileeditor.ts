@@ -9,6 +9,7 @@ import { panEditorCamera } from "./renderer.js";
 import { TilePreviewCache } from "./tilepreviewcache.js";
 import { getTileSounds, loadTileSounds, onTileSounds, tilesetKey } from "./tilesounds.js";
 import { getTileFootprints, onTileFootprints } from "./footprints.js";
+import { getTileWaves, onTileWaves } from "./tilewaves.js";
 import type { ClientZone } from "./zonelogic.js";
 import { buildSaveZones, checkZoneEdit, fillHoles, fitZoneEdit, shiftZones, zoneBox, zoneProblems } from "./tileeditorzones.js";
 import { applyObjectMutation as applyMutationToStore, hitTestOrder, keyLoadedObjects, labelKey, recordPropertyEdit, UnsavedMarks, type ObjectKind, type ObjectMutation as MapObjectMutation } from "./tileeditorobjects.js";
@@ -178,6 +179,10 @@ class TileEditor {
     // and the Footprints tab the footprints set on tiles
     onTileFootprints((tileFootprints) => {
       if (this.bridgeReady && this.editorWindow) this.editorWindow.postMessage({ type: 'tileFootprintsUpdate', tileFootprints }, '*');
+    });
+    // and the Wave tab the tiles set to wave
+    onTileWaves((tileWaves) => {
+      if (this.bridgeReady && this.editorWindow) this.editorWindow.postMessage({ type: 'tileWavesUpdate', tileWaves }, '*');
     });
   }
 
@@ -488,6 +493,10 @@ class TileEditor {
           // The Sounds tab: tiles given a sound, saved for every map at once (the server answers with TILE_SOUNDS)
           sendRequest({ type: 'SAVE_TILE_SOUNDS', data: { changes: msg.changes } });
           break;
+        case 'tileWavesSave':
+          // The Wave tab: tiles set to wave, saved for every map at once (the server answers with TILE_WAVES)
+          sendRequest({ type: 'SAVE_TILE_WAVES', data: { changes: msg.changes } });
+          break;
         case 'tileFootprintsSave':
           // The Footprints tab: tiles given prints, saved for every map at once (the server answers with TILE_FOOTPRINTS)
           sendRequest({ type: 'SAVE_TILE_FOOTPRINTS', data: { changes: msg.changes } });
@@ -553,6 +562,7 @@ class TileEditor {
       })),
       tileSounds: getTileSounds(),
       tileFootprints: getTileFootprints(),
+      tileWaves: getTileWaves(),
       tool: this.currentTool,
       selectedLayer: this.selectedLayer,
       selectedObject: this.selectedObject,

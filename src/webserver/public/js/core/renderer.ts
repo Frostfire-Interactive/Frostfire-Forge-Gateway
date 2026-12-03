@@ -1,4 +1,5 @@
 import { getIsLoaded, getMovementAllowed, getHandoffGap, getWalkAtSwitch, getGapReports, gapWalkStarted, noteGapFrame, finishGapWalk, gapFrameMs, handoffPace, cachedPlayerId, sendRequest } from "./socket.js";
+import { setLiveWeather } from "./liveweather.ts";
 import { advanceSelf, applyEase, speedMultiplierOf, blockedAt, gapDirection, gapSampleTime, gapStepMs, releaseHeld, stepWalkMs } from "./handoffwalk.js";
 import { getIsKeyPressed, getStickDirection, pressedKeys, setIsMoving, getIsMoving } from "./input.js";
 import Cache from "./cache.ts";
@@ -44,6 +45,8 @@ import { isSelfDead, isReleaseHidden, tickDeathOffer, tickReleaseCinematic, tick
 import { renderLightMap } from './lightmap.js';
 import { applyWorldTransform, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldToScreen, worldZoom } from './worldzoom.js';
 import { updateTileSounds } from './tilesounds.js';
+import { waveWind } from './tilewaves.js';
+import { windGust } from './windgust.js';
 import { tickCutscene, cutsceneCamera, cutsceneHidesPlayer, cutsceneHidesCreatures, cutsceneHidesHud, drawCutsceneLayer } from './cutscene.js';
 import { captureFrame, setFrameDrawer } from './cutscenecapture.js';
 import { chatInput } from "./chat.js";
@@ -1043,6 +1046,7 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
   }
 
   const nowSeconds = performance.now() / 1000;
+  const wind = tileWaveWind(nowSeconds);
 
   if (MOBILE_RENDERER) {
     // Mobile: glmap-mobile renders into its own page canvases (#map-below /
@@ -1064,6 +1068,7 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
       isLayerVisible: isEditorActive ? (name: string) => tileEditor.isLayerVisible(name) : null,
       occluders: collectOccluders(),
       now: performance.now(),
+      wind,
     });
     return;
   }
@@ -1086,7 +1091,15 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
     isLayerVisible: isEditorActive ? (name: string) => tileEditor.isLayerVisible(name) : null,
     occluders: collectOccluders(),
     now: performance.now(),
+    wind,
   });
+}
+
+/** How hard waving tiles move: the weather's wind with its gusts, when it blows from somewhere (as weather.ts windSpeed). */
+function tileWaveWind(seconds: number): number {
+  const direction = String(currentWeatherData?.wind_direction ?? "").trim().toLowerCase();
+  const blowing = weatherType && ["left", "right", "up", "down"].includes(direction);
+  return waveWind(blowing ? Number(currentWeatherData?.wind_speed) || 0 : 0, windGust(seconds));
 }
 
 function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) {
@@ -2745,6 +2758,8 @@ function setWeatherType(type: string | null) {
 
 function setWeatherData(data: any) {
   currentWeatherData = data;
+  // the wind that particles affected by weather are carried by (liveweather.ts)
+  setLiveWeather(data);
   updateWeatherSound(weatherType, currentWeatherData);
 }
 

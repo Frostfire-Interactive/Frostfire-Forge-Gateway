@@ -26,6 +26,23 @@ export interface MapPassOptions {
   isLayerVisible: ((name: string) => boolean) | null;
   occluders: Array<[number, number, number, number, number]>;
   now: number;
+  // How hard waving tiles move (tilewaves.ts waveWind); still air (nothing waves) when left out.
+  wind?: number;
+}
+
+// The waving tiles' phase and wind. The phase runs faster in a stronger wind; it is
+// summed frame by frame (not time * speed) so a change of wind never makes it jump.
+let waveTime = 0;
+let waveWind = 0;
+let waveLast = -1;
+// 2 pi * 1000: the shader's waves (x1, x1.3, x2.3) are all whole turns here, so wrapping is seamless
+const WAVE_WRAP = Math.PI * 2000;
+function stepWavePhase(now: number, wind: number | undefined): void {
+  if (wind !== undefined) waveWind = wind;
+  if (now === waveLast) return;
+  const dt = waveLast < 0 ? 0 : Math.min(0.25, Math.max(0, (now - waveLast) / 1000));
+  waveLast = now;
+  waveTime = (waveTime + dt * (0.8 + waveWind * 1.8)) % WAVE_WRAP;
 }
 
 // Pack up to MAX_OCCLUDERS character boxes and feet lines for the tile shader.
@@ -105,6 +122,9 @@ function useTileProgram(s: GLState, res: MapResources, t: Transform, clip: MapPa
   gl.uniform1i(p.u("uChunkBelow"), 3);
   gl.uniform1i(p.u("uYSort"), 0);
   gl.uniform1i(p.u("uHasBelow"), 0);
+  gl.uniform1i(p.u("uWaves"), res.anyWave ? 1 : 0);
+  gl.uniform1f(p.u("uTime"), waveTime);
+  gl.uniform1f(p.u("uWind"), waveWind);
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, res.remap);
   gl.activeTexture(gl.TEXTURE2);
@@ -333,6 +353,7 @@ export function renderMapPass(opts: MapPassOptions): void {
   if (!res) return;
 
   const gl = s.gl;
+  stepWavePhase(opts.now, opts.wind);
   if (opts.phase === "below") {
     // Once per frame: free chunks that left loadedChunks, advance animations.
     sweepChunks(s, mapData.loadedChunks);

@@ -1,4 +1,5 @@
 import { getGL, getGeneration, type GLState } from "./context.js";
+import { tileWavesRevision, waveBitsFor } from "../tilewaves.js";
 
 interface AnimationFrame { tileid: number; duration: number }
 
@@ -19,7 +20,16 @@ export interface MapResources {
   remap: WebGLTexture;
   remapWidth: number;
   remapSize: number;
+  remapRows: number;
   animated: AnimatedEntry[];
+  /** Atlas cell + 1 for each gid, without wave bits (the remap texture is this OR the wave bits). */
+  cells: Uint32Array;
+  /** Wave bits (tilewaves.ts) for each gid, already shifted into place. */
+  waves: Uint32Array;
+  /** The tilewaves.ts revision the wave bits were built from. */
+  waveRev: number;
+  /** Any tile of the map waves: the shader skips the wave work when none does. */
+  anyWave: boolean;
 }
 
 interface ChunkGPU {
@@ -167,9 +177,8 @@ function buildMapResources(s: GLState): MapResources | null {
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32UI, remapWidth, remapRows);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, remapWidth, remapRows, gl.RED_INTEGER, gl.UNSIGNED_INT, remapData);
 
-  return {
+  const res: MapResources = {
     generation: getGeneration(),
     tileWidth: tw,
     tileHeight: th,
@@ -179,8 +188,36 @@ function buildMapResources(s: GLState): MapResources | null {
     remap,
     remapWidth,
     remapSize,
+    remapRows,
     animated,
+    cells: remapData,
+    waves: new Uint32Array(remapData.length),
+    waveRev: -1,
+    anyWave: false,
   };
+  updateWaves(s, res, mapData.tilesets);
+  return res;
+}
+
+/**
+ * Put each tile's wave bits (tilewaves.ts) into the remap texture, when the map is built or the list changes.
+ * Only the small remap table is uploaded again; the atlas stays.
+ */
+function updateWaves(s: GLState, res: MapResources, tilesets: any[]): void {
+  res.waveRev = tileWavesRevision();
+  res.waves.fill(0);
+  res.anyWave = false;
+  for (const [gid, bits] of waveBitsFor(tilesets)) {
+    if (gid < 0 || gid >= res.remapSize) continue;
+    res.waves[gid] = bits;
+    res.anyWave = true;
+  }
+  const data = new Uint32Array(res.cells.length);
+  for (let i = 0; i < data.length; i++) data[i] = (res.cells[i] | res.waves[i]) >>> 0;
+  for (const entry of res.animated) data[entry.gid] = (entry.shown | res.waves[entry.gid]) >>> 0;
+  const gl = s.gl;
+  gl.bindTexture(gl.TEXTURE_2D, res.remap);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, res.remapWidth, res.remapRows, gl.RED_INTEGER, gl.UNSIGNED_INT, data);
 }
 
 export function setMap(mapData: any, sources: Array<CanvasImageSource | null>): void {
@@ -200,6 +237,7 @@ export function getMapResources(s: GLState): MapResources | null {
 }
 
 export function updateAnimations(s: GLState, res: MapResources, now: number): void {
+  if (res.waveRev !== tileWavesRevision() && mapSource) updateWaves(s, res, mapSource.mapData.tilesets);
   if (res.animated.length === 0) return;
   const gl = s.gl;
   const texel = new Uint32Array(1);
@@ -212,7 +250,7 @@ export function updateAnimations(s: GLState, res: MapResources, now: number): vo
       gl.bindTexture(gl.TEXTURE_2D, res.remap);
       bound = true;
     }
-    texel[0] = cellPlus;
+    texel[0] = (cellPlus | res.waves[entry.gid]) >>> 0;
     gl.texSubImage2D(gl.TEXTURE_2D, 0, entry.gid % res.remapWidth, Math.floor(entry.gid / res.remapWidth),
       1, 1, gl.RED_INTEGER, gl.UNSIGNED_INT, texel);
   }

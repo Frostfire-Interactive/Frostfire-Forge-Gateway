@@ -64,6 +64,8 @@ The client chooses its visuals by the weather's name, not by its numbers. Only t
 | `sandstorm` | Only where the player stands in a desert zone, clear elsewhere: an orange tint, rolling dust and blowing sand, harsher the higher Wind speed is |
 | `blizzard` | Only where the player stands in a snow zone, clear elsewhere: a cold whiteout, rolling snow and driven flakes, harsher the higher Wind speed is. Flakes fall as much as Precipitation says. |
 | `fog` | A pale haze over the whole map, with soft cloud drifting slowly along the wind, thicker the higher Humidity is (none at 50 or below, full at 100) |
+| `partial_cloudy` | A dry sky with scattered cloud shadows drifting over the ground by day, as many as Clouds says |
+| `cloudy` | A dry, mostly covered sky: big cloud shadows by day and slightly dimmer daylight, as much as Clouds says |
 
 These words can never be used as a name, because `/weather` gives them a meaning of their own: `random`, `none` and `weather_api`.
 
@@ -81,6 +83,7 @@ Wind draws wind streaks, slants rain and snow, and pushes particles that are set
 | Field | Range | Notes |
 | --- | --- | --- |
 | Ambience | 0 to 1 | How much `thunderstorm`, `tornado` and `darkness` darken the scene: 0 not at all, 1 fully black. No other name uses it. |
+| Clouds | 0 to 100 %, or empty | How much of the sky is cloud. By day, cloud shadows drift over the ground with the wind: a few small ones at 20, big ones at 60, none at 100 (the light only dims a little). Leave it empty to use what the name suggests: `clear` 20, `partial_cloudy` 45, `cloudy` 85, `rainy` 85, `snowy` 80, `thunderstorm` and `blizzard` 95, `fog` 60, `sandstorm` 30, `darkness` 0, any other name 20. `weather_api` uses the real place's cloud cover. |
 
 ### Climate
 

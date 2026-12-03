@@ -1765,6 +1765,19 @@ input {
   height: 152px;
 }
 
+/* On a desktop, centred by layout rather than by translateX(-50%): inside the UI's zoom (--ui-scale, uiscale.ts) the
+   translate comes out at a fraction of a pixel (-208.33px at 0.8333), which is never snapped, so the whole hotbar and
+   its numbers were drawn resampled between pixels, blurred. A layout position is snapped to whole pixels. The phone
+   and tablet layouts keep their own scaled transforms. */
+@media (hover: hover) and (pointer: fine) and (min-width: 951px) and (min-height: 451px) {
+  body:not(.mobile-landscape):not(.ipad-device):not(.small-landscape):not(.tiny-landscape) #hotbar {
+    left: 0;
+    right: 0;
+    margin-inline: auto;
+    transform: none;
+  }
+}
+
 #xp-bar-container {
   position: absolute;
   height: 10px;
@@ -2396,7 +2409,7 @@ body.timelapse-active .ui-hidden-in-timelapse {
   appearance: none;
 }
 
-#muted-checkbox, #auto-loot-checkbox {
+#muted-checkbox, #auto-loot-checkbox, #epilepsy-checkbox {
   width: 18px;
   height: 18px;
   cursor: pointer;
