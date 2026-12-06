@@ -308,6 +308,7 @@ class ParticleEditorBridge {
       lifetime: p.lifetime ?? 1000, interval: p.interval ?? 100, amount: p.amount ?? 10, staggertime: p.staggertime ?? 0,
       affected_by_time: toBool(p.affected_by_time), time_on: p.time_on || "", time_off: p.time_off || "",
       image: typeof p.image === "string" ? p.image.trim() : "",
+      blend: p.blend === "normal" ? "normal" : "light",
     };
   }
 
@@ -346,6 +347,7 @@ class ParticleEditorBridge {
       affected_by_time: !!f.affected_by_time,
       time_on: f.time_on, time_off: f.time_off, scale: 1, currentLife: 0, initialVelocity: { x: 0, y: 0 }, weather: {},
       image: f.image || null,
+      blend: f.blend === "normal" ? "normal" : "light",
     };
   }
 
@@ -422,6 +424,11 @@ class ParticleEditorBridge {
       field({ key: "zIndex", label: "Z-index", type: "number", step: 1, hint: "Its place in the drawing order." }),
       field({ key: "visible", label: "Visible", type: "switch", hint: "Off, the game does not draw it. A time window, when one is set, decides instead." }),
     );
+    grid(look, field({
+      key: "blend", label: "Blend", type: "segmented", wide: true,
+      options: () => [{ value: "light", label: "Light" }, { value: "normal", label: "Normal" }],
+      hint: "Light adds its light to what is behind it (a glow, a spark, fire): white shows nothing over snow. Normal lays its colour over it as paint does (smoke, dust, steam): it shows on bright ground too. An image is always laid over.",
+    }));
 
     const light = this.section(main, "Light and glow", "The light it gives off, and the soft halo around each particle");
     light.append(
@@ -771,9 +778,11 @@ class ParticleEditorBridge {
   /** The last sprite baked, and the settings it was baked from. */
   private sprite: { key: string; canvas: HTMLCanvasElement; half: number; blend: GlobalCompositeOperation } | null = null;
 
-  private getSprite(color: string, radius: number, glowIntensity: number, glowRadius: number, brightness: number, image: string = ""): { canvas: HTMLCanvasElement; half: number; blend: GlobalCompositeOperation } {
+  private getSprite(color: string, radius: number, glowIntensity: number, glowRadius: number, brightness: number, image: string = "", blend: string = "light"): { canvas: HTMLCanvasElement; half: number; blend: GlobalCompositeOperation } {
     const img = this.imageOf(image);
-    const key = `${color}|${radius}|${glowIntensity}|${glowRadius}|${brightness}|${img ? image : ""}`;
+    // (as the game draws it, npc.ts getParticleSprite: an image is always laid over)
+    const normal = !!img || blend === "normal";
+    const key = `${color}|${radius}|${glowIntensity}|${glowRadius}|${brightness}|${img ? image : ""}|${normal ? "n" : "l"}`;
     if (this.sprite?.key === key) return this.sprite;
     const imgW = img ? Math.max(1, radius * 2) : 0, imgH = img ? Math.max(1, imgW * img.naturalHeight / img.naturalWidth) : 0;
     const body = img ? Math.max(imgW, imgH) / 2 : radius;
@@ -807,7 +816,7 @@ class ParticleEditorBridge {
       const whole = Math.floor(brightness), frac = brightness - whole;
       for (let b = 0; b < whole + (frac > 0 ? 1 : 0); b++) { bctx.globalAlpha = b < whole ? 1 : frac; bctx.drawImage(canvas, 0, 0); }
     }
-    this.sprite = { key, canvas: out, half, blend: img ? "source-over" : "lighter" };
+    this.sprite = { key, canvas: out, half, blend: normal ? "source-over" : "lighter" };
     return this.sprite;
   }
 
@@ -832,7 +841,7 @@ class ParticleEditorBridge {
     // the game's clock: the frame delta capped at one 60 FPS frame, driving emission, aging and physics alike
     const now = performance.now(), dt = Math.min((now - this.lastFrameTime) / 1000, 0.01667); this.lastFrameTime = now;
     const originX = canvas.width / 2, originY = canvas.height / 2;
-    const sprite = this.getSprite(pData.color || "white", radius, glowIntensity, pData.glow_radius || 0, brightness, pData.image || "");
+    const sprite = this.getSprite(pData.color || "white", radius, glowIntensity, pData.glow_radius || 0, brightness, pData.image || "", pData.blend);
     ctx.globalCompositeOperation = sprite.blend;
 
     // a static light: one steady light at the particle's position, nothing emitted

@@ -1,4 +1,5 @@
 // GLSL for the mobile map renderer (see glmap-mobile/index.ts).
+import { SNOW_GLSL } from "../glmap/shaders.js";
 
 export const MAX_SLICES_PER_DRAW = 32;
 export const MAX_BLUR_TAPS = 8;
@@ -11,7 +12,7 @@ uniform int uWaves;   // 1 when any tile of the map waves
 uniform float uTime;  // wave phase: it runs faster in a stronger wind (index.ts)
 uniform float uWind;  // 0 in still air, 1 in a storm (25 mph), up to 1.3 in its gusts (tilewaves.ts)
 
-const uint WAVE_CELL_MASK = 0xFFFFFFu;
+const uint WAVE_CELL_MASK = 0x7FFFFFu;  // (bit 23: SNOW_OK, SNOW_GLSL)
 
 // Shade bands of the foliage, by luma (MV_Trees: outline and shadow up to 0.23,
 // mid leaves 0.27-0.29, lit leaves 0.32-0.48). Shadow never moves; it is what the
@@ -105,24 +106,36 @@ float clumpShift(vec2 w, uint wave) {
   return floor(waveAmp(wave) * waveSwing(uTime + b.x) + b.y);
 }
 
-// A tile's colour (premultiplied) at tile coords tf: its atlas cell, flips undone.
-vec4 tileTexel(uint raw, uint entry, vec2 tf) {
+// Where the tile of remap entry \`entry\` lies in the atlas: its first texel and its page (-1: none). Worked out once
+// for a tile read many times (SNOW_GLSL snowUnderArt), as its integer divisions are slow on some graphics cards.
+ivec3 tileAt(uint entry) {
   uint cellPlus = entry & WAVE_CELL_MASK;
-  if (cellPlus == 0u) return vec4(0.0);
+  if (cellPlus == 0u) return ivec3(0, 0, -1);
   int cell = int(cellPlus) - 1;
+  int perPage = uAtlasCols * uAtlasRows;
+  int page = cell / perPage;
+  int within = cell - page * perPage;
+  ivec2 cellXY = ivec2(within % uAtlasCols, within / uAtlasCols);
+  return ivec3(cellXY * ivec2(uTile), page);
+}
+// The px of tile raw (flips kept) at tile coords tf, the tile lying in the atlas at \`at\` (tileAt, a tile there). No
+// branch round its read, so several can be read at once (SNOW_GLSL snowUnderArt).
+vec4 tileTexelAt(uint raw, ivec3 at, vec2 tf) {
   // Tiled applies the diagonal flip first, then H/V. Sampling inverts that:
   // undo H and V on the destination coords, then undo the diagonal (swap).
   vec2 f = fract(tf);
   if ((raw & 0x80000000u) != 0u) f.x = 1.0 - f.x;
   if ((raw & 0x40000000u) != 0u) f.y = 1.0 - f.y;
   if ((raw & 0x20000000u) != 0u) f = f.yx;
-  int perPage = uAtlasCols * uAtlasRows;
-  int page = cell / perPage;
-  int within = cell - page * perPage;
-  ivec2 cellXY = ivec2(within % uAtlasCols, within / uAtlasCols);
   ivec2 tileSize = ivec2(uTile);
   ivec2 inTile = clamp(ivec2(floor(f * uTile)), ivec2(0), tileSize - 1);
-  return texelFetch(uAtlas, ivec3(cellXY * tileSize + inTile, page), 0);
+  return texelFetch(uAtlas, ivec3(at.xy + inTile, at.z), 0);
+}
+// A tile's colour (premultiplied) at tile coords tf: its atlas cell, flips undone.
+vec4 tileTexel(uint raw, uint entry, vec2 tf) {
+  ivec3 at = tileAt(entry);
+  if (at.z < 0) return vec4(0.0);
+  return tileTexelAt(raw, at, tf);
 }
 
 // What the waving px at chunk-local point own shows when shifted to p: the px at p,
@@ -259,6 +272,7 @@ uniform usampler2DArray uChunkBelow;       // chunk below, for stacks crossing i
 uniform int uHasBelow;
 uniform int uBelowSlice;
 ${WAVE_GLSL}
+${SNOW_GLSL}
 in vec2 vLocal;
 in vec2 vWorld;
 
@@ -321,6 +335,12 @@ void main() {
     vec4 c = uWaves == 1 && (entry >> 24) != 0u
       ? waveColor(t, raw, entry, local, vWorld - vLocal + local, inTileF.y, slice)
       : tileTexel(raw, entry, tf);
+    if (uSnow > 0.0 && uSilhouette == 0 && c.a > 0.99) {
+      vec2 at = vWorld - vLocal + local;
+      if ((entry & SNOW_OK) != 0u) {
+        if (snowOnTile(gid, at)) c.rgb = snowOver(c.rgb, at, false);
+      } else if (snowOnGroundArt(c.rgb, at)) c.rgb = snowOver(c.rgb, at, true);
+    }
 
     // Premultiplied "under": the layers above are already in acc.
     acc += c * (1.0 - acc.a);

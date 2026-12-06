@@ -58,6 +58,11 @@ let focusX = 0;
 let focusY = 0;
 /** How much of the blizzard showed last frame, 0 to 1: the rain gives way to it (a snow zone's weather falls as its snow). */
 let blizzardShown = 0;
+/** How much rain and snow is falling now, 0 to 1: eased toward what the weather says, so a change of weather, or the
+ * server's slow turn from one weather to the next, never makes it all start or stop at once. */
+let rainShown = 0, snowShown = 0;
+/** How long the rain or snow takes to come most of the way to a new amount, in ms. */
+const FALL_EASE_MS = 6000;
 
 let lastFrameTime = performance.now();
 const TARGET_FPS = 60;
@@ -632,9 +637,13 @@ function weather(type: string, weatherData?: any): void {
   const freezing = Number(weatherData?.temperature ?? NaN) < FREEZING;
   const share = fallShare(weatherData);
 
-  if (wet && !freezing) {
+  const ease = 1 - Math.exp(-Math.max(0, deltaMs) / FALL_EASE_MS);
+  rainShown += ((wet && !freezing ? rainUnderBlizzard(share, blizzardShown) : 0) - rainShown) * ease;
+  snowShown += ((type === "snowy" || (wet && freezing) ? share : 0) - snowShown) * ease;
 
-    const count = Math.round(rainParticles.length * Math.min(1, rainUnderBlizzard(share, blizzardShown) * rainSurge(type, swell)));
+  // (while one turns into the other, both fall)
+  if (rainShown > 0.005) {
+    const count = Math.round(rainParticles.length * Math.min(1, rainShown * rainSurge(type, swell)));
     for (let i = 0; i < count; i++) {
       const p = rainParticles[i];
       p.update(deltaTime, windSpeed, windDirection);
@@ -645,9 +654,9 @@ function weather(type: string, weatherData?: any): void {
       s.update(deltaTime);
       s.draw(weatherCtx);
     }
-  } else if (type === "snowy" || wet) {
-
-    const count = Math.round(snowParticles.length * share);
+  }
+  if (snowShown > 0.005) {
+    const count = Math.round(snowParticles.length * snowShown);
     for (let i = 0; i < count; i++) {
       const p = snowParticles[i];
       p.update(deltaTime, windSpeed, windDirection);
@@ -691,11 +700,12 @@ function weather(type: string, weatherData?: any): void {
 const RAIN_QUIET = 0.45;
 /** How much it rains, 0 (none) to 1 (the full amount). */
 function rainAmount(type: string | null, weatherData?: any): number {
+  // While the weather is drawn, the rain heard is the rain seen, coming and going with it.
+  if (performance.now() - lastFrameTime <= 250) return Math.min(1, rainShown * rainSurge(type, stormSwell(performance.now() / 1000)));
   if (type !== "rainy" && type !== "thunderstorm") return 0;
   if (Number(weatherData?.temperature ?? NaN) < FREEZING) return 0;
   // (the weather not drawn for a while, in a house or between maps: no blizzard shows either)
-  const blizzard = performance.now() - lastFrameTime > 250 ? 0 : blizzardShown;
-  return Math.min(1, rainUnderBlizzard(fallShare(weatherData), blizzard) * rainSurge(type, stormSwell(performance.now() / 1000)));
+  return Math.min(1, fallShare(weatherData) * rainSurge(type, stormSwell(performance.now() / 1000)));
 }
 
 /** How much more or less it rains in a thunderstorm's squalls and lulls than its precipitation says: 0.7 to 1.2. */

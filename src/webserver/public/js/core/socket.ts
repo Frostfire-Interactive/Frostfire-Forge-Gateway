@@ -9,7 +9,7 @@ import { startCutscene, stopCutscene, holdWeather, repeatCutsceneState } from ".
 import { cutsceneHoldsInput } from "./cutscenehold.js";
 import { inHandoffWindow as inWindow, skipSameWeather, weatherKey } from "./handoffkeep.ts";
 import { keepGapPose } from "./gappose.ts";
-import { setWeatherType, setWeatherData, getWeatherType, setDirection } from "./renderer.ts";
+import { setWeatherType, setWeatherData, setDirection } from "./renderer.ts";
 import { addLightningStrike } from "./weather.ts";
 import { setTornadoes } from "./tornado.ts";
 import { setupItemTooltip, removeItemTooltip, hideItemTooltip, setupSpellTooltip } from "./tooltip.ts";
@@ -57,7 +57,9 @@ function normalizeParticle(particle: any): any {
     static_light: particle.static_light === true || particle.static_light === 1,
     brightness: particle.brightness !== undefined && particle.brightness !== null && Number.isFinite(Number(particle.brightness)) ? Math.max(0, Number(particle.brightness)) : 1,
     // the sprite emitted in place of the round dot (particleimages.ts); null = the dot
-    image: typeof particle.image === "string" && particle.image.trim() ? particle.image.trim() : null
+    image: typeof particle.image === "string" && particle.image.trim() ? particle.image.trim() : null,
+    // how it is drawn over what is behind it: "light" adds its light, "normal" lays its colour over it (npc.ts)
+    blend: particle.blend === "normal" ? "normal" : "light"
   };
 }
 
@@ -105,6 +107,8 @@ import { applyGatherSpawn, applyGatherDespawn, clearGatherNodes, heldGatherNodes
 import { applyFishing, clearFishing, setFishingTiles } from "./fishing.ts";
 import { clearFootprints, setTileFootprints } from "./footprints.ts";
 import { setTileWaves } from "./tilewaves.ts";
+import { seedSnowCover, setTileSnow } from "./snowcover.ts";
+import { setTileReflect } from "./reflection.ts";
 import { rememberVisit } from "./visitedmaps.ts";
 import { startItemCooldown, refreshHotbarItems, clearItemCooldowns } from "./consumables.ts";
 import { showNotification } from "./notifications.ts";
@@ -1764,6 +1768,7 @@ async function handleLoadPlayersPacket(data: any) {
       } else if (existingByUsername) {
         // Update stealth state for existing players (fixes admin unstealth visibility issue)
         existingByUsername.isStealth = player.isStealth;
+        existingByUsername.combat = !!player.combat;
       }
     }
 
@@ -2061,6 +2066,16 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       setTileWaves(data?.tilesets);
       break;
     }
+    case "TILE_SNOW": {
+      // The tiles snow settles on, set in the map editor's Snow tab, all of them: at login and after someone saved (snowcover.ts)
+      setTileSnow(data?.tilesets, data?.footstep);
+      break;
+    }
+    case "TILE_REFLECT": {
+      // The tiles that reflect, set in the map editor's Reflect tab, all of them: at login and after someone saved (reflection.ts)
+      setTileReflect(data?.tilesets);
+      break;
+    }
     case "TILE_SOUNDS": {
       // The footstep sounds set in the map editor's Sounds tab, all of them, after someone saved (tilesounds.ts)
       setTileSounds(data?.tilesets);
@@ -2162,6 +2177,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "WEATHER": {
       if (!data || !data.weather) return;
+      // the snow settled on the world, as the server keeps it (snowcover.ts)
+      seedSnowCover(data.snow, performance.now());
       if ((window as any).__pendingWeather !== undefined) {
         (window as any).__pendingWeather = data;
         break;
@@ -2179,30 +2196,16 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "CHANGE_WEATHER": {
       if (!data || !data.weather) return;
+      seedSnowCover(data.snow, performance.now());
       appliedWeatherKey = weatherKey(data);
       if (holdWeather(data)) break;
-      const weatherEl = document.getElementById('weather') as HTMLCanvasElement;
-      if (weatherEl && data.weather !== getWeatherType()) {
-        weatherEl.style.transition = 'opacity 0.8s';
-        weatherEl.style.opacity = '0';
-        setTimeout(() => {
-          setHasWeather(true);
-          setWeatherType(data.weather);
-          setStormAmbience(data.weather === "thunderstorm", data.weatherData?.ambience);
-          setDarknessAmbience(data.weather === "darkness", data.weatherData?.ambience);
-          setWeatherData(data.weatherData ?? null);
-          weatherEl.style.opacity = '1';
-          setTimeout(() => {
-            weatherEl.style.transition = '';
-          }, 800);
-        }, 800);
-      } else {
-        setHasWeather(true);
-        setWeatherType(data.weather);
-        setStormAmbience(data.weather === "thunderstorm", data.weatherData?.ambience);
-        setDarknessAmbience(data.weather === "darkness", data.weatherData?.ambience);
-        setWeatherData(data.weatherData ?? null);
-      }
+      // Applied at once: the rain, snow and clouds ease from what is falling to the new weather (weather.ts), so the
+      // weather layer is not blinked out and back in.
+      setHasWeather(true);
+      setWeatherType(data.weather);
+      setStormAmbience(data.weather === "thunderstorm", data.weatherData?.ambience);
+      setDarknessAmbience(data.weather === "darkness", data.weatherData?.ambience);
+      setWeatherData(data.weatherData ?? null);
       break;
     }
     case "LIGHTNING": {
@@ -3111,6 +3114,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         // One-shot: only the first self spawn after HANDOFF_DONE is the handoff's own.
         if (data.id === cachedPlayerId) lastHandoffDoneAt = null;
         Object.assign(existingByUsername, data);
+        // (sent only while true: a spawn without it is out of combat)
+        existingByUsername.combat = !!data.combat;
         // Update sprite data if provided
         if (data.spriteData) {
           existingByUsername.spriteData = data.spriteData;
@@ -3370,6 +3375,12 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "CREATURE_HEALTH": {
       applyCreatureHealth(data);
+      break;
+    }
+    case "PLAYER_COMBAT": {
+      // Another player went into or out of combat: their bars show over the head while they fight.
+      const fighter = Array.from(cache.players).find((p) => String(p.id) === String(data?.id)) ?? cache.pendingPlayers?.get(data?.id);
+      if (fighter) fighter.combat = !!data.combat;
       break;
     }
     case "CREATURE_COMBAT_TEXT": {
@@ -6193,8 +6204,11 @@ function applyLeaves(leaves: Leave[]) {
   }
 }
 
+/** Waits until the map has loaded. At once when it has: the messages are handled one at a time (receiveLoop), so a wait
+ *  here holds up all those after it, and in a tab out of sight the browser runs a timer only once a second or less often,
+ *  which piled them up to be caught up on when the player came back. */
 async function isLoaded() {
-
+  if (loaded) return;
   await new Promise<void>((resolve) => {
     const interval = setInterval(() => {
       if (loaded) {

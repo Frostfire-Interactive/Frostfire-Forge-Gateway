@@ -42,13 +42,19 @@ import "./keybindsui.js";
 
 const MOVE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>(["moveUp", "moveLeft", "moveDown", "moveRight"]);
 
-/** Closes in on the nearest target (the Target Closest key). */
+/**
+ * Closes in on the nearest target (the Target Closest key). The current target stays until the server answers
+ * with the next one: it does not flicker, and Tab on the only one there keeps it targeted.
+ */
 function targetClosest() {
-  const target = Array.from(cache.players).find(player => player.targeted);
-  if (target) {
-    target.targeted = false;
-  }
-  sendRequest({ type: "TARGETCLOSEST", data: null });
+  sendRequest({ type: "TARGETCLOSEST", data: { current: currentTabTarget() } });
+}
+
+/** What Tab cycles on from: the targeted creature (`c:<id>`) or player, or "" for none. */
+function currentTabTarget(): string {
+  if (typeof cache.targetId === "string" && cache.targetId.startsWith("c:")) return cache.targetId;
+  const player = Array.from(cache.players).find((p) => p.targeted);
+  return player ? String(player.id) : "";
 }
 
 /** Extra world pixels around an NPC that still count as a tap on it (touch only). */

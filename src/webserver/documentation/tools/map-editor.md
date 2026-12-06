@@ -116,6 +116,26 @@ The **Footprints** tab gives tiles the footprints players leave when they walk o
 
 A player leaves a print on each footstep, in time with the footstep sound (every 44 px), left foot and right foot in turn, turned the way they walk. Ghosts and riders leave none. Saving needs `server.admin` or `server.*`, and a save reaches every player online at once. The settings are rows of `tile_footprints`.
 
+### Snow tab
+
+The **Snow** tab chooses the tiles snow settles on while it snows (see [Settled snow](#/engine/weather)). No other tile gets snow. The setting belongs to the tile of the tileset, so it holds on every map that draws that tile.
+
+- Pick tiles as in the other tabs: click, drag, Shift or Ctrl to add, Alt to take away, Ctrl + A for the whole tileset, Esc for none.
+- **Snow settles here** (or Enter) lets snow settle on the picked tiles. **No snow** takes them off. **Pick all snowy** picks every tile of the tileset snow settles on.
+- Tiles snow settles on are tinted icy blue with a flake in the corner, and the footer says how many there are.
+
+Mark ground tiles such as grass, dirt and paths, and leave out water, walls and roofs. A tile that is half snowy ground and half bare ground (the edge of a path that is not marked) can be marked whole: next to the bare ground, the snow on it lies only on the colours of the snowy ground, so it follows the art's own edge. Leave out what is laid over the ground (flowers, tufts, stones): those never have snow, and the snow on the marked ground under them runs right up to their art. Mark one of them too to have snow lie on it as well. Snow never piles up in a snow zone, which is drawn snowy already. **Footsteps** picks the footstep sound played walking on settled snow, from the asset server's audio files: one for the whole game, saved as soon as it is picked, played wherever snow shows under the player's feet in place of the tile's own sound (the play button hears it first; No sound leaves each tile its own). Saving needs `server.admin` or `server.*`, and a save reaches every player online at once. The tiles are rows of `tile_snow`; the footstep sound is the `footstep_sound` row of `tile_snow_options`.
+
+### Reflect tab
+
+The **Reflect** tab chooses the tiles that mirror whoever stands over them, like still water, ice or a polished floor. The setting belongs to the tile of the tileset, so it holds on every map that draws that tile.
+
+- Pick tiles as in the other tabs: click, drag, Shift or Ctrl to add, Alt to take away, Ctrl + A for the whole tileset, Esc for none.
+- **Reflects** (or Enter) makes the picked tiles reflect. **No reflection** stops them. **Pick all reflective** picks every tile of the tileset that reflects.
+- Reflective tiles are tinted cyan with a drop in the corner, and the footer says how many there are.
+
+Players, NPCs and creatures are mirrored upside down from their feet into water below them, or, into water that lies only above them (on a south shore), from the water's edge behind them, tinted blue, faint, and rippling a little. Ghosts and players in stealth cast no reflection. A cell reflects only when its top tile on the layers under the characters is a reflective one, so a lily pad, bridge or shore tile laid over the water hides the reflection there. Shore tiles may be marked too: only their water reflects. The water's colours are taken from the reflective tiles in open water, and the reflection fades out toward the bank instead of stopping at a line. Saving needs `server.admin` or `server.*`, and a save reaches every player online at once. The tiles are rows of `tile_reflect`.
+
 ### Fishing tab
 
 The **Fishing** tab chooses what can be caught from tiles. A tile that gives catches is water: players can cast a line into it. The setting belongs to the tile of the tileset, so it holds on every map that draws that tile.
@@ -213,7 +233,7 @@ Chests can be made in Tiled as `chest` objects (properties `loot_table` and `res
 
 A zone is a named area drawn as an outline on the map. When a player walks into it, its text shows at the top of the screen and its music fades in. How the game uses zones is described in [Zones](#/engine/zones).
 
-Zones are drawn and edited in the zone map, a window of its own. **Zones**, at the end of the row of views at the top of the map editor (Tiles, Sounds, Fishing, Footprints), opens it. A dot on **Zones** marks zone edits that are not saved yet.
+Zones are drawn and edited in the zone map, a window of its own. **Zones**, at the end of the row of views at the top of the map editor (Tiles, Sounds, Fishing, Footprints, Wave, Snow, Reflect), opens it. A dot on **Zones** marks zone edits that are not saved yet.
 
 ### Zone map
 

@@ -1,5 +1,7 @@
 import { getGL, getGeneration, type GLState } from "./context.js";
 import { tileWavesRevision, waveBitsFor } from "../tilewaves.js";
+import { SNOW_BIT, getTileSnow, snowGids, tileSnowRevision } from "../snowcover.js";
+import { tilesetKey } from "../tilesounds.js";
 
 interface AnimationFrame { tileid: number; duration: number }
 
@@ -28,6 +30,8 @@ export interface MapResources {
   waves: Uint32Array;
   /** The tilewaves.ts revision the wave bits were built from. */
   waveRev: number;
+  /** The snowcover.ts revision the snow bits were built from. */
+  snowRev: number;
   /** Any tile of the map waves: the shader skips the wave work when none does. */
   anyWave: boolean;
 }
@@ -193,6 +197,7 @@ function buildMapResources(s: GLState): MapResources | null {
     cells: remapData,
     waves: new Uint32Array(remapData.length),
     waveRev: -1,
+    snowRev: -1,
     anyWave: false,
   };
   updateWaves(s, res, mapData.tilesets);
@@ -211,6 +216,11 @@ function updateWaves(s: GLState, res: MapResources, tilesets: any[]): void {
     if (gid < 0 || gid >= res.remapSize) continue;
     res.waves[gid] = bits;
     res.anyWave = true;
+  }
+  // (and the tiles snow settles on: snowcover.ts, below the wave bits)
+  res.snowRev = tileSnowRevision();
+  for (const gid of snowGids(tilesets, getTileSnow(), tilesetKey)) {
+    if (gid >= 0 && gid < res.remapSize) res.waves[gid] = (res.waves[gid] | SNOW_BIT) >>> 0;
   }
   const data = new Uint32Array(res.cells.length);
   for (let i = 0; i < data.length; i++) data[i] = (res.cells[i] | res.waves[i]) >>> 0;
@@ -237,7 +247,7 @@ export function getMapResources(s: GLState): MapResources | null {
 }
 
 export function updateAnimations(s: GLState, res: MapResources, now: number): void {
-  if (res.waveRev !== tileWavesRevision() && mapSource) updateWaves(s, res, mapSource.mapData.tilesets);
+  if ((res.waveRev !== tileWavesRevision() || res.snowRev !== tileSnowRevision()) && mapSource) updateWaves(s, res, mapSource.mapData.tilesets);
   if (res.animated.length === 0) return;
   const gl = s.gl;
   const texel = new Uint32Array(1);

@@ -1,6 +1,7 @@
 import { getGL, getSurfaceCanvas, beginCanvasPass } from "./context.js";
 import { getMapResources, getChunkTexture, chunkNeedsUpload, sweepChunks, updateAnimations } from "./resources.js";
 import { MAX_SLICES_PER_DRAW, MAX_BLUR_TAPS, MAX_OCCLUDERS } from "./shaders.js";
+import { useSnow } from "../glmap/snowmask.js";
 
 export { setMap, invalidateChunk } from "./resources.js";
 
@@ -60,6 +61,7 @@ function useTileProgram(s: any, res: any, t: any, clip: any) {
   gl.uniform1i(p.u("uWaves"), res.anyWave ? 1 : 0);
   gl.uniform1f(p.u("uTime"), waveTime);
   gl.uniform1f(p.u("uWind"), waveWind);
+  useSnow(gl, (name: string) => p.u(name));
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, res.remap);
   gl.activeTexture(gl.TEXTURE2);
@@ -404,7 +406,12 @@ export function renderMapPass(opts: any) {
   gl.uniform1i(s.tile.u("uOccluderCount"), packOccluders(opts.occluders));
   gl.uniform4fv(s.tile.u("uOccluders"), occluderBuffer);
   gl.uniform1fv(s.tile.u("uOccluderFeet"), occluderFeetBuffer);
+  // Snow lies on the layers under the characters and on the layer sorted with them (drawn behind whoever stands in front
+  // of it), never on the layers over them.
+  const snow = Math.min(1, Math.max(0, Number(opts.snow) || 0));
+  const groundSnow = opts.phase === "below" ? snow : 0;
   const drawYSorted = (mode: any) => {
+    gl.uniform1f(s.tile.u("uSnow"), snow);
     for (let ci = 0;ci < chunks.length; ci++) {
       if (perChunkYSort[ci].length === 0)
         continue;
@@ -425,6 +432,8 @@ export function renderMapPass(opts: any) {
       const alpha = opts.chunkAlpha(c.key);
       if (alpha <= 0)
         continue;
+      // (set for each draw: a shadow cut between them binds its own programs and then this one afresh)
+      gl.uniform1f(s.tile.u("uSnow"), groundSnow);
       drawChunkSlices(s, c.data, c.x * chunkPixelSize, c.y * chunkPixelSize, res, slices, alpha, false);
     }
     if (segment < cuts.length && cuts[segment].shadowZ !== null && opts.shadow) {

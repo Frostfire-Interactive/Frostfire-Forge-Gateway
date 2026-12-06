@@ -2,8 +2,12 @@ import Cache from "./cache.js";
 import { creatures, parseCreatureTarget, levelColor } from "./creature.js";
 import { getLayerStillFrame } from "./layeredAnimation.js";
 import { getFarPartyTarget } from "./partytarget.js";
+import { frameDebuffs, type FrameDebuff } from "./framedebuffs.js";
+import { formatDuration, removeItemTooltip, setupSpellTooltip } from "./tooltip.js";
+import { config } from "../web/global.js";
 
 const cache = Cache.getInstance();
+const isMobileDevice = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
 const PORTRAIT_CROP = { x: 16, y: 12, w: 32, h: 32 };
 
@@ -29,6 +33,8 @@ interface UnitView {
   image: HTMLImageElement | null;
   /** A corpse: the health bar is empty and says "Dead". */
   dead?: boolean;
+  /** Debuff icons shown under the frame (a targeted player's). */
+  debuffs?: FrameDebuff[];
 }
 
 /** Same thresholds as the player health bars elsewhere in the HUD. */
@@ -51,6 +57,8 @@ class UnitFrame {
   private lastKey = "";
   /** Unit whose portrait is on the canvas; retried until its image has loaded. */
   private portraitFor = "";
+  /** The debuff icons on screen by effect id: kept while the effect runs, so a hover tooltip stays put. */
+  private debuffCells = new Map<string, { el: HTMLElement; img: HTMLImageElement; stacks: HTMLElement; time: HTMLElement; debuff: FrameDebuff }>();
 
   constructor(private readonly rootId: string) {}
 
@@ -61,7 +69,7 @@ class UnitFrame {
     const pick = (cls: string) => this.root!.querySelector<HTMLElement>(`.${cls}`);
     this.portrait = this.root.querySelector<HTMLCanvasElement>(".uf-portrait");
     this.portraitCtx = this.portrait?.getContext("2d") ?? null;
-    for (const cls of ["uf-name", "uf-level", "uf-health-fill", "uf-health-text", "uf-absorb", "uf-stamina-fill", "uf-stamina-text"]) {
+    for (const cls of ["uf-name", "uf-level", "uf-health-fill", "uf-health-text", "uf-absorb", "uf-stamina-fill", "uf-stamina-text", "uf-debuffs"]) {
       this.el[cls] = pick(cls);
     }
     return true;
@@ -104,6 +112,70 @@ class UnitFrame {
     return true;
   }
 
+  /** The row of debuff icons under the frame: icon, stacks in the corner, time left underneath. Hover one to see what it is. */
+  private renderDebuffs(debuffs: FrameDebuff[]): void {
+    const row = this.el["uf-debuffs"];
+    if (!row) return;
+    const wanted = new Set(debuffs.map((d) => d.id));
+    for (const [id, cell] of this.debuffCells) {
+      if (wanted.has(id)) continue;
+      removeItemTooltip(cell.el);
+      cell.el.remove();
+      this.debuffCells.delete(id);
+    }
+    let previous: HTMLElement | null = null;
+    for (const debuff of debuffs) {
+      const cell = this.debuffCells.get(debuff.id) ?? this.newDebuffCell(debuff);
+      cell.debuff = debuff;
+      if (cell.img.getAttribute("src") !== debuff.icon) cell.img.src = debuff.icon;
+      const stacks = debuff.stacks > 1 ? String(debuff.stacks) : "";
+      if (cell.stacks.textContent !== stacks) cell.stacks.textContent = stacks;
+      const time = formatDuration(debuff.seconds);
+      if (cell.time.textContent !== time) cell.time.textContent = time;
+      // In order, soonest to end first, without moving an icon that is already in place.
+      const at: ChildNode | null = previous ? previous.nextSibling : row.firstChild;
+      if (at !== cell.el) row.insertBefore(cell.el, at);
+      previous = cell.el;
+    }
+  }
+
+  private newDebuffCell(debuff: FrameDebuff) {
+    const el = document.createElement("div");
+    el.className = "uf-debuff ui";
+    const img = document.createElement("img");
+    img.className = "uf-debuff-icon ui";
+    img.draggable = false;
+    img.alt = debuff.spell;
+    const stacks = document.createElement("span");
+    stacks.className = "uf-debuff-stacks ui";
+    const time = document.createElement("span");
+    time.className = "uf-debuff-time ui";
+    el.append(img, stacks, time);
+    const cell = { el, img, stacks, time, debuff };
+    if (!isMobileDevice) {
+      // The same tooltip as the player's own buff bar, read live so the time left keeps counting.
+      setupSpellTooltip(el, () => {
+        const { spell, effect } = cell.debuff;
+        return {
+          name: spell,
+          description: cache.spells?.[spell]?.description,
+          isDebuff: true,
+          activeEffect: {
+            value: effect?.value,
+            interval: effect?.interval,
+            stacks: effect?.stacks,
+            kind: effect?.kind,
+            amount: effect?.amount,
+            description: effect?.description,
+            remaining: Math.max(0, Math.ceil((Number(effect?.endTime) - Date.now()) / 1000)),
+          },
+        };
+      });
+    }
+    this.debuffCells.set(debuff.id, cell);
+    return cell;
+  }
+
   /** Show a unit, or hide the frame with null. Cheap to call every frame. */
   render(view: UnitView | null): void {
     if (!this.bind() || !this.root) return;
@@ -115,8 +187,10 @@ class UnitFrame {
         this.lastKey = "";
         this.portraitFor = "";
       }
+      this.renderDebuffs([]);
       return;
     }
+    this.renderDebuffs(view.debuffs ?? []);
 
     // A unit whose equipment changes (a new helmet) gets a fresh portrait.
     const portraitId = `${view.id}|${view.anim?.layers?.armor_helmet?.spriteSheet?.name ?? ""}`;
@@ -182,10 +256,14 @@ function creatureView(playerLevel: number): UnitView | null {
   };
 }
 
-function playerView(player: any): UnitView | null {
+const MISSING_ICON = () => `${config.ASSET_SERVER_URL}/icon?name=missing_icon`;
+const effectIcon = (effect: any): string => effect.icon || cache.spells?.[effect.spell]?.spriteUrl || MISSING_ICON();
+
+function playerView(player: any, withDebuffs = false): UnitView | null {
   if (!player?.stats) return null;
   const stats = player.stats;
   return {
+    ...(withDebuffs ? { debuffs: frameDebuffs(player.activeEffects, Date.now(), effectIcon) } : {}),
     id: `p:${player.id}`,
     name: player.isGuest ? "Guest" : capitalize(String(player.username ?? "")),
     level: String(stats.level ?? ""),
@@ -207,6 +285,7 @@ const selfFrame = new UnitFrame("self-frame");
 export function updateUnitFrames(self: any): void {
   const playerLevel = Number(self?.stats?.level) || 1;
   const targetedPlayer = Array.from(cache.players as Iterable<any>).find((p: any) => p?.targeted) ?? getFarPartyTarget();
-  targetFrame.render(creatureView(playerLevel) ?? playerView(targetedPlayer));
+  // A targeted player's debuffs show under the target frame.
+  targetFrame.render(creatureView(playerLevel) ?? playerView(targetedPlayer, true));
   selfFrame.render(playerView(self));
 }

@@ -27,6 +27,8 @@ interface Particle {
   scale?: number;
   /** the sprite (asset server, assets/sprites) emitted in place of the round dot; none = the dot */
   image?: string | null;
+  /** how it is drawn over what is behind it: "light" adds its light, "normal" lays its colour over it */
+  blend?: "light" | "normal";
 }
 
 /** The window the particle editor opens in: room for its form with the preview beside it. */
@@ -234,6 +236,7 @@ class ParticleEditor {
       time_off: '',
       scale: 1,
       image: null,
+      blend: 'light',
     };
 
     sendRequest({

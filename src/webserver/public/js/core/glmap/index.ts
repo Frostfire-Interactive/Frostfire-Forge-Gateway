@@ -1,6 +1,7 @@
 import { getGL, beginCanvasPass, type GLState } from "./context.js";
 import { getMapResources, getChunkTexture, sweepChunks, updateAnimations, type MapResources } from "./resources.js";
 import { MAX_SLICES_PER_DRAW, MAX_BLUR_TAPS, MAX_OCCLUDERS } from "./shaders.js";
+import { useSnow } from "./snowmask.js";
 
 export { setMap, invalidateChunk } from "./resources.js";
 
@@ -28,6 +29,8 @@ export interface MapPassOptions {
   now: number;
   // How hard waving tiles move (tilewaves.ts waveWind); still air (nothing waves) when left out.
   wind?: number;
+  // The snow settled on the ground (snowcover.ts), 0 to 1; none when left out.
+  snow?: number;
 }
 
 // The waving tiles' phase and wind. The phase runs faster in a stronger wind; it is
@@ -125,6 +128,7 @@ function useTileProgram(s: GLState, res: MapResources, t: Transform, clip: MapPa
   gl.uniform1i(p.u("uWaves"), res.anyWave ? 1 : 0);
   gl.uniform1f(p.u("uTime"), waveTime);
   gl.uniform1f(p.u("uWind"), waveWind);
+  useSnow(gl, (name) => p.u(name));
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_2D, res.remap);
   gl.activeTexture(gl.TEXTURE2);
@@ -426,7 +430,12 @@ export function renderMapPass(opts: MapPassOptions): void {
   gl.uniform1fv(s.tile.u("uOccluderFeet"), occluderFeetBuffer);
 
   // Y-sorted layers, per chunk, at the given pass position.
+  // Snow lies on the layers under the characters and on the layer sorted with them (drawn behind whoever stands in front
+  // of it), never on the layers over them.
+  const snow = Math.min(1, Math.max(0, opts.snow ?? 0));
+  const groundSnow = opts.phase === "below" ? snow : 0;
   const drawYSorted = (mode: 1 | 2): boolean => {
+    gl.uniform1f(s.tile.u("uSnow"), snow);
     let any = false;
     for (let ci = 0; ci < chunks.length; ci++) {
       if (perChunkYSort[ci].length === 0) continue;
@@ -447,6 +456,8 @@ export function renderMapPass(opts: MapPassOptions): void {
       const c = chunks[ci];
       const alpha = opts.chunkAlpha(c.key);
       if (alpha <= 0) continue;
+      // (set for each draw: a shadow cut between them binds its own programs and then this one afresh)
+      gl.uniform1f(s.tile.u("uSnow"), groundSnow);
       drawChunkSlices(s, c.data, c.x * chunkPixelSize, c.y * chunkPixelSize, res, slices, alpha, false);
       drew = true;
     }

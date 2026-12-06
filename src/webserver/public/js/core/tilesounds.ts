@@ -1,6 +1,8 @@
 import { playEffect, loadEffect } from "./audio.js";
 import { config } from "../web/global.js";
 import { Stepper } from "./steps.js";
+import { getSnowFootstep, getTileSnow, groundSnowNow, snowCellAt, snowGids, snowShowsAt, tileSnowRevision } from "./snowcover.js";
+import { opaqueShare } from "./tilepixels.js";
 
 const GID_MASK = 0x1fffffff;
 /** the tile property that names a tile's footstep sound */
@@ -93,7 +95,31 @@ export function footstepSoundAt(x: number, y: number): string | null {
   return best;
 }
 
+/** A tile laid over the snowy ground drawn over at least this share of its cell is walked on, not the snow round it. */
+const COVER_WALKED_ON = 0.5;
+let snowGidsFor: { tilesets: any[] | null; rev: number; gids: Set<number> } = { tilesets: null, rev: -1, gids: new Set() };
+/** Whether settled snow shows under the feet at world px (x, y): the cell's ground takes snow (snowcover.ts snowCells),
+ *  nothing walked on is laid over it, and the snow's patches cover the spot as the renderer draws them. */
+export function onSnowAt(x: number, y: number): boolean {
+  const cover = groundSnowNow();
+  if (cover <= 0) return false;
+  const map = window.mapData;
+  const tw = map?.tilewidth || 16, th = map?.tileheight || 16, size = Number(map?.chunkSize) || 0;
+  if (!map?.loadedChunks || !size) return false;
+  const tilesets = map.tilesets ?? null, rev = tileSnowRevision();
+  if (snowGidsFor.tilesets !== tilesets || snowGidsFor.rev !== rev) snowGidsFor = { tilesets, rev, gids: snowGids(tilesets, getTileSnow(), tilesetKey) };
+  const tx = Math.floor(x / tw), ty = Math.floor(y / th), cx = Math.floor(tx / size), cy = Math.floor(ty / size);
+  const chunk: any = map.loadedChunks.get(`${cx}-${cy}`);
+  if (!chunk?.layers) return false;
+  const cell = snowCellAt(chunk, cx * size, cy * size, tx - cx * size, ty - cy * size, snowGidsFor.gids, map.layerCuts || [], map.snowfields ?? null);
+  if (!cell) return false;
+  if (cell.cover && (opaqueShare(cell.cover & GID_MASK) ?? 1) >= COVER_WALKED_ON) return false;
+  return snowShowsAt(x, y, cover);
+}
+
 let lastPitch = 0;
+/** The footstep sound on snow last loaded. */
+let loadedSnowStep = "";
 /** The steps of the player this client controls. */
 const ownSteps = new Stepper();
 /** How many steps they have taken, and where the last was (their position, px): the footprints lay theirs on them. */
@@ -124,6 +150,12 @@ export function updateTileSounds(player: any, now: number = performance.now()) {
   if (!ownSteps.step(pos.x, pos.y, map, now)) return;
   ownStepCount++;
   ownStepAt = { x: pos.x, y: pos.y };
-  const sound = footstepSoundAt(pos.x, pos.y + FEET_Y);
+  // (on settled snow, the sound set for it in the Snow tab, when there is one)
+  const snowStep = getSnowFootstep();
+  if (snowStep && snowStep !== loadedSnowStep) {
+    loadedSnowStep = snowStep;
+    void loadEffect(snowStep);
+  }
+  const sound = snowStep && onSnowAt(pos.x, pos.y + FEET_Y) ? snowStep : footstepSoundAt(pos.x, pos.y + FEET_Y);
   if (sound) playEffect(sound, { volume: STEP_VOLUME * (1 - VOLUME_SPREAD * Math.random()), rate: stepRate() });
 }

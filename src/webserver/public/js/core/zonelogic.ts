@@ -63,6 +63,11 @@ function inside(zone: ClientZone, x: number, y: number): boolean {
   return hit;
 }
 
+/** Whether a point in tiles is inside any of `zones`. */
+export function inAnyZone(zones: Array<Pick<ClientZone, "bbox" | "outline">> | null | undefined, x: number, y: number): boolean {
+  return (zones || []).some((zone) => inside(zone as ClientZone, x, y));
+}
+
 function containing(zones: ClientZone[] | null | undefined, x: number, y: number, keep: (zone: ClientZone) => boolean): ClientZone | null {
   let best: ClientZone | null = null, bestArea = Infinity;
   for (const zone of zones || []) {

@@ -22,7 +22,7 @@ const objectLabel = (type: string): string => OBJECTS.find((o) => o.type === typ
 /** How large the tiles of the palette can be shown: whole multiples, so every pixel stays a square. */
 const ZOOMS = [1, 2, 3, 4];
 const ZOOM_KEY = "ff-map-editor-zoom";
-type View = "paint" | "sounds" | "fishing" | "footprints" | "waves";
+type View = "paint" | "sounds" | "fishing" | "footprints" | "waves" | "snow" | "reflect";
 const VIEW_KEY = "ff-map-editor-view";
 interface Catch { item: string; chance: number }
 interface FishItem { name: string; image: string | null; quality: string | null }
@@ -62,6 +62,13 @@ const WAVE_STYLES: Array<[WaveStyle, string]> = [["sway", "Sway"], ["bend", "Ben
 const MIN_WAVE = 10, MAX_WAVE = 100;
 /** How long a wave save may go without the server's answer before it is called not saved. */
 const WAVE_SAVE_WAIT_MS = 6000;
+/** The same for a snow save. */
+const SNOW_SAVE_WAIT_MS = 6000;
+/** The same for a reflect save, and the tint reflective tiles are drawn with on the palette. */
+const REFLECT_SAVE_WAIT_MS = 6000;
+const REFLECT_TINT = "rgb(103, 232, 249)";
+/** The tint snow tiles are drawn with on the palette. */
+const SNOW_TINT = "rgb(186, 230, 253)";
 /** A wave setting as text, the same for the same setting: to tell them apart. */
 const waveKey = (wave: TileWave | null | undefined): string => (wave ? `${wave.style}|${wave.strength}` : "");
 const waveWords = (wave: TileWave): string => `${wave.style === "bend" ? "bends" : "sways"}, strength ${wave.strength}`;
@@ -246,6 +253,31 @@ class TileEditorBridge {
   private waveSaveTimer: ReturnType<typeof setTimeout> | null = null;
   /** A save on its way: the tiles and the wave they are to have, null for none. */
   private waveSaving: { key: string; ids: number[]; wave: TileWave | null } | null = null;
+  /** The Snow tab: its bar, the tiles snow settles on on every map (tileset key -> tile ids), and its picks. */
+  private snowBar = el("div", "me-toolbar-set");
+  private tileSnow: Record<string, number[]> = {};
+  private snowPicked = new Map<number, Set<number>>();
+  private snowApplyBtn!: HTMLButtonElement;
+  private snowClearBtn!: HTMLButtonElement;
+  /** The footstep sound on settled snow ("": none), as the server has it, and the button that picks it. */
+  private snowFootstep = "";
+  private snowFootBtn!: HTMLButtonElement;
+  private snowFootPlayBtn!: HTMLButtonElement;
+  /** The footstep sound being saved, until the server answers with it. */
+  private snowFootSaving: string | null = null;
+  private snowFootTimer: ReturnType<typeof setTimeout> | null = null;
+  private snowSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A save on its way: the tiles and whether snow is to settle on them, null for none. */
+  private snowSaving: { key: string; ids: number[]; snow: boolean } | null = null;
+  /** The Reflect tab: its bar, the tiles that reflect on every map (tileset key -> tile ids), and its picks. */
+  private reflectBar = el("div", "me-toolbar-set");
+  private tileReflect: Record<string, number[]> = {};
+  private reflectPicked = new Map<number, Set<number>>();
+  private reflectApplyBtn!: HTMLButtonElement;
+  private reflectClearBtn!: HTMLButtonElement;
+  private reflectSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A save on its way: the tiles and whether they are to reflect, null for none. */
+  private reflectSaving: { key: string; ids: number[]; reflect: boolean } | null = null;
   private previewPrints: Array<{ x: number; side: number; born: number }> = [];
   private previewWalk = { x: -PREVIEW_START, walked: 0, side: 1, waitUntil: 0 };
   /** The preview's own clock (s): it runs faster than real time for a long fade, so a print is seen fading. */
@@ -363,6 +395,12 @@ class TileEditorBridge {
         case 'tileWavesUpdate':
           this.handleWavesUpdate(msg);
           break;
+        case 'tileSnowUpdate':
+          this.handleSnowUpdate(msg);
+          break;
+        case 'tileReflectUpdate':
+          this.handleReflectUpdate(msg);
+          break;
         case 'fishingUpdate':
           this.handleFishingUpdate(msg);
           break;
@@ -474,6 +512,8 @@ class TileEditorBridge {
     this.buildFishBar();
     this.buildPrintBar();
     this.buildWaveBar();
+    this.buildSnowBar();
+    this.buildReflectBar();
 
     this.viewTabs.setAttribute("role", "tablist");
     this.viewTabs.setAttribute("aria-label", "What to do");
@@ -483,6 +523,8 @@ class TileEditorBridge {
       ["fishing", "Fishing", "fish", "Choose what can be caught from tiles, on every map: those tiles become water to fish in"],
       ["footprints", "Footprints", "paw", "Give tiles the footprints players leave on them, on every map"],
       ["waves", "Wave", "wind", "Make tiles wave in the wind, like leaves and tall grass, on every map"],
+      ["snow", "Snow", "snowflake", "Choose the tiles snow settles on while it snows, on every map: no other tile gets any"],
+      ["reflect", "Reflect", "droplet", "Make tiles mirror whoever stands over them, like still water, on every map"],
     ];
     for (const [id, label, glyph, does] of views) {
       const tab = el("button", "tl-seg-item");
@@ -500,14 +542,14 @@ class TileEditorBridge {
     this.zonesTab.addEventListener("click", () => this.openZoneMap());
     this.viewTabs.appendChild(this.zonesTab);
     arrowKeys(this.viewTabs);
-    this.toolbarEl.append(this.viewTabs, el("span", "tl-topbar-rule"), this.paintBar, this.soundBar, this.fishBar, this.printBar, this.waveBar);
+    this.toolbarEl.append(this.viewTabs, el("span", "tl-topbar-rule"), this.paintBar, this.soundBar, this.fishBar, this.printBar, this.waveBar, this.snowBar, this.reflectBar);
     let kept: string | null = null;
     try {
       kept = localStorage.getItem(VIEW_KEY);
     } catch {
       // No storage here: the window opens on Paint.
     }
-    this.setView(kept === "sounds" || kept === "fishing" || kept === "footprints" || kept === "waves" ? kept : "paint", false);
+    this.setView(kept === "sounds" || kept === "fishing" || kept === "footprints" || kept === "waves" || kept === "snow" || kept === "reflect" ? kept : "paint", false);
   }
 
   private buildPalette() {
@@ -692,12 +734,17 @@ class TileEditorBridge {
       this.fishPicked.clear();
       this.printPicked.clear();
       this.wavePicked.clear();
+      this.snowPicked.clear();
+      this.reflectPicked.clear();
     }
     this.tilesets = msg.tilesets || [];
     this.currentTilesetIndex = 0;
     this.tileSounds = msg.tileSounds && typeof msg.tileSounds === "object" ? msg.tileSounds : {};
     this.tileFootprints = msg.tileFootprints && typeof msg.tileFootprints === "object" ? msg.tileFootprints : {};
     this.tileWaves = msg.tileWaves && typeof msg.tileWaves === "object" ? msg.tileWaves : {};
+    this.tileSnow = msg.tileSnow && typeof msg.tileSnow === "object" ? msg.tileSnow : {};
+    this.snowFootstep = typeof msg.snowFootstep === "string" ? msg.snowFootstep : "";
+    this.tileReflect = msg.tileReflect && typeof msg.tileReflect === "object" ? msg.tileReflect : {};
 
     this.layerData = msg.layers || [];
 
@@ -1353,6 +1400,14 @@ class TileEditorBridge {
       this.drawWaves(tileset, tileWidth, tileHeight, cols);
       return;
     }
+    if (this.view === "snow") {
+      this.drawSnow(tileset, tileWidth, tileHeight, cols);
+      return;
+    }
+    if (this.view === "reflect") {
+      this.drawReflect(tileset, tileWidth, tileHeight, cols);
+      return;
+    }
 
     if (this.isSelectingTiles && this.selectionStartTile && this.selectionEndTile) {
       const minX = Math.min(this.selectionStartTile.x, this.selectionEndTile.x);
@@ -1558,6 +1613,8 @@ class TileEditorBridge {
     if (this.view === "fishing") return this.paintFishPicked();
     if (this.view === "footprints") return this.paintPrintPicked();
     if (this.view === "waves") return this.paintWavePicked();
+    if (this.view === "snow") return this.paintSnowPicked();
+    if (this.view === "reflect") return this.paintReflectPicked();
     let said: string;
     let none = false;
     if (this.isSelectingTiles && this.selectionStartTile && this.selectionEndTile) {
@@ -1592,7 +1649,7 @@ class TileEditorBridge {
     const cols = Math.floor(tileset.imagewidth / tileset.tilewidth);
     const rows = Math.floor(tileset.imageheight / tileset.tileheight);
     const at = this.hoveredTilesetPos;
-    if (at && at.x >= 0 && at.y >= 0 && at.x < cols && at.y < rows) this.underEl.textContent = `Column ${num(at.x + 1)}, row ${num(at.y + 1)}${this.view === "sounds" ? ` · ${this.soundWords(tileset, at.y * cols + at.x)}` : this.view === "fishing" ? ` · ${this.tileFishWords(tileset, at.y * cols + at.x)}` : this.view === "footprints" ? ` · ${this.printWords(this.tileFootprints[this.keyOf(tileset)]?.[String(at.y * cols + at.x)])}` : this.view === "waves" ? ` · ${this.tileWaveWords(tileset, at.y * cols + at.x)}` : ""}`;
+    if (at && at.x >= 0 && at.y >= 0 && at.x < cols && at.y < rows) this.underEl.textContent = `Column ${num(at.x + 1)}, row ${num(at.y + 1)}${this.view === "sounds" ? ` · ${this.soundWords(tileset, at.y * cols + at.x)}` : this.view === "fishing" ? ` · ${this.tileFishWords(tileset, at.y * cols + at.x)}` : this.view === "footprints" ? ` · ${this.printWords(this.tileFootprints[this.keyOf(tileset)]?.[String(at.y * cols + at.x)])}` : this.view === "waves" ? ` · ${this.tileWaveWords(tileset, at.y * cols + at.x)}` : this.view === "snow" ? ` · ${this.snowSet(tileset).has(at.y * cols + at.x) ? "snow settles here" : "no snow settles here"}` : this.view === "reflect" ? ` · ${this.reflectSet(tileset).has(at.y * cols + at.x) ? "reflects" : "does not reflect"}` : ""}`;
     else this.underEl.textContent = `${num(cols)} × ${num(rows)} tiles of ${num(tileset.tilewidth)} px`;
   }
 
@@ -1884,6 +1941,8 @@ class TileEditorBridge {
     this.fishBar.hidden = view !== "fishing";
     this.printBar.hidden = view !== "footprints";
     this.waveBar.hidden = view !== "waves";
+    this.snowBar.hidden = view !== "snow";
+    this.reflectBar.hidden = view !== "reflect";
     if (view === "footprints") this.startPrintPreview();
     else this.stopPrintPreview();
     if (keep) {
@@ -1900,7 +1959,7 @@ class TileEditorBridge {
     this.drawTileset();
     this.paintPicked();
     // (the Fishing tab draws its own legend in the same place, from paintPicked)
-    if (view !== "fishing" && view !== "footprints" && view !== "waves") this.paintSoundLegend();
+    if (view !== "fishing" && view !== "footprints" && view !== "waves" && view !== "snow" && view !== "reflect") this.paintSoundLegend();
   }
 
   private buildSoundBar() {
@@ -1960,7 +2019,7 @@ class TileEditorBridge {
 
   /** The tiles picked in the tileset in view, in the tab in view (Sounds and Fishing each keep their own). */
   private pickedHere(): Set<number> {
-    const all = this.view === "fishing" ? this.fishPicked : this.view === "footprints" ? this.printPicked : this.view === "waves" ? this.wavePicked : this.soundPicked;
+    const all = this.view === "fishing" ? this.fishPicked : this.view === "footprints" ? this.printPicked : this.view === "waves" ? this.wavePicked : this.view === "snow" ? this.snowPicked : this.view === "reflect" ? this.reflectPicked : this.soundPicked;
     let set = all.get(this.currentTilesetIndex);
     if (!set) all.set(this.currentTilesetIndex, set = new Set());
     return set;
@@ -2193,6 +2252,18 @@ class TileEditorBridge {
       if (this.waveApplyBtn.disabled) return;
       e.preventDefault();
       this.applyWave(this.waveDraft);
+      return;
+    }
+    if (this.view === "snow") {
+      if (this.snowApplyBtn.disabled) return;
+      e.preventDefault();
+      this.applySnow(true);
+      return;
+    }
+    if (this.view === "reflect") {
+      if (this.reflectApplyBtn.disabled) return;
+      e.preventDefault();
+      this.applyReflect(true);
       return;
     }
     if (!this.soundApplyBtn.disabled) {
@@ -3239,6 +3310,426 @@ class TileEditorBridge {
       toast(`Saved for ${count(saved.ids.length, "tile")}, on every map: ${saved.wave === null ? "no wave set here" : waveWords(saved.wave)}.`);
     }
     if (this.view === "waves") {
+      this.drawTileset();
+      this.paintPicked();
+    }
+  }
+
+  // --------------------------------------------------------- the Snow tab
+
+  private buildSnowBar() {
+    this.snowApplyBtn = button("Snow settles here", () => this.applySnow(true), { icon: "snowflake", kind: "primary", tip: "Let snow settle on the picked tiles while it snows, on every map that uses the tileset" });
+    this.snowClearBtn = button("No snow", () => this.applySnow(false), { icon: "close", kind: "quiet", fold: true, tip: "Snow no longer settles on the picked tiles" });
+    const same = button("Pick all snowy", () => this.pickSnowy(), { icon: "target", kind: "quiet", fold: true, tip: "Pick every tile of this tileset snow settles on" });
+    // the footstep sound on settled snow: one for the whole game, played on any tile with snow on it
+    this.snowFootBtn = button("No snow footsteps", () => this.chooseSnowFootstep(), { icon: "megaphone", tip: "The footstep sound played walking on settled snow, on every map, in place of the sound of the tile under it" });
+    this.snowFootBtn.classList.add("me-sound-pick");
+    this.snowFootPlayBtn = iconButton("play", "Play the footstep sound on snow", () => this.playSnowFootstep());
+    const end = el("div", "me-toolbar-end");
+    end.append(same);
+    this.snowBar.append(this.snowApplyBtn, this.snowClearBtn, el("span", "tl-topbar-rule"), el("span", "me-toolbar-title", "Footsteps"), this.snowFootBtn, this.snowFootPlayBtn, end);
+  }
+
+  /** The searchable list of the asset server's audio files, and No sound: the pick is saved at once. */
+  private chooseSnowFootstep() {
+    if (this.audioState === "failed" || this.audioState === "none") void this.loadAudio();
+    if (this.audioState !== "loaded") {
+      toast(this.audioState === "loading" ? "The audio files are still being listed. Try again in a moment." : "The asset server's audio files could not be listed.", this.audioState === "loading" ? "info" : "error");
+      return;
+    }
+    const options = [{ value: "", label: "No sound (each tile's own)" }, ...this.audio];
+    this.fields.openAssetPicker("Footstep sound on snow", options, (option) => {
+      const sound = String(option.value);
+      (document.activeElement as HTMLElement | null)?.blur();
+      if (sound === this.snowFootstep || this.snowFootSaving !== null) return;
+      this.snowFootSaving = sound;
+      this.send({ type: 'tileSnowSave', footstep: sound });
+      setBusy(this.snowFootBtn, true);
+      if (this.snowFootTimer) clearTimeout(this.snowFootTimer);
+      this.snowFootTimer = setTimeout(() => {
+        this.snowFootSaveDone();
+        toast("The footstep sound on snow was not saved: the server did not answer.\nThe game window shows the reason when it gave one (an account that may not save maps, for one).", "error");
+      }, SNOW_SAVE_WAIT_MS);
+    }, { icons: false, current: this.snowFootstep, fallback: "megaphone" });
+  }
+
+  private snowFootSaveDone() {
+    if (this.snowFootTimer) clearTimeout(this.snowFootTimer);
+    this.snowFootTimer = null;
+    this.snowFootSaving = null;
+    setBusy(this.snowFootBtn, false);
+    this.paintSnowBar();
+  }
+
+  /** Hear the footstep sound on snow once, as the asset server has it. */
+  private playSnowFootstep() {
+    if (!this.snowFootstep) return;
+    this.preview?.pause();
+    this.preview = new Audio(`${config.ASSET_SERVER_URL}/audio?name=${encodeURIComponent(this.snowFootstep)}`);
+    this.preview.volume = 0.6;
+    this.preview.play().catch(() => toast(`${this.snowFootstep} could not be played.`, "error"));
+  }
+
+  /** The tiles of a tileset snow settles on. */
+  private snowSet(tileset: any): Set<number> {
+    return new Set(this.tileSnow[this.keyOf(tileset)] ?? []);
+  }
+
+  /** On the palette: each tile snow settles on tinted icy blue with a flake in its corner, then what is picked. */
+  private drawSnow(tileset: any, tw: number, th: number, cols: number) {
+    const ctx = this.tilesetCtx;
+    for (const id of this.snowSet(tileset)) {
+      const x = (id % cols) * tw, y = Math.floor(id / cols) * th;
+      ctx.fillStyle = SNOW_TINT;
+      ctx.globalAlpha = 0.4;
+      ctx.fillRect(x, y, tw, th);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = SNOW_TINT;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 1.5, y + 1.5, tw - 3, th - 3);
+      // a small flake in the corner, outlined dark so it shows on light art
+      const r = Math.max(3, Math.round(Math.min(tw, th) * 0.22));
+      const cx = x + tw - r - 2, cy = y + th - r - 2;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * Math.PI;
+        ctx.moveTo(cx - Math.cos(a) * r, cy - Math.sin(a) * r);
+        ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+      }
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(0, 150, 255, 0.4)";
+    ctx.strokeStyle = "rgba(0, 150, 255, 1)";
+    ctx.lineWidth = 1;
+    for (const id of this.snowPicked.get(this.currentTilesetIndex) ?? []) {
+      const x = (id % cols) * tw, y = Math.floor(id / cols) * th;
+      ctx.fillRect(x, y, tw, th);
+      ctx.strokeRect(x + 0.5, y + 0.5, tw - 1, th - 1);
+    }
+    const d = this.soundDrag;
+    if (d) {
+      const minX = Math.min(d.start.x, d.end.x), maxX = Math.max(d.start.x, d.end.x);
+      const minY = Math.min(d.start.y, d.end.y), maxY = Math.max(d.start.y, d.end.y);
+      const rgb = d.mode === "remove" ? "248, 113, 113" : "0, 150, 255";
+      ctx.fillStyle = `rgba(${rgb}, 0.25)`;
+      ctx.fillRect(minX * tw, minY * th, (maxX - minX + 1) * tw, (maxY - minY + 1) * th);
+      ctx.strokeStyle = `rgba(${rgb}, 1)`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(minX * tw, minY * th, (maxX - minX + 1) * tw, (maxY - minY + 1) * th);
+    } else if (this.hoveredTilesetPos) {
+      ctx.fillStyle = "rgba(0, 150, 255, 0.4)";
+      ctx.fillRect(this.hoveredTilesetPos.x * tw, this.hoveredTilesetPos.y * th, tw, th);
+    }
+  }
+
+  /** Under the palette: how many tiles are picked, and how many of them snow settles on. */
+  private paintSnowPicked() {
+    const picked = this.snowPicked.get(this.currentTilesetIndex) ?? new Set<number>();
+    let said: string;
+    let none = false;
+    const d = this.soundDrag;
+    if (d) {
+      const w = Math.abs(d.end.x - d.start.x) + 1, h = Math.abs(d.end.y - d.start.y) + 1;
+      said = `${d.mode === "remove" ? "Taking away" : d.mode === "add" ? "Adding" : "Picking"} ${w * h === 1 ? "1 tile" : `${num(w)} × ${num(h)} tiles`}`;
+    } else if (picked.size > 0) {
+      const tileset = this.tilesets[this.currentTilesetIndex];
+      const snowy = tileset ? this.snowSet(tileset) : new Set<number>();
+      let n = 0;
+      for (const id of picked) if (snowy.has(id)) n++;
+      said = `${count(picked.size, "tile")} picked · ${n === picked.size ? "snow settles on all of them" : n === 0 ? "snow settles on none of them" : `snow settles on ${num(n)} of them`}`;
+    } else {
+      said = "Nothing picked. Click a tile or drag across several; Shift adds, Alt takes away.";
+      none = true;
+    }
+    this.pickedEl.classList.toggle("is-none", none);
+    this.pickedEl.replaceChildren(el("span", "", said));
+    this.pickedEl.title = said;
+    this.paintUnder();
+    this.paintSnowBar();
+    this.paintSnowLegend();
+  }
+
+  /** The snow bar: what can be done now. */
+  private paintSnowBar() {
+    if (!this.snowApplyBtn) return;
+    const picked = this.snowPicked.get(this.currentTilesetIndex)?.size ?? 0;
+    const busy = this.snowSaving !== null;
+    this.snowApplyBtn.disabled = busy || picked === 0 || !this.inited;
+    this.snowApplyBtn.title = picked === 0 ? "Pick tiles first" : "Let snow settle on the picked tiles while it snows, on every map that uses the tileset (Enter)";
+    this.snowClearBtn.disabled = busy || picked === 0 || !this.inited;
+    if (this.snowFootBtn) {
+      this.snowFootBtn.querySelector("span")!.textContent = this.snowFootstep || "No snow footsteps";
+      this.snowFootBtn.disabled = this.snowFootSaving !== null || !this.inited;
+      this.snowFootPlayBtn.disabled = !this.snowFootstep;
+    }
+  }
+
+  /** At the foot of the palette: how many tiles of the tileset in view snow settles on. */
+  private paintSnowLegend() {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    this.soundLegendEl.replaceChildren();
+    this.soundLegendEl.hidden = this.view !== "snow" || !tileset;
+    if (this.soundLegendEl.hidden) return;
+    const n = this.snowSet(tileset).size;
+    if (n === 0) {
+      this.soundLegendEl.appendChild(el("span", "", "Snow settles on no tile of this tileset yet"));
+    } else {
+      const entry = el("span", "me-sound-key");
+      const swatch = el("span", "me-sound-swatch");
+      swatch.style.background = SNOW_TINT;
+      entry.append(swatch, el("span", "", `Snow settles · ${num(n)}`));
+      this.soundLegendEl.appendChild(entry);
+    }
+    tooltip(this.soundLegendEl, "Tiles snow settles on are tinted icy blue, with a flake in the corner. While it snows (or rains below freezing) they whiten bit by bit, in soft patches, and melt once it warms up. No other tile gets snow, and none in a snow zone, which is snowy already.");
+  }
+
+  /** Pick every tile of the tileset in view that snow settles on. */
+  private pickSnowy() {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    if (!tileset) return;
+    const set = this.pickedHere();
+    set.clear();
+    for (const id of this.snowSet(tileset)) set.add(id);
+    if (set.size === 0) toast(`Snow settles on no tile of ${tileset.name || "this tileset"}.`);
+    this.drawTileset();
+    this.paintPicked();
+  }
+
+  private applySnow(snow: boolean) {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    const ids = [...(this.snowPicked.get(this.currentTilesetIndex) ?? [])].sort((a, b) => a - b);
+    if (!tileset || ids.length === 0 || this.snowSaving) return;
+    const snowy = this.snowSet(tileset);
+    if (ids.every((id) => snowy.has(id) === snow)) {
+      toast(snow ? "Snow settles on all the picked tiles already." : "Snow settles on none of the picked tiles.");
+      return;
+    }
+    const key = this.keyOf(tileset);
+    this.snowSaving = { key, ids, snow };
+    this.send({ type: 'tileSnowSave', changes: [{ tileset: key, ids, snow }] });
+    setBusy(snow ? this.snowApplyBtn : this.snowClearBtn, true);
+    this.paintSnowBar();
+    if (this.snowSaveTimer) clearTimeout(this.snowSaveTimer);
+    this.snowSaveTimer = setTimeout(() => {
+      this.snowSaveDone();
+      toast("The snow tiles were not saved: the server did not answer.\nThe game window shows the reason when it gave one (an account that may not save maps, for one).", "error");
+    }, SNOW_SAVE_WAIT_MS);
+  }
+
+  private snowSaveDone() {
+    if (this.snowSaveTimer) clearTimeout(this.snowSaveTimer);
+    this.snowSaveTimer = null;
+    this.snowSaving = null;
+    setBusy(this.snowApplyBtn, false);
+    setBusy(this.snowClearBtn, false);
+    this.paintSnowBar();
+  }
+
+  /** The tiles snow settles on as they are now, after a save (this window's or anyone's). */
+  private handleSnowUpdate(msg: any) {
+    this.tileSnow = msg.tileSnow && typeof msg.tileSnow === "object" ? msg.tileSnow : {};
+    this.snowFootstep = typeof msg.snowFootstep === "string" ? msg.snowFootstep : "";
+    if (this.snowFootSaving !== null && this.snowFootSaving === this.snowFootstep) {
+      this.snowFootSaveDone();
+      toast(this.snowFootstep ? `Walking on snow now sounds as ${this.snowFootstep}, on every map.` : "Walking on snow sounds as the tile under it again.");
+    }
+    this.paintSnowBar();
+    const saved = this.snowSaving;
+    if (saved) {
+      const now = new Set(this.tileSnow[saved.key] ?? []);
+      if (saved.ids.every((id) => now.has(id) === saved.snow)) {
+        this.snowSaveDone();
+        toast(`Saved for ${count(saved.ids.length, "tile")}, on every map: ${saved.snow ? "snow settles on them" : "no snow settles on them"}.`);
+      }
+    }
+    if (this.view === "snow") {
+      this.drawTileset();
+      this.paintPicked();
+    }
+  }
+
+  // --------------------------------------------------------- the Reflect tab
+
+  private buildReflectBar() {
+    this.reflectApplyBtn = button("Reflects", () => this.applyReflect(true), { icon: "droplet", kind: "primary", tip: "Make the picked tiles mirror whoever stands over them, on every map that uses the tileset" });
+    this.reflectClearBtn = button("No reflection", () => this.applyReflect(false), { icon: "close", kind: "quiet", fold: true, tip: "The picked tiles no longer reflect" });
+    const same = button("Pick all reflective", () => this.pickReflective(), { icon: "target", kind: "quiet", fold: true, tip: "Pick every tile of this tileset that reflects" });
+    const end = el("div", "me-toolbar-end");
+    end.append(same);
+    this.reflectBar.append(this.reflectApplyBtn, this.reflectClearBtn, end);
+  }
+
+  /** The tiles of a tileset that reflect. */
+  private reflectSet(tileset: any): Set<number> {
+    return new Set(this.tileReflect[this.keyOf(tileset)] ?? []);
+  }
+
+  /** On the palette: each reflective tile tinted cyan with a drop in its corner, then what is picked. */
+  private drawReflect(tileset: any, tw: number, th: number, cols: number) {
+    const ctx = this.tilesetCtx;
+    for (const id of this.reflectSet(tileset)) {
+      const x = (id % cols) * tw, y = Math.floor(id / cols) * th;
+      ctx.fillStyle = REFLECT_TINT;
+      ctx.globalAlpha = 0.4;
+      ctx.fillRect(x, y, tw, th);
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = REFLECT_TINT;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 1.5, y + 1.5, tw - 3, th - 3);
+      // a small drop in the corner, outlined dark so it shows on light art
+      const r = Math.max(3, Math.round(Math.min(tw, th) * 0.2));
+      const cx = x + tw - r - 2, cy = y + th - r - 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r * 1.8);
+      ctx.quadraticCurveTo(cx + r, cy - r * 0.4, cx + r, cy);
+      ctx.arc(cx, cy, r, 0, Math.PI);
+      ctx.quadraticCurveTo(cx - r, cy - r * 0.4, cx, cy - r * 1.8);
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(0, 150, 255, 0.4)";
+    ctx.strokeStyle = "rgba(0, 150, 255, 1)";
+    ctx.lineWidth = 1;
+    for (const id of this.reflectPicked.get(this.currentTilesetIndex) ?? []) {
+      const x = (id % cols) * tw, y = Math.floor(id / cols) * th;
+      ctx.fillRect(x, y, tw, th);
+      ctx.strokeRect(x + 0.5, y + 0.5, tw - 1, th - 1);
+    }
+    const d = this.soundDrag;
+    if (d) {
+      const minX = Math.min(d.start.x, d.end.x), maxX = Math.max(d.start.x, d.end.x);
+      const minY = Math.min(d.start.y, d.end.y), maxY = Math.max(d.start.y, d.end.y);
+      const rgb = d.mode === "remove" ? "248, 113, 113" : "0, 150, 255";
+      ctx.fillStyle = `rgba(${rgb}, 0.25)`;
+      ctx.fillRect(minX * tw, minY * th, (maxX - minX + 1) * tw, (maxY - minY + 1) * th);
+      ctx.strokeStyle = `rgba(${rgb}, 1)`;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(minX * tw, minY * th, (maxX - minX + 1) * tw, (maxY - minY + 1) * th);
+    } else if (this.hoveredTilesetPos) {
+      ctx.fillStyle = "rgba(0, 150, 255, 0.4)";
+      ctx.fillRect(this.hoveredTilesetPos.x * tw, this.hoveredTilesetPos.y * th, tw, th);
+    }
+  }
+
+  /** Under the palette: how many tiles are picked, and how many of them reflect. */
+  private paintReflectPicked() {
+    const picked = this.reflectPicked.get(this.currentTilesetIndex) ?? new Set<number>();
+    let said: string;
+    let none = false;
+    const d = this.soundDrag;
+    if (d) {
+      const w = Math.abs(d.end.x - d.start.x) + 1, h = Math.abs(d.end.y - d.start.y) + 1;
+      said = `${d.mode === "remove" ? "Taking away" : d.mode === "add" ? "Adding" : "Picking"} ${w * h === 1 ? "1 tile" : `${num(w)} × ${num(h)} tiles`}`;
+    } else if (picked.size > 0) {
+      const tileset = this.tilesets[this.currentTilesetIndex];
+      const shining = tileset ? this.reflectSet(tileset) : new Set<number>();
+      let n = 0;
+      for (const id of picked) if (shining.has(id)) n++;
+      said = `${count(picked.size, "tile")} picked · ${n === picked.size ? "all of them reflect" : n === 0 ? "none of them reflects" : `${num(n)} of them reflect`}`;
+    } else {
+      said = "Nothing picked. Click a tile or drag across several; Shift adds, Alt takes away.";
+      none = true;
+    }
+    this.pickedEl.classList.toggle("is-none", none);
+    this.pickedEl.replaceChildren(el("span", "", said));
+    this.pickedEl.title = said;
+    this.paintUnder();
+    this.paintReflectBar();
+    this.paintReflectLegend();
+  }
+
+  /** The reflect bar: what can be done now. */
+  private paintReflectBar() {
+    if (!this.reflectApplyBtn) return;
+    const picked = this.reflectPicked.get(this.currentTilesetIndex)?.size ?? 0;
+    const busy = this.reflectSaving !== null;
+    this.reflectApplyBtn.disabled = busy || picked === 0 || !this.inited;
+    this.reflectApplyBtn.title = picked === 0 ? "Pick tiles first" : "Make the picked tiles mirror whoever stands over them, on every map that uses the tileset (Enter)";
+    this.reflectClearBtn.disabled = busy || picked === 0 || !this.inited;
+  }
+
+  /** At the foot of the palette: how many tiles of the tileset in view reflect. */
+  private paintReflectLegend() {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    this.soundLegendEl.replaceChildren();
+    this.soundLegendEl.hidden = this.view !== "reflect" || !tileset;
+    if (this.soundLegendEl.hidden) return;
+    const n = this.reflectSet(tileset).size;
+    if (n === 0) {
+      this.soundLegendEl.appendChild(el("span", "", "No tile of this tileset reflects yet"));
+    } else {
+      const entry = el("span", "me-sound-key");
+      const swatch = el("span", "me-sound-swatch");
+      swatch.style.background = REFLECT_TINT;
+      entry.append(swatch, el("span", "", `Reflects · ${num(n)}`));
+      this.soundLegendEl.appendChild(entry);
+    }
+    tooltip(this.soundLegendEl, "Reflective tiles are tinted cyan, with a drop in the corner. Players, NPCs and creatures standing over them are mirrored in them, upside down from their feet, tinted and rippling a little. A cell with another ground tile laid over it does not reflect.");
+  }
+
+  /** Pick every tile of the tileset in view that reflects. */
+  private pickReflective() {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    if (!tileset) return;
+    const set = this.pickedHere();
+    set.clear();
+    for (const id of this.reflectSet(tileset)) set.add(id);
+    if (set.size === 0) toast(`No tile of ${tileset.name || "this tileset"} reflects.`);
+    this.drawTileset();
+    this.paintPicked();
+  }
+
+  private applyReflect(on: boolean) {
+    const tileset = this.tilesets[this.currentTilesetIndex];
+    const ids = [...(this.reflectPicked.get(this.currentTilesetIndex) ?? [])].sort((a, b) => a - b);
+    if (!tileset || ids.length === 0 || this.reflectSaving) return;
+    const shining = this.reflectSet(tileset);
+    if (ids.every((id) => shining.has(id) === on)) {
+      toast(on ? "All the picked tiles reflect already." : "None of the picked tiles reflects.");
+      return;
+    }
+    const key = this.keyOf(tileset);
+    this.reflectSaving = { key, ids, reflect: on };
+    this.send({ type: 'tileReflectSave', changes: [{ tileset: key, ids, reflect: on }] });
+    setBusy(on ? this.reflectApplyBtn : this.reflectClearBtn, true);
+    this.paintReflectBar();
+    if (this.reflectSaveTimer) clearTimeout(this.reflectSaveTimer);
+    this.reflectSaveTimer = setTimeout(() => {
+      this.reflectSaveDone();
+      toast("The reflective tiles were not saved: the server did not answer.\nThe game window shows the reason when it gave one (an account that may not save maps, for one).", "error");
+    }, REFLECT_SAVE_WAIT_MS);
+  }
+
+  private reflectSaveDone() {
+    if (this.reflectSaveTimer) clearTimeout(this.reflectSaveTimer);
+    this.reflectSaveTimer = null;
+    this.reflectSaving = null;
+    setBusy(this.reflectApplyBtn, false);
+    setBusy(this.reflectClearBtn, false);
+    this.paintReflectBar();
+  }
+
+  /** The reflective tiles as they are now, after a save (this window's or anyone's). */
+  private handleReflectUpdate(msg: any) {
+    this.tileReflect = msg.tileReflect && typeof msg.tileReflect === "object" ? msg.tileReflect : {};
+    const saved = this.reflectSaving;
+    if (saved) {
+      const now = new Set(this.tileReflect[saved.key] ?? []);
+      if (saved.ids.every((id) => now.has(id) === saved.reflect)) {
+        this.reflectSaveDone();
+        toast(`Saved for ${count(saved.ids.length, "tile")}, on every map: ${saved.reflect ? "they reflect" : "they no longer reflect"}.`);
+      }
+    }
+    if (this.view === "reflect") {
       this.drawTileset();
       this.paintPicked();
     }

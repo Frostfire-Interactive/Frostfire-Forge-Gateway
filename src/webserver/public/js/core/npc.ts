@@ -109,9 +109,17 @@ function particleBrightness(particle: any): number {
   return v === null || v === undefined || v === "" || !Number.isFinite(n) ? 1 : Math.max(0, n);
 }
 
-function getParticleSprite(color: string, radius: number, glowIntensity: number, glowRadius: number = 0, brightness: number = 1, image: unknown = null): ParticleSprite {
+/** How a particle is drawn over what is behind it (its Blend): "light" adds its light (a glow, a spark: white over the
+ *  snow shows nothing), "normal" lays its colour over it as paint does (smoke, dust: seen on bright ground too). */
+function particleBlend(particle: any): "light" | "normal" {
+  return particle?.blend === "normal" ? "normal" : "light";
+}
+
+function getParticleSprite(color: string, radius: number, glowIntensity: number, glowRadius: number = 0, brightness: number = 1, image: unknown = null, blend: unknown = "light"): ParticleSprite {
   const img = particleImage(image);
-  const key = `${color}|${radius}|${glowIntensity}|${glowRadius}|${brightness}|${img ? image : ""}`;
+  // an image is always drawn as it is
+  const normal = !!img || blend === "normal";
+  const key = `${color}|${radius}|${glowIntensity}|${glowRadius}|${brightness}|${img ? image : ""}|${normal ? "n" : "l"}`;
   const cached = particleSpriteCache.get(key);
   if (cached) return cached;
 
@@ -175,7 +183,7 @@ function getParticleSprite(color: string, radius: number, glowIntensity: number,
     }
   }
 
-  const sprite: ParticleSprite = { canvas: out, half, blend: img ? "source-over" : "lighter" };
+  const sprite: ParticleSprite = { canvas: out, half, blend: normal ? "source-over" : "lighter" };
   particleSpriteCache.set(key, sprite);
   return sprite;
 }
@@ -552,7 +560,7 @@ function createNPC(data: any) {
         const key = particle.name || '';
         const emitted = npc.particleArrays[key];
         if (emitted?.length) { for (const p of emitted) particlePool.release(p); emitted.length = 0; }
-        const sprite = getParticleSprite(particle.color || "white", (particle.size || 5) / 2, particle.glow_intensity || 0, Number((particle as any).glow_radius) || 0, particleBrightness(particle), particle.image);
+        const sprite = getParticleSprite(particle.color || "white", (particle.size || 5) / 2, particle.glow_intensity || 0, Number((particle as any).glow_radius) || 0, particleBrightness(particle), particle.image, particle.blend);
         const sx =npc.position.x + 16 + Number(particle.localposition?.x || 0);
         const sy = npc.position.y + 24 + Number(particle.localposition?.y || 0);
         context.globalCompositeOperation = sprite.blend;
@@ -666,8 +674,8 @@ function createNPC(data: any) {
       context.shadowColor = 'transparent';
       context.shadowBlur = 0;
 
-      const particleSprite = getParticleSprite(particleColor, (particle.size || 5) / 2, glowIntensity, Number(particle.glow_radius) || 0, particleBrightness(particle), particle.image);
-      context.globalCompositeOperation = particleSprite.blend; // an image is drawn as it is, not added as light
+      const particleSprite = getParticleSprite(particleColor, (particle.size || 5) / 2, glowIntensity, Number(particle.glow_radius) || 0, particleBrightness(particle), particle.image, particle.blend);
+      context.globalCompositeOperation = particleSprite.blend; // a Normal blend or an image is laid over what is behind, not added as light
       // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts)
       const glowMatrix = glowIntensity > 0 ? context.getTransform() : null;
 
@@ -790,4 +798,4 @@ export function renderNpcInteractBadge(
   drawKeyBadge(ctx, at.x * dpr, at.y * dpr, "interact", dpr * worldZoom(), PLAIN_BADGE);
 }
 
-export { createNPC, reinitNpcSprite, particlePool, getParticleSprite, particleBrightness, glowReach, deleteNPC };
+export { createNPC, reinitNpcSprite, particlePool, getParticleSprite, particleBrightness, particleBlend, glowReach, deleteNPC };

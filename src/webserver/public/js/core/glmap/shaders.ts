@@ -21,7 +21,7 @@ uniform int uWaves;   // 1 when any tile of the map waves
 uniform float uTime;  // wave phase: it runs faster in a stronger wind (index.ts)
 uniform float uWind;  // 0 in still air, 1 in a storm (25 mph), up to 1.3 in its gusts (tilewaves.ts)
 
-const uint WAVE_CELL_MASK = 0xFFFFFFu;
+const uint WAVE_CELL_MASK = 0x7FFFFFu;  // (bit 23: SNOW_OK, SNOW_GLSL)
 
 // Shade bands of the foliage, by luma (MV_Trees: outline and shadow up to 0.23,
 // mid leaves 0.27-0.29, lit leaves 0.32-0.48). Shadow never moves; it is what the
@@ -115,24 +115,36 @@ float clumpShift(vec2 w, uint wave) {
   return floor(waveAmp(wave) * waveSwing(uTime + b.x) + b.y);
 }
 
-// A tile's colour (premultiplied) at tile coords tf: its atlas cell, flips undone.
-vec4 tileTexel(uint raw, uint entry, vec2 tf) {
+// Where the tile of remap entry \`entry\` lies in the atlas: its first texel and its page (-1: none). Worked out once
+// for a tile read many times (SNOW_GLSL snowUnderArt), as its integer divisions are slow on some graphics cards.
+ivec3 tileAt(uint entry) {
   uint cellPlus = entry & WAVE_CELL_MASK;
-  if (cellPlus == 0u) return vec4(0.0);
+  if (cellPlus == 0u) return ivec3(0, 0, -1);
   int cell = int(cellPlus) - 1;
+  int perPage = uAtlasCols * uAtlasRows;
+  int page = cell / perPage;
+  int within = cell - page * perPage;
+  ivec2 cellXY = ivec2(within % uAtlasCols, within / uAtlasCols);
+  return ivec3(cellXY * ivec2(uTile), page);
+}
+// The px of tile raw (flips kept) at tile coords tf, the tile lying in the atlas at \`at\` (tileAt, a tile there). No
+// branch round its read, so several can be read at once (SNOW_GLSL snowUnderArt).
+vec4 tileTexelAt(uint raw, ivec3 at, vec2 tf) {
   // Tiled applies the diagonal flip first, then H/V. Sampling inverts that:
   // undo H and V on the destination coords, then undo the diagonal (swap).
   vec2 f = fract(tf);
   if ((raw & 0x80000000u) != 0u) f.x = 1.0 - f.x;
   if ((raw & 0x40000000u) != 0u) f.y = 1.0 - f.y;
   if ((raw & 0x20000000u) != 0u) f = f.yx;
-  int perPage = uAtlasCols * uAtlasRows;
-  int page = cell / perPage;
-  int within = cell - page * perPage;
-  ivec2 cellXY = ivec2(within % uAtlasCols, within / uAtlasCols);
   ivec2 tileSize = ivec2(uTile);
   ivec2 inTile = clamp(ivec2(floor(f * uTile)), ivec2(0), tileSize - 1);
-  return texelFetch(uAtlas, ivec3(cellXY * tileSize + inTile, page), 0);
+  return texelFetch(uAtlas, ivec3(at.xy + inTile, at.z), 0);
+}
+// A tile's colour (premultiplied) at tile coords tf: its atlas cell, flips undone.
+vec4 tileTexel(uint raw, uint entry, vec2 tf) {
+  ivec3 at = tileAt(entry);
+  if (at.z < 0) return vec4(0.0);
+  return tileTexelAt(raw, at, tf);
 }
 
 // What the waving px at chunk-local point own shows when shifted to p: the px at p,
@@ -212,6 +224,306 @@ vec4 waveColor(ivec2 t, uint raw, uint entry, vec2 local, vec2 world, float yInT
 
 // One quad per chunk layer. The quad covers the chunk's world rect; the layer
 // (texture array slice) comes from uSlices[gl_InstanceID].
+// Settled snow (snowcover.ts) on the ground: a scatter of clumps at first, closing over as it builds.
+// Small clumps all over that grow and join, faster in the drifts of a noise texture made once
+// (snowNoiseField), each with a soft edge. Only on tiles marked SNOW_OK (the map editor's Snow tab), and
+// never in a snow zone (uSnowMask). What it needs to know of the cells round a px is worked out once per
+// cell (snowcover.ts snowCellData) and read in one go (uSnowCell), not looked up cell by cell for every px.
+export const SNOW_GLSL = `
+uniform float uSnow;          // how much snow has settled, 0 to 1; 0 for the layers it never lies on
+uniform int uSnowMasked;      // 1 when uSnowMask is set (the map has tiles snow settles on)
+uniform sampler2D uSnowMask;  // per cell, read smoothed: 1 where snow may settle (a marked tile, out of snow zones), else 0
+uniform vec4 uSnowRect;       // the mask's world rect: minX, minY, width, height (px)
+uniform sampler2D uSnowNoise; // the patches: evenly spread values, so a level covers that share of the ground
+uniform usampler2D uSnowTop;  // per cell: r the raw marked tile snow lies on, flips kept (0: none in it), g the raw tile not marked laid over it (0: none); same rect as uSnowMask
+uniform usampler2D uSnowCell; // per cell (snowcover.ts snowCellData): r how each cell beside it stops the snow (SNOW_STOP_SHIFT, two bits each), g its flags (SNOW_CELL_*) and which cells at its corners stop the snow (SNOW_CELL_CORNER), b how much of its tile is bare ground (0 to 255), a which of the cells round it have a tile not marked laid over their snow (snowCellBit); same rect as uSnowMask
+uniform sampler2D uSnowLook;  // per colour (6 bits a channel, snowcover.ts snowLookKey): how much it looks like the snowy ground rather than the bare ground beside it (snowcover.ts snowLookTable)
+uniform int uSnowLooks;       // 1 when uSnowLook is worked out
+uniform usampler2D uSnowGround; // per marked tile (gid, 4096 across): the colours its ground is drawn in, each snowLookKey + 1, 0 for none (snowcover.ts snowGroundColors); worked out with uSnowLook
+const uint SNOW_OK = 0x800000u;
+// snowcover.ts snowCellData's flags
+const uint SNOW_CELL_SELF = 1u, SNOW_CELL_BARE_SIDE = 2u, SNOW_CELL_SNOW = 4u, SNOW_CELL_ART = 8u;
+// (the cell itself, or a cell at one of its corners, stops the snow: snowcover.ts SNOW_CELL_CORNER)
+const uint SNOW_CELL_STOPS_ANY = 0xF1u;
+// World px across one repeat of the noise texture: the drifts, and the smaller clumps in them.
+const float SNOW_DRIFT_PX = 1152.0;
+const float SNOW_CLUMP_PX = 288.0;
+// How soft a patch's edge is, in noise units: a smooth fade over several px, never a hard line or a speckle.
+const float SNOW_SOFT = 0.12;
+// The tile's own art moves the snow line a little by its brightness: the brightest bits stand out of thin snow last.
+const float SNOW_DETAIL = 0.04;
+// A finer, smooth noise (world px across one repeat) that breaks up the edges and grains the snow, and its share of
+// where the snow line falls (the rest: the drifts and clumps).
+const float SNOW_GRAIN_PX = 160.0;
+const float SNOW_FLECKS = 0.2;
+// The snow line's whole reach past 0 and 1, so no snow lies at level 0 and all of it does at 1.
+const float SNOW_PAD = SNOW_SOFT * 0.5 + SNOW_DETAIL * 0.7;
+// Snow in the light, and in the hollows between its drifts. It hides the tiles under it: only where it is still thin
+// (building up, or at its edges) do they show through.
+const vec3 SNOW_LIT = vec3(0.95, 0.97, 1.0);
+const vec3 SNOW_SHADE = vec3(0.74, 0.81, 0.93);
+
+// The share of the ground below x of A*u + B*v, u and v evenly spread (A > B): so a level covers that share of it,
+// from the first clumps to the last gaps, and none of the snow comes at once.
+const float SNOW_A = 0.55, SNOW_B = 0.45;
+float snowEven(float x) {
+  if (x < SNOW_B) return x * x / (2.0 * SNOW_A * SNOW_B);
+  if (x < SNOW_A) return (x - SNOW_B * 0.5) / SNOW_A;
+  float r = 1.0 - x;
+  return 1.0 - r * r / (2.0 * SNOW_A * SNOW_B);
+}
+
+// Toward the cells it may not lie on the snow fades out over SNOW_FADE of a tile, from SNOW_WANDER of a tile or less
+// short of their edge: how far short wanders along it with a smooth noise (SNOW_WANDER_PX world px across one repeat),
+// so the snow never ends on a tile's straight edge. Together under one tile, so only the cells round the px count.
+const float SNOW_FADE = 0.55;
+const float SNOW_WANDER = 0.4;
+const float SNOW_WANDER_PX = 256.0;
+// The cell of world px p in the mask (as uSnowMask, uSnowTop and uSnowCell have it), and its data (snowcover.ts
+// snowCellData; none past the mask's edge).
+// The bit of its data's r and a for the cell d round it (each -1, 0 or 1, not both 0; snowcover.ts snowCellBit).
+uint snowCellBit(ivec2 d) {
+  int k = (d.y + 1) * 3 + d.x + 1;
+  return 1u << uint(k < 4 ? k : k - 1);
+}
+ivec2 snowCellOf(vec2 p, ivec2 size) {
+  return ivec2(floor((p - uSnowRect.xy) / uSnowRect.zw * vec2(size)));
+}
+uvec4 snowCellData(ivec2 cell, ivec2 size) {
+  if (cell.x < 0 || cell.y < 0 || cell.x >= size.x || cell.y >= size.y) return uvec4(0u);
+  return texelFetch(uSnowCell, cell, 0);
+}
+
+// How much snow may lie here, 0 to 1, from how far the px is from the nearest cell it may not lie on (or the bare side
+// of a marked tile next to its own, snowcover.ts snowCellData), less a wander along them. Its cell's data (\`here\`) says
+// which of the cells round it those are: where none is, that is all.
+float snowRoomAt(vec2 world, uvec4 here) {
+  vec2 uv = (world - uSnowRect.xy) / uSnowRect.zw;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
+  if (here.r == 0u && (here.g & SNOW_CELL_STOPS_ANY) == 0u) return 1.0;
+  // (how far short of those cells its edge stops, wandering in and out along them)
+  float wander = texture(uSnowNoise, world / SNOW_WANDER_PX + 0.11).r;
+  ivec2 size = textureSize(uSnowCell, 0);
+  vec2 tile = uSnowRect.zw / vec2(size);
+  vec2 c = uv * vec2(size);
+  ivec2 cell = ivec2(floor(c));
+  float d = 1e9;
+  for (int dy = -1; dy <= 1; dy++) {
+    for (int dx = -1; dx <= 1; dx++) {
+      ivec2 n = cell + ivec2(dx, dy);
+      vec2 lo = vec2(n), hi = lo + 1.0;
+      if (dx == 0 && dy == 0) {
+        if ((here.g & SNOW_CELL_SELF) == 0u) continue;
+      } else if (dx != 0 && dy != 0) {
+        // (a corner: snowcover.ts SNOW_CELL_CORNER)
+        if ((here.g & (16u << uint((dy > 0 ? 2 : 0) + (dx > 0 ? 1 : 0)))) == 0u) continue;
+      } else {
+        // (beside it: snowcover.ts SNOW_STOP_SHIFT, along the whole side or one half of it, the top half of a side to
+        // the left or right, the left half of one above or below)
+        uint how = (here.r >> uint(dx < 0 ? 0 : dx > 0 ? 2 : dy < 0 ? 4 : 6)) & 3u;
+        if (how == 0u) continue;
+        if (how != 1u) {
+          if (dx != 0) { if (how == 2u) hi.y -= 0.5; else lo.y += 0.5; }
+          else { if (how == 2u) hi.x -= 0.5; else lo.x += 0.5; }
+        }
+      }
+      vec2 gap = max(max(lo - c, c - hi), 0.0) * tile;
+      d = min(d, length(gap));
+    }
+  }
+  float t = min(tile.x, tile.y);
+  return smoothstep(0.0, SNOW_FADE * t, d - wander * SNOW_WANDER * t);
+}
+
+// Whether snow lies in this tile's cell at all (snowcover.ts snowCells: a marked tile shows in it).
+bool snowOnTile(int gid, vec2 world) {
+  // (no mask: none is known to be allowed anywhere)
+  if (uSnowMasked == 0 || gid <= 0) return false;
+  ivec2 size = textureSize(uSnowCell, 0);
+  return (snowCellData(snowCellOf(world, size), size).g & SNOW_CELL_SNOW) != 0u;
+}
+
+// The colours the marked tile in a cell is drawn in (snowcover.ts snowGroundColors), each snowLookKey + 1; none (0) for
+// a cell with no snow.
+uvec4 snowGroundOf(ivec2 cell, ivec2 size) {
+  if (uSnowLooks == 0 || (snowCellData(cell, size).g & SNOW_CELL_SNOW) == 0u) return uvec4(0u);
+  int gid = int(texelFetch(uSnowTop, cell, 0).r & 0x0FFFFFFFu);
+  ivec2 at = ivec2(gid % 4096, gid / 4096);
+  ivec2 rows = textureSize(uSnowGround, 0);
+  if (gid <= 0 || at.x >= rows.x || at.y >= rows.y) return uvec4(0u);
+  return texelFetch(uSnowGround, at, 0);
+}
+// Whether a colour is one of those (\`ground\`, snowGroundOf).
+bool snowGroundColour(vec3 rgb, uvec4 ground) {
+  ivec3 q = ivec3(clamp(rgb, 0.0, 1.0) * 255.0 + 0.5) >> 2;
+  uint key = uint((q.r << 12) | (q.g << 6) | q.b) + 1u;
+  return any(equal(ground, uvec4(key)));
+}
+// A tile not marked laid over the snowy ground often draws that ground as part of its art (a cliff's top, the grass at
+// a tree's foot). The snow lies on those of its px whose colour is one the marked tile under it in that cell is drawn
+// in, so it does not stop on the tile's straight edges and leave a strip of grass. Leaves, rocks and bark are drawn in
+// other colours and stay bare.
+bool snowOnGroundArt(vec3 rgb, vec2 world) {
+  if (uSnowMasked == 0) return false;
+  ivec2 size = textureSize(uSnowCell, 0);
+  return snowGroundColour(rgb, snowGroundOf(snowCellOf(world, size), size));
+}
+
+// Under the art of the tiles not marked laid over the snowy ground (a flower, a tuft, a stone) there is no snow, and
+// none shows anyway: they are drawn over it. Round that art the snow runs right up to it, shaded a little for
+// SNOW_SHADOW_PX, so a plant stands in the snow instead of on a bare patch or a ring of grass.
+const float SNOW_SHADOW_PX = 3.0;
+// The remap entry of a tile not marked laid over the snow (raw), to read its art by (tileAt); false for none.
+bool snowArtEntry(uint raw, out uint entry) {
+  int gid = int(raw & 0x0FFFFFFFu);
+  if (gid >= uRemapSize) return false;
+  entry = texelFetch(uRemap, ivec2(gid % uRemapWidth, gid / uRemapWidth), 0).r;
+  return true;
+}
+// How opaque that art is at world px q, from the art over the cells lo to lo + (1, 1), worked out once for all the px
+// read round p (raws: a raw of 0 for none; at0 to at3: where each lies in the atlas, tileAt): q is never further from p
+// than SNOW_SHADOW_PX, under half a tile. Read whether there is art there or not and then weighed, with no branch round
+// the read, so all the px round p are read at once instead of one after another (the wait for each is most of the cost).
+// Its px drawn in the colours of the ground in its own cell (g0 to g3, snowGroundOf, as at0 to at3) count as none: the
+// snow lies on them as on the ground (snowOnGroundArt), so they cast no shadow, which would trace the tile's straight
+// edges in grey. Its own cell's, not the one shaded: that may have another marked tile over its ground.
+float snowArtAt(vec2 q, vec2 tile, ivec2 lo, uvec4 raws, ivec3 at0, ivec3 at1, ivec3 at2, ivec3 at3, uvec4 g0, uvec4 g1, uvec4 g2, uvec4 g3) {
+  vec2 c = (q - uSnowRect.xy) / tile;
+  ivec2 o = ivec2(floor(c)) - lo;
+  ivec2 k2 = clamp(o, ivec2(0), ivec2(1));
+  int k = k2.x + 2 * k2.y;
+  uint raw = k == 0 ? raws.x : k == 1 ? raws.y : k == 2 ? raws.z : raws.w;
+  vec4 t = tileTexelAt(raw, k == 0 ? at0 : k == 1 ? at1 : k == 2 ? at2 : at3, c);
+  uvec4 ground = k == 0 ? g0 : k == 1 ? g1 : k == 2 ? g2 : g3;
+  return o == k2 && raw != 0u && !snowGroundColour(t.rgb, ground) ? t.a : 0.0;
+}
+// The art over the ground at world px p in cell \`cell\` (x: how opaque, 0 to 1), and how much of it lies round p (y, 0
+// to 1), for the shadow it casts on the snow. Its cell's data (\`here\`) says which of the cells round it have such art:
+// only those within SNOW_SHADOW_PX of p are read, and nothing at all where none is.
+vec2 snowUnderArt(vec2 p, ivec2 cell, uvec4 here) {
+  if (here.a == 0u && (here.g & SNOW_CELL_ART) == 0u) return vec2(0.0);
+  ivec2 size = textureSize(uSnowTop, 0);
+  vec2 tile = uSnowRect.zw / vec2(size);
+  // (the cells within SNOW_SHADOW_PX of p: two by two at most, each the cell or one round it)
+  ivec2 lo = ivec2(floor((p - SNOW_SHADOW_PX - uSnowRect.xy) / tile));
+  ivec2 hi = ivec2(floor((p + SNOW_SHADOW_PX - uSnowRect.xy) / tile));
+  uvec4 raws = uvec4(0u);
+  // (a cell with no art is still read, at the atlas's first tile, and weighed 0)
+  ivec3 at0 = ivec3(0), at1 = ivec3(0), at2 = ivec3(0), at3 = ivec3(0);
+  uvec4 g0 = uvec4(0u), g1 = uvec4(0u), g2 = uvec4(0u), g3 = uvec4(0u);
+  bool found = false;
+  for (int k = 0; k < 4; k++) {
+    ivec2 n = lo + ivec2(k & 1, k >> 1);
+    if (n.x > hi.x || n.y > hi.y) continue;
+    ivec2 d = n - cell;
+    bool art = d == ivec2(0) ? (here.g & SNOW_CELL_ART) != 0u : (here.a & snowCellBit(d)) != 0u;
+    if (!art) continue;
+    found = true;
+    uint raw = texelFetch(uSnowTop, n, 0).g;
+    uint entry = 0u;
+    if (!snowArtEntry(raw, entry)) continue;
+    ivec3 at = tileAt(entry);
+    if (at.z < 0) continue;
+    uvec4 ground = snowGroundOf(n, size);
+    if (k == 0) { raws.x = raw; at0 = at; g0 = ground; }
+    else if (k == 1) { raws.y = raw; at1 = at; g1 = ground; }
+    else if (k == 2) { raws.z = raw; at2 = at; g2 = ground; }
+    else { raws.w = raw; at3 = at; g3 = ground; }
+  }
+  if (!found) return vec2(0.0);
+  float own = snowArtAt(p, tile, lo, raws, at0, at1, at2, at3, g0, g1, g2, g3);
+  if (own >= 0.99) return vec2(1.0);
+  float nearby = 0.0;
+  for (int k = 0; k < 8; k++) {
+    float t = float(k) * 0.7853982;
+    nearby += snowArtAt(p + vec2(cos(t), sin(t)) * SNOW_SHADOW_PX, tile, lo, raws, at0, at1, at2, at3, g0, g1, g2, g3);
+  }
+  return vec2(own, nearby / 8.0);
+}
+
+// How much a colour looks like the snowy ground rather than the bare ground beside it, 0 to 1 (snowcover.ts snowLookTable).
+float snowLook(vec3 c) {
+  ivec3 q = ivec3(clamp(c, 0.0, 1.0) * 255.0 + 0.5) >> 2;
+  int k = (q.r << 12) | (q.g << 6) | q.b;
+  return texelFetch(uSnowLook, ivec2(k % 4096, k / 4096), 0).r;
+}
+
+// How much of the marked tile in a cell is bare ground (snowcover.ts snowBareShares, in its cell's data), 0 for a cell
+// with none.
+float snowBareShare(ivec2 cell, ivec2 size) {
+  return float(snowCellData(cell, size).b) / 255.0;
+}
+// Whether the colours decide here, 0 to 1: in a marked tile partly bare ground (a path's edge), not in one all snowy
+// ground (plain grass), and only beside the snowy ground (the cells round about, as the mask's first mipmap averages
+// them, part open), not in a lone marked tile among bare ones (a sprout on a path, its dark outline the colour of the
+// stones). Both blended over the cells round about, so it never changes on a cell's straight edge.
+float snowColoursDecide(vec2 world) {
+  vec2 uv = (world - uSnowRect.xy) / uSnowRect.zw;
+  float near = smoothstep(0.2, 0.4, textureLod(uSnowMask, uv, 1.0).r);
+  if (near <= 0.0) return 0.0;
+  ivec2 size = textureSize(uSnowCell, 0);
+  vec2 c = uv * vec2(size) - 0.5;
+  ivec2 b = ivec2(floor(c));
+  vec2 f = c - vec2(b);
+  float share = mix(mix(snowBareShare(b, size), snowBareShare(b + ivec2(1, 0), size), f.x),
+                    mix(snowBareShare(b + ivec2(0, 1), size), snowBareShare(b + ivec2(1, 1), size), f.x), f.y);
+  return near * smoothstep(0.05, 0.2, share);
+}
+
+// The snow here: small clumps all over that grow and join, faster in the drifts; thinning out toward the cells it may
+// not lie on (a tile not marked, a snow zone) along its drifts, never on a tile's straight edge. Worked out per art px,
+// so its edges are drawn as the art is, and broken up by the tile's own detail: the grass pokes through thin snow.
+// The snow is shaded by the drifts and by the ground under it (its bumps show as soft relief), and greyer where it is
+// thin. Its cell's data (snowcover.ts snowCellData) says what lies round it, worked out once on the CPU: away from the
+// tiles it may not lie on and from the art laid over it, five texture reads in all, and a few more near them. On the
+// ground drawn in the art of a tile not marked (\`onArt\`, snowOnGroundArt) that art is not cleared from under itself.
+vec3 snowOver(vec3 rgb, vec2 world, bool onArt) {
+  vec2 px = world;
+  ivec2 size = textureSize(uSnowCell, 0);
+  ivec2 cell = snowCellOf(px, size);
+  uvec4 here = uSnowMasked == 1 ? snowCellData(cell, size) : uvec4(0u);
+  float room = uSnowMasked == 1 ? snowRoomAt(px, here) : 1.0;
+  // Next to them, a tile marked whole may be part bare ground (a path's edge: half grass, half stones): the snow lies
+  // only on its colours of the snowy ground, so it stops at the art's own outline. Where the colour is plainly the
+  // snowy ground's it carries the snow on further than the fade would, but only as far as the fade already lets some
+  // lie: none right at the edge of a cell it may not lie on, so where the tile's grass runs up to that cell's straight
+  // edge the snow still thins out short of it, wandering, instead of ending on it. Only in such a tile, though, beside
+  // the snowy ground: in one all snowy ground (plain grass beside a shore not marked) or alone among bare ones (a
+  // sprout on a path) the snow just fades, instead of the colours filling the cell or turning the sprout white. In a
+  // tile with a side of bare ground the colours decide even far from any cell it may not lie on (a path's stones marked
+  // with the grass round them stay bare, as next to the grass the snow thins out toward them).
+  if (uSnowLooks == 1 && (room < 1.0 || (here.g & SNOW_CELL_BARE_SIDE) != 0u)) {
+    float decide = snowColoursDecide(px);
+    if (decide > 0.0) {
+      float look = snowLook(rgb);
+      room = mix(room, mix(room, 1.0, abs(2.0 * look - 1.0) * room) * smoothstep(0.35, 0.65, look), decide);
+    }
+  }
+  if (room <= 0.0) return rgb;
+  float drift = texture(uSnowNoise, px / SNOW_DRIFT_PX).r;
+  float clump = texture(uSnowNoise, px / SNOW_CLUMP_PX + 0.37).r;
+  float grain = texture(uSnowNoise, px / SNOW_GRAIN_PX + 0.71).r;
+  float lum = dot(rgb, vec3(0.299, 0.587, 0.114));
+  float n = mix(snowEven(SNOW_A * drift + SNOW_B * clump), grain, SNOW_FLECKS) + (lum - 0.3) * SNOW_DETAIL;
+  float edge = uSnow * (1.0 + 2.0 * SNOW_PAD) - SNOW_PAD;
+  // (and faded out toward the tiles it may not lie on, evenly over the room's ramp: moving the snow line there instead
+  // would sweep it through the whole noise in a few px and cut the snow off sharply)
+  float a = (1.0 - smoothstep(edge - SNOW_SOFT * 0.5, edge + SNOW_SOFT * 0.5, n)) * smoothstep(0.0, 1.0, room);
+  if (a <= 0.0) return rgb;
+  vec2 art = uSnowMasked == 1 && !onArt ? snowUnderArt(px, cell, here) : vec2(0.0);
+  a *= 1.0 - art.x;
+  if (a <= 0.0) return rgb;
+  // how deep it is here: thin at its edges and while it builds
+  float depth = max(smoothstep(0.0, 0.22, edge - n), smoothstep(0.85, 1.0, uSnow)) * room;
+  vec3 snow = mix(SNOW_SHADE, SNOW_LIT, 0.45 + 0.55 * smoothstep(0.2, 0.8, clump));
+  snow *= 1.0 + (lum - 0.3) * mix(0.3, 0.12, depth) + (grain - 0.5) * 0.06;
+  snow = mix(SNOW_SHADE * 0.9, snow, 0.35 + 0.65 * depth);
+  // (shaded next to the art laid over it)
+  snow = mix(snow, SNOW_SHADE * 0.82, smoothstep(0.0, 0.5, art.y) * 0.45);
+  return mix(rgb, clamp(snow, 0.0, 1.0), a * (0.8 + 0.2 * depth));
+}
+`;
+
 export const TILE_VS = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 
@@ -275,6 +587,7 @@ uniform usampler2DArray uChunkBelow;       // chunk below, for stacks crossing i
 uniform int uHasBelow;
 uniform int uBelowSlice;
 ${WAVE_GLSL}
+${SNOW_GLSL}
 
 in vec2 vLocal;
 in vec2 vWorld;
@@ -337,6 +650,11 @@ void main() {
   if (uSilhouette == 1) {
     outColor = vec4(0.0, 0.0, 0.0, c.a);
   } else {
+    if (uSnow > 0.0 && c.a > 0.99) {
+      if ((entry & SNOW_OK) != 0u) {
+        if (snowOnTile(gid, vWorld)) c.rgb = snowOver(c.rgb, vWorld, false);
+      } else if (snowOnGroundArt(c.rgb, vWorld)) c.rgb = snowOver(c.rgb, vWorld, true);
+    }
     outColor = c * uAlpha;
   }
 }

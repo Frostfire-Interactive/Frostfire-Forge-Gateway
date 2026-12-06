@@ -34,7 +34,7 @@ The editor uses the shared workbench described in [Tools Overview](#/tools/overv
 | Creatures | The templates every creature in the world is made from |
 | Patrol paths | Routes a spawn can walk |
 | Link groups | Sets of spawns that are pulled into a fight together |
-| Spawn pools | Caps on how many spawns of a group are alive at once |
+| Spawn pools | How many creatures a group of spawn points keeps alive |
 
 Each kind shows how many records it has. Up and Down move through the kinds. The search field, the New button and the list all follow the kind in view. Switching kind with unsaved changes asks whether to save, discard or stay.
 
@@ -60,7 +60,7 @@ A creature has five tabs: General, Appearance, Rewards, Abilities and Spawns. Th
 
 | Field | Notes |
 | --- | --- |
-| Stance | Aggressive attacks players who come close. Neutral fights back. Passive runs when hit. |
+| Stance | Aggressive attacks players who come close. Neutral fights back. Passive never fights back, and runs when hit at or below its flee health. |
 | Health at level 1 | Its base health |
 | Health per level | Added for each level above 1 |
 | Armor | |
@@ -100,7 +100,7 @@ A creature has five tabs: General, Appearance, Rewards, Abilities and Spawns. Th
 | Immune to root and slow | Roots and slows do not affect it |
 | Gives no XP | Killing it gives no experience |
 | No leash | It does not reset when dragged far from where the fight started |
-| Never flees | It does not flee at low health |
+| Never flees | It never flees, whatever its stance or health |
 | Can swim | Marked as able to swim |
 | Detects stealth | It notices stealthed players |
 | No social aggro | It neither calls allies nor answers their calls |
@@ -177,7 +177,7 @@ Abilities are saved together, with the creature.
 | Movement | Wander radius | Yards. Only used with wander movement. |
 | Movement | Patrol path | Only used with patrol movement. The path has to be on this spawn's map. |
 | Grouping | Link group | Linked spawns are pulled together |
-| Grouping | Spawn pool | Caps how many spawns in the pool are alive at once |
+| Grouping | Spawn pool | Its pool sets how many creatures are alive across the pool's spawn points |
 
 Two buttons act in the game window:
 
@@ -221,7 +221,7 @@ A link group has one field, Name. Spawns in the same link group are pulled toget
 
 | Field | Notes |
 | --- | --- |
-| Max alive at once | How many of the pool's spawn points can be alive together |
+| Max alive at once | How many creatures the pool keeps alive. A pool with fewer spawn points than this gives its points extra creatures, which stand around the point. |
 | Rare chance | Percent. Chance a respawn is the rare creature instead. Never two rares at once. |
 | Rare creature | The creature that appears on a rare roll |
 

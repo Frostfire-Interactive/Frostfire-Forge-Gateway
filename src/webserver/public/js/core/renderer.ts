@@ -46,6 +46,9 @@ import { renderLightMap } from './lightmap.js';
 import { applyWorldTransform, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldToScreen, worldZoom } from './worldzoom.js';
 import { updateTileSounds } from './tilesounds.js';
 import { waveWind } from './tilewaves.js';
+import { groundCover, snowCoverOn } from './snowcover.js';
+import { drawReflections, mapReflects, type Mirrored } from './reflection.js';
+import { tilesetKey } from './tilesounds.js';
 import { windGust } from './windgust.js';
 import { tickCutscene, cutsceneCamera, cutsceneHidesPlayer, cutsceneHidesCreatures, cutsceneHidesHud, drawCutsceneLayer } from './cutscene.js';
 import { captureFrame, setFrameDrawer } from './cutscenecapture.js';
@@ -1047,6 +1050,8 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
 
   const nowSeconds = performance.now() / 1000;
   const wind = tileWaveWind(nowSeconds);
+  // The snow settled on this world (snowcover.ts), as the server sent it and the weather has built or melted it since.
+  const snow = groundCover(snowCoverOn(weatherType, currentWeatherData, performance.now()));
 
   if (MOBILE_RENDERER) {
     // Mobile: glmap-mobile renders into its own page canvases (#map-below /
@@ -1069,6 +1074,7 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
       occluders: collectOccluders(),
       now: performance.now(),
       wind,
+      snow,
     });
     return;
   }
@@ -1092,6 +1098,7 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
     occluders: collectOccluders(),
     now: performance.now(),
     wind,
+    snow,
   });
 }
 
@@ -1615,6 +1622,28 @@ function animationLoop() {
 
   renderGroundAoeZones(ctx, deltaTime);
   renderDungeonPortalGround(ctx, performance.now(), isInView);
+  // Reflections in the water (and any tile the map editor's Reflect tab marks), under everyone standing (reflection.ts)
+  if (!wireframeDebugCheckbox.checked && mapReflects(tilesetKey)) {
+    const mirrored: Mirrored[] = [];
+    for (const p of visiblePlayers) {
+      // a ghost, or one hidden from sight, casts none
+      if (p.isGhost || p.isStealth || p.isVanished) continue;
+      const x = p.renderPosition?.x ?? p.position?.x, y = p.renderPosition?.y ?? p.position?.y;
+      if (x === undefined || y === undefined) continue;
+      mirrored.push({ anim: p.layeredAnimation, x, y, scale: 1, feet: spriteOccluder(p.layeredAnimation, null, x, y, 1)[4] });
+    }
+    for (const npc of visibleNpcs as any[]) {
+      if (npc.hidden || !npc.position) continue;
+      const { x, y } = npc.position;
+      mirrored.push({ anim: npc.layeredAnimation, image: npc.staticImage, x, y, scale: 1, feet: spriteOccluder(npc.layeredAnimation, npc.staticImage, x, y, 1)[4] });
+    }
+    for (const c of creatures.values()) {
+      if (c.state === "dead" || !isInView(c.renderX, c.renderY)) continue;
+      const scale = c.scale > 0 ? c.scale : 1;
+      mirrored.push({ anim: c.anim, image: c.staticImage, x: c.renderX, y: c.renderY, scale, feet: spriteOccluder(c.anim, c.staticImage, c.renderX, c.renderY, scale)[4] });
+    }
+    drawReflections(ctx, mirrored, tilesetKey);
+  }
 
   renderSkeletons(ctx);
   // Footprints lie on the ground, under every character and under the water's waves (footprints.ts)
@@ -1897,12 +1926,12 @@ function animationLoop() {
   const baseColor = particleDef.color || 'white';
           const baseOpacity = Number(particleDef.opacity) || 1;
           const glowIntensity = Number(particleDef.glow_intensity) || 0;
-          const particleSprite = getParticleSprite(baseColor, (Number(particleDef.size) || 5) / 2, glowIntensity, Number(particleDef.glow_radius) || 0, particleBrightness(particleDef), particleDef.image);
+          const particleSprite = getParticleSprite(baseColor, (Number(particleDef.size) || 5) / 2, glowIntensity, Number(particleDef.glow_radius) || 0, particleBrightness(particleDef), particleDef.image, particleDef.blend);
           // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
           let glowMatrix: DOMMatrix | null = null;
 
           ctx.save();
-          ctx.globalCompositeOperation = particleSprite.blend; // the dot adds its light; an image is drawn as it is
+          ctx.globalCompositeOperation = particleSprite.blend; // the dot adds its light (Blend Light); Blend Normal and an image are laid over
           ctx.shadowColor = 'transparent';
           ctx.shadowBlur = 0;
 

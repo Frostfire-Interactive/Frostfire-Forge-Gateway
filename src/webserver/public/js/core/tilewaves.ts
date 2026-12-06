@@ -9,7 +9,7 @@ export type TileWaveList = Record<string, Record<string, TileWave>>;
 
 /** The low 24 bits of a remap entry hold the atlas cell + 1; the wave sits above them. */
 export const WAVE_SHIFT = 24;
-export const WAVE_CELL_MASK = 0xffffff;
+export const WAVE_CELL_MASK = 0x7fffff; // (bit 23 marks a tile snow settles on: snowcover.ts SNOW_BIT)
 /** Above WAVE_SHIFT: bit 7 is the style (1 = bend), bits 0-6 the strength (0 = still). */
 const BEND_BIT = 0x80;
 

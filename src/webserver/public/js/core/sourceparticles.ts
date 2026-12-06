@@ -89,8 +89,8 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
       context.shadowColor = 'transparent';
       context.shadowBlur = 0;
 
-      const particleSprite = getParticleSprite(particleColor, (particle.size || 5) / 2, glowIntensity, Number(particle.glow_radius) || 0, particleBrightness(particle), particle.image);
-      context.globalCompositeOperation = particleSprite.blend; // an image is drawn as it is, not added as light
+      const particleSprite = getParticleSprite(particleColor, (particle.size || 5) / 2, glowIntensity, Number(particle.glow_radius) || 0, particleBrightness(particle), particle.image, particle.blend);
+      context.globalCompositeOperation = particleSprite.blend; // a Normal blend or an image is laid over what is behind, not added as light
       // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
       let glowMatrix: DOMMatrix | null = null;
 

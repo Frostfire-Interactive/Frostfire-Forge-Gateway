@@ -1566,8 +1566,10 @@ body:has(> #staff-toolbar) {
   border-image: url("../img/ui/ui-chat-container.png") 48 34 8 18 fill stretch;
   width: 520px;
   height: 253px;
-  left: 50%;
-  transform: translateX(-50%);
+  /* (placed by layout, as wide as the container: centred by translateX(-50%) it came out at a fraction of a pixel
+     inside the UI's zoom (--ui-scale, uiscale.ts), and the panel's stretched middle and its right edge piece met
+     between two pixels, leaving a 1px line of the game showing through) */
+  left: 0;
   top: 0;
 }
 
@@ -8065,6 +8067,52 @@ body.tiny-landscape #stats-container {
   font-family: "Comic Relief";
 }
 .unit-frame.visible { display: block; }
+
+/* A targeted player's debuffs: a row of icons under the frame, time left under each. */
+.unit-frame .uf-debuffs {
+  position: absolute;
+  top: 100%;
+  left: 26%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 70%;
+  margin-top: 2px;
+}
+.unit-frame .uf-debuff {
+  position: relative;
+  width: 22px;
+  height: 34px;
+  /* The frame lets clicks through; its debuffs take the mouse, for their tooltip. */
+  pointer-events: auto;
+}
+.unit-frame .uf-debuff-stacks:empty { display: none; }
+.unit-frame .uf-debuff-icon {
+  display: block;
+  width: 22px;
+  height: 22px;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 90, 90, 0.9);
+  background: rgba(0, 0, 0, 0.6);
+  image-rendering: pixelated;
+}
+.unit-frame .uf-debuff-stacks {
+  position: absolute;
+  top: 9px;
+  right: 1px;
+  font-size: 10px;
+  font-weight: bold;
+  color: #ffd75e;
+  text-shadow: -1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000;
+}
+.unit-frame .uf-debuff-time {
+  display: block;
+  text-align: center;
+  font-size: 10px;
+  font-weight: bold;
+  color: #fff;
+  text-shadow: -1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000;
+}
 
 /* Circle on the left: a portrait drawn from the unit's own sprite. */
 .unit-frame .uf-portrait {

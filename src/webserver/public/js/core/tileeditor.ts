@@ -10,6 +10,8 @@ import { TilePreviewCache } from "./tilepreviewcache.js";
 import { getTileSounds, loadTileSounds, onTileSounds, tilesetKey } from "./tilesounds.js";
 import { getTileFootprints, onTileFootprints } from "./footprints.js";
 import { getTileWaves, onTileWaves } from "./tilewaves.js";
+import { getSnowFootstep, getTileSnow, onTileSnow } from "./snowcover.js";
+import { getTileReflect, onTileReflect } from "./reflection.js";
 import type { ClientZone } from "./zonelogic.js";
 import { buildSaveZones, checkZoneEdit, fillHoles, fitZoneEdit, shiftZones, zoneBox, zoneProblems } from "./tileeditorzones.js";
 import { applyObjectMutation as applyMutationToStore, hitTestOrder, keyLoadedObjects, labelKey, recordPropertyEdit, UnsavedMarks, type ObjectKind, type ObjectMutation as MapObjectMutation } from "./tileeditorobjects.js";
@@ -183,6 +185,14 @@ class TileEditor {
     // and the Wave tab the tiles set to wave
     onTileWaves((tileWaves) => {
       if (this.bridgeReady && this.editorWindow) this.editorWindow.postMessage({ type: 'tileWavesUpdate', tileWaves }, '*');
+    });
+    // and the Snow tab the tiles snow settles on
+    onTileSnow((tileSnow) => {
+      if (this.bridgeReady && this.editorWindow) this.editorWindow.postMessage({ type: 'tileSnowUpdate', tileSnow, snowFootstep: getSnowFootstep() }, '*');
+    });
+    // and the Reflect tab the tiles that reflect
+    onTileReflect((tileReflect) => {
+      if (this.bridgeReady && this.editorWindow) this.editorWindow.postMessage({ type: 'tileReflectUpdate', tileReflect }, '*');
     });
   }
 
@@ -493,6 +503,15 @@ class TileEditor {
           // The Sounds tab: tiles given a sound, saved for every map at once (the server answers with TILE_SOUNDS)
           sendRequest({ type: 'SAVE_TILE_SOUNDS', data: { changes: msg.changes } });
           break;
+        case 'tileReflectSave':
+          // The Reflect tab: tiles that reflect, saved for every map at once (the server answers with TILE_REFLECT)
+          sendRequest({ type: 'SAVE_TILE_REFLECT', data: { changes: msg.changes } });
+          break;
+        case 'tileSnowSave':
+          // The Snow tab: tiles snow settles on, or the footstep sound on snow, saved for every map at once (the server
+          // answers with TILE_SNOW)
+          sendRequest({ type: 'SAVE_TILE_SNOW', data: typeof msg.footstep === "string" ? { changes: [], footstep: msg.footstep } : { changes: msg.changes } });
+          break;
         case 'tileWavesSave':
           // The Wave tab: tiles set to wave, saved for every map at once (the server answers with TILE_WAVES)
           sendRequest({ type: 'SAVE_TILE_WAVES', data: { changes: msg.changes } });
@@ -563,6 +582,9 @@ class TileEditor {
       tileSounds: getTileSounds(),
       tileFootprints: getTileFootprints(),
       tileWaves: getTileWaves(),
+      tileSnow: getTileSnow(),
+      snowFootstep: getSnowFootstep(),
+      tileReflect: getTileReflect(),
       tool: this.currentTool,
       selectedLayer: this.selectedLayer,
       selectedObject: this.selectedObject,

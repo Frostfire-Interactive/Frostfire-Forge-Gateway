@@ -1,4 +1,5 @@
 import Cache from "./cache.js";
+import { showsPlayerBars } from "./playerbars.js";
 const cache = Cache.getInstance();
 import { cachedPlayerId, setSelfPlayerSpriteLoaded } from "./socket.js";
 import { updateFriendsList } from "./friends.js";
@@ -95,6 +96,7 @@ async function createPlayer(data: any) {
     isDead: data.isDead || false,
     isGhost: data.isGhost || false,
     ghostTeleportPending: data.ghostTeleportPending || false,
+    combat: !!data.combat,
     isAdmin: data.isAdmin,
     isGuest: data.isGuest || false,
     _adminColorHue: Math.floor(Math.random() * 360),
@@ -209,12 +211,12 @@ async function createPlayer(data: any) {
         const baseColor = particleDef.color || '#ffffff';
         const baseOpacity = Number(particleDef.opacity) || 1;
         const glowIntensity = Number(particleDef.glow_intensity) || 0;
-        const particleSprite = getParticleSprite(baseColor, (Number(particleDef.size) || 5) / 2, glowIntensity, Number(particleDef.glow_radius) || 0, particleBrightness(particleDef), particleDef.image);
+        const particleSprite = getParticleSprite(baseColor, (Number(particleDef.size) || 5) / 2, glowIntensity, Number(particleDef.glow_radius) || 0, particleBrightness(particleDef), particleDef.image, particleDef.blend);
         // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
         let glowMatrix: DOMMatrix | null = null;
 
         context.save();
-        context.globalCompositeOperation = particleSprite.blend; // the dot adds its light; an image is drawn as it is
+        context.globalCompositeOperation = particleSprite.blend; // the dot adds its light (Blend Light); Blend Normal and an image are laid over
         context.shadowColor = 'transparent';
         context.shadowBlur = 0;
 
@@ -731,9 +733,11 @@ async function createPlayer(data: any) {
       }
 
       const isOwn = data.id === cachedPlayerId;
+      // Targeted, in combat or hurt: the bars show over the head.
+      const showBars = showsPlayerBars(this, isOwn);
 
       if (!this.isStealth && !this.isDead && !this.isGhost) {
-        if (!isOwn && this.targeted) {
+        if (showBars) {
           context.fillStyle = "rgba(0, 0, 0, 0.8)";
           context.fillRect(this.renderPosition.x - 50, this.renderPosition.y + 46 + guildOffset + uiOffset, 100, 3);
 
@@ -776,7 +780,7 @@ async function createPlayer(data: any) {
           }
         }
 
-        if (!isOwn && this.targeted) {
+        if (showBars) {
         context.fillStyle = "rgba(0, 0, 0, 0.8)";
         context.fillRect(this.renderPosition.x - 50, this.renderPosition.y + 51 + guildOffset + uiOffset, 100, 3);
         context.fillStyle = "#469CD9";
@@ -789,7 +793,7 @@ async function createPlayer(data: any) {
           );
         }
 
-        if (!isOwn && this.targeted) {
+        if (showBars) {
           plateLeft = Math.max(plateLeft, 50);
           plateRight = Math.max(plateRight, 50);
           plateBottom = Math.max(plateBottom, 54 + guildOffset + uiOffset);

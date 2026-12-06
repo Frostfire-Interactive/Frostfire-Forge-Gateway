@@ -573,3 +573,24 @@ export function getVisibleLayersSorted(layeredAnim: LayeredAnimation): Animation
   }).sort((a, b) => a.zIndex - b.zIndex);
 }
 
+
+/**
+ * The layers as they would be drawn in the pose `animationName` (a reflection that shows the side the character turns
+ * away from the camera), each at the frame it is on now, in that pose's draw order. Null while that pose's frames are
+ * still being built (they are started here), or when a layer has no such pose.
+ */
+export function layersInPose(layeredAnim: LayeredAnimation, animationName: string): AnimationLayer[] | null {
+  const isMounted = layeredAnim.layers.mount !== null;
+  const out: AnimationLayer[] = [];
+  for (const layer of getVisibleLayersSorted({ ...layeredAnim, currentAnimationName: animationName })) {
+    if (!layer.spriteSheet || !spriteSheetCache[(layer as any)._cacheKey]) return null;
+    const frames = layerFramesFor(layer, animationName, isMounted);
+    if (frames instanceof Promise) {
+      frames.catch(() => {});
+      return null;
+    }
+    if (!frames?.length) return null;
+    out.push({ ...layer, frames, currentFrame: (layer.currentFrame || 0) % frames.length });
+  }
+  return out;
+}

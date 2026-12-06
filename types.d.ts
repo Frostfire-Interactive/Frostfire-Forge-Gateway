@@ -196,6 +196,9 @@ declare interface Particle {
   brightness?: number;
   /** The sprite (asset server, assets/sprites) emitted in place of the round dot, `size` px wide; none = the dot. */
   image?: string | null;
+  /** How it is drawn over what is behind it: "light" (the default) adds its light, "normal" lays its colour over it, so
+   *  it shows on bright ground too (smoke over snow). An image is always laid over. */
+  blend?: "light" | "normal";
 }
 
 declare interface AnimationFrame {

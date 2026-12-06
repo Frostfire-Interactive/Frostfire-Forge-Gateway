@@ -93,6 +93,8 @@ export const ICONS = {
   headstone: "M7 20v-9a5 5 0 0 1 10 0v9 M4.5 20h15 M12 9.5v5 M10 11.5h4",
   portal: "M12 21a9 9 0 1 1 9-9 M12 17a5 5 0 1 1 5-5 M12 12h.01",
   moon: "M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z",
+  droplet: "M12 3.5c3 4 6 7.3 6 10.5a6 6 0 0 1-12 0c0-3.2 3-6.5 6-10.5z",
+  snowflake: "M12 3v18 M4.2 7.5l15.6 9 M4.2 16.5l15.6-9 M9.5 4.5 12 6l2.5-1.5 M9.5 19.5 12 18l2.5 1.5",
 } as const;
 
 export type IconName = keyof typeof ICONS;

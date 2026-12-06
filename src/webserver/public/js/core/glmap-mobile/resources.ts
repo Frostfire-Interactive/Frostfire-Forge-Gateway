@@ -1,5 +1,7 @@
 import { getAllGL } from "./context.js";
 import { tileWavesRevision, waveBitsFor, WAVE_CELL_MASK } from "../tilewaves.js";
+import { SNOW_BIT, getTileSnow, snowGids, tileSnowRevision } from "../snowcover.js";
+import { tilesetKey } from "../tilesounds.js";
 
 function resourcesFor(s: any) {
   let r = surfaceResources.get(s.id);
@@ -125,6 +127,7 @@ function buildMapResources(s: any) {
     // wave bits (tilewaves.ts) for each gid, already shifted into place; filled by updateWaves
     waves: new Uint32Array(remapData.length),
     waveRev: -1,
+    snowRev: -1,
     anyWave: false
   };
 }
@@ -141,6 +144,11 @@ function updateWaves(s: any, res: any, tilesets: any) {
       continue;
     res.waves[gid] = bits;
     res.anyWave = true;
+  }
+  // (and the tiles snow settles on: snowcover.ts, below the wave bits)
+  res.snowRev = tileSnowRevision();
+  for (const gid of snowGids(tilesets, getTileSnow(), tilesetKey)) {
+    if (gid >= 0 && gid < res.remapSize) res.waves[gid] = (res.waves[gid] | SNOW_BIT) >>> 0;
   }
   const data = res.remapData;
   for (let i = 0;i < data.length; i++) {
@@ -335,7 +343,7 @@ export function getMapResources(s: any) {
   return r.map;
 }
 export function updateAnimations(s: any, res: any, now: any) {
-  if (res.waveRev !== tileWavesRevision() && mapSource)
+  if ((res.waveRev !== tileWavesRevision() || res.snowRev !== tileSnowRevision()) && mapSource)
     updateWaves(s, res, mapSource.mapData.tilesets);
   if (res.animated.length === 0)
     return;

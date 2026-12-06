@@ -68,6 +68,7 @@ The preview has no wind, so "Affected by weather" can only be judged in the game
 | Colour | The colour of the round particle |
 | Z-index | Its place in the drawing order |
 | Visible | Off: the game does not draw it. When a time window is set, the window decides instead. |
+| Blend | **Light** (the default) adds the particle's light to what is behind it: right for glows, sparks and fire, but white adds nothing to white, so a white particle cannot be seen over snow. **Normal** lays its colour over what is behind it, as paint does: right for smoke, dust and steam, which then show on bright ground too. An image is always laid over. Saved as `blend` (`light` or `normal`) in the `particles` table. |
 
 ### Light and glow
 
@@ -149,7 +150,7 @@ Particles placed in a map file are not renamed. The notification tells you how m
 
 - Start from Duplicate. A torch flame, a campfire and a brazier differ in a few numbers only.
 - For a lamp or window light, turn on Static light and set Brightness and Glow. No emission settings are needed.
-- For smoke or mist, use a low Opacity, a long Lifetime, a small upward Velocity (negative Y) and a wide Spread.
+- For smoke or mist, use Blend Normal with a mid grey, a low Opacity, a long Lifetime, a small upward Velocity (negative Y) and a wide Spread. A grey shows against both grass and snow; white only against dark ground.
 - Keep Max amount low. Every NPC or spell that uses the particle multiplies it.
 - Use "Affected by time" for effects that belong to the night, such as fireflies or street lamps.
 - Decide on names early. Renaming is safe for NPCs, spells and mounts, but map files have to be fixed by hand.

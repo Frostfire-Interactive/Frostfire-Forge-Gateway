@@ -534,7 +534,7 @@ class CreatureEditorBridge {
       { key: "level_max", label: "Maximum level", type: "number" },
       { key: "rank", label: "Rank", type: "select", options: choices(RANKS) },
       { key: "creature_type", label: "Type", type: "select", options: choices(CREATURE_TYPES) },
-      { key: "stance", label: "Stance", type: "segmented", wide: true, options: choices(["aggressive", "neutral", "passive"]), hint: "Aggressive attacks players who come close. Neutral fights back. Passive runs when hit." },
+      { key: "stance", label: "Stance", type: "segmented", wide: true, options: choices(["aggressive", "neutral", "passive"]), hint: "Aggressive attacks players who come close. Neutral fights back. Passive never fights back, and runs when hit at or below its flee health." },
       { key: "health_base", label: "Health at level 1", type: "number", hint: "Its base health." },
       { key: "health_per_level", label: "Health per level", type: "number", hint: "Added for each level above 1." },
       { key: "armor", label: "Armor", type: "number" },
@@ -602,7 +602,7 @@ class CreatureEditorBridge {
       ],
       grouping: [
         { key: "link_group_id", label: "Link group", type: "asset", noIcons: true, hint: "Linked spawns are pulled together.", assets: () => [none, ...this.data.linkGroups.map((g: any) => ({ value: g.id, label: g.name }))] },
-        { key: "pool_id", label: "Spawn pool", type: "asset", noIcons: true, hint: "Caps how many spawns in the pool are alive at once.", assets: () => [none, ...this.data.pools.map((p: any) => ({ value: p.id, label: `Pool #${p.id}` }))] },
+        { key: "pool_id", label: "Spawn pool", type: "asset", noIcons: true, hint: "Its pool sets how many creatures are alive across the pool's spawn points.", assets: () => [none, ...this.data.pools.map((p: any) => ({ value: p.id, label: `Pool #${p.id}` }))] },
       ],
     };
   }
@@ -1463,7 +1463,7 @@ class CreatureEditorBridge {
     const { main } = this.shell.page(`pools:${this.opened}`);
     const pool = this.section(main, "Spawn pool");
     const fields: Field[] = [
-      { key: "max_active", label: "Max alive at once", type: "number", hint: "How many of the pool's spawn points can be alive together." },
+      { key: "max_active", label: "Max alive at once", type: "number", hint: "How many creatures the pool keeps alive. With fewer spawn points, the extra ones spawn around them." },
       { key: "rare_chance_pct", label: "Rare chance", type: "number", unit: "%", hint: "Chance a respawn is the rare creature instead. Never two rares at once." },
       { key: "rare_template_id", label: "Rare creature", type: "asset", noIcons: true, assets: () => [{ value: 0, label: "None" }, ...this.data.templates.map((t: any) => ({ value: t.id, label: t.name }))] },
     ];

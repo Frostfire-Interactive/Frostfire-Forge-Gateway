@@ -28,7 +28,7 @@ A world's weather is either the name of such a row or one of four special words:
 | Word | Meaning |
 |------|---------|
 | `clear` | No rain, snow or darkening. `clear` also exists as a row, so it can still have wind. |
-| `random` | A random weather from the table (never `tornado`), picked again on a regular timer |
+| `random` | A random weather from the table (never `tornado`), picked again on a regular timer, turning gradually from one to the next (see below) |
 | `weather_api` | The real weather of a configured place. See [Real weather](#/engine/weather/real-weather). |
 | `tornado` | A thunderstorm with tornadoes: the world always has one or two. Uses the `tornado` row, or the `thunderstorm` values when there is none. Tornadoes pull in players who come near and take 5% of their maximum health every second. Any thunderstorm world also has a rare chance of one. |
 
@@ -78,7 +78,7 @@ The client picks what to draw by the weather's name. The row's values shape it.
 |------|-------|
 | `rainy` | Rain, with splashes where it lands |
 | `thunderstorm` | Rain, lightning bolts and a darkened scene |
-| `snowy` | Snow, which melts where it lands |
+| `snowy` | Snow, which settles on the ground (see below) |
 | `darkness` | A near black scene with no sun and no shadows |
 | `sandstorm` | Blowing dust and an orange tint, only while the player stands in a desert zone of a world map. Its wind speed sets how harsh it is. |
 | `blizzard` | Blowing snow and a cold tint, only while the player stands in a snow zone of a world map. Its wind speed sets how harsh it is. |
@@ -98,7 +98,22 @@ How the values change the picture:
 - **Wind speed and direction** draw wind streaks across the screen and push rain and snow. A direction of `none` or a speed of 0 draws no streaks. The wind gusts: over a few seconds at a time it rises to half again its speed and falls back, at uneven times. In a gust the streaks come more often, run faster and show brighter and longer; in a lull only a few faint ones pass. The wind sound swells with the same gusts.
 - **Ambience** is the opacity of the dark overlay in `thunderstorm` and `darkness`.
 
-The drawing code is part of the game client (`weather.ts`, `ambience.ts`, `windstreaks.ts`, `windgust.ts`, `sandstorm.ts`, `blizzard.ts`, `fog.ts` and `tornado.ts` in the gateway's `public/js/core`).
+The amount of rain and snow eases over a few seconds to a new value, so a change of weather never starts or stops it all at once. While rain turns to snow, both fall.
+
+### Settled snow
+
+While it snows (`snowy`, or rain below 32 degrees), a layer of snow builds up on the ground: patchy at first, closing over as it goes on. A full snowfall (precipitation 100) covers the ground in about ten minutes, and a lighter one takes longer. When the snow stops, it stays while the temperature is below 32 and melts over about five minutes once it is not.
+
+- It lies only on the tiles marked in the map editor's **Snow** tab (see [Map editor](#/tools/map-editor)). A tile no one has marked never gets snow, so a map with no marked tiles stays clear. Where the ground showing is not marked (or in a snow zone) there is none, and the snow thins out toward it along its drifts, so it never ends on a tile's straight edge. A marked tile beside that bare ground that is partly bare ground itself (the edge of a path: half grass, half stones) gets snow only on its colours of the snowy ground, so the snow stops at the art's own outline. Its grass carries the snow further than the fade would, but never whole up to the edge of the bare tile beside it: where the grass runs right up to that edge, the snow still thins out a little short of it. A marked tile that shows bare ground along a side (path stones marked together with the grass round them) counts as bare ground there: the snow on the grass beside it thins out toward that side instead of lying whole up to it, and a marked tile that is bare ground all over (stones, a rock in the path) gets none. Which colours those are is worked out from the map: a colour that shows mostly in the marked tiles around is snowy ground, one that shows mostly in the bare ground is not, for any tileset. A marked tile that is all snowy ground (plain grass beside a pond's shore that is not marked) and a lone marked tile among bare ones (a sprout on a path) just fade, so the snow never ends on the cell's straight edge. A tile that is not marked laid over marked ground (a flower or stone on the grass, a path) never has snow itself, and the snow runs right up to its art, shaded a little next to it: a flower stands in the snow, not on a bare square or a ring of grass. Marked tiles laid over marked ones keep their snow. Tiles on the layers over the characters never have snow. Walking on it plays the footstep sound picked in the Snow tab, where snow shows under the feet (not on a path or object laid over the snowy ground), and the tile's own sound elsewhere.
+- It lies on the map's layers under the characters and on the layer sorted with them (always behind whoever stands in front), never on players or on the layers over them (roofs, treetops).
+- It settles in soft-edged clumps, thicker in the drifts, which grow and join as it builds, so each level of snow covers that share of the ground. No snow shows until a little has fallen. Its edges fade smoothly, and the ground's bumps show faintly through it as shading. Once the ground is covered, the snow is opaque.
+- It never piles up in a snow zone, which is drawn snowy already.
+- The server keeps how much snow has settled on each world (`systems/snowsettle.ts`) and sends it with the weather as `snow` (0 to 1) in `WEATHER` and `CHANGE_WEATHER`. Every player in a world sees the same snow, and a reload keeps it. Between packets the client moves it on by the same rules.
+- When the server starts, each world works its snow out from its weather over the last 40 minutes, so it is the same on every node and after a restart, even with no one online to see it build up. A `random` world uses the weather it picked over that time; any other world uses the weather it has now, as if it had had it all along: a world set to snowy starts covered, a warm one bare.
+
+The settled snow is drawn by the map renderer (`snowcover.ts` and the tile shaders in `glmap` and `glmap-mobile`).
+
+The drawing code is part of the game client (`weather.ts`, `snowcover.ts`, `ambience.ts`, `windstreaks.ts`, `windgust.ts`, `sandstorm.ts`, `blizzard.ts`, `fog.ts` and `tornado.ts` in the gateway's `public/js/core`).
 
 ### Packets
 
@@ -109,7 +124,7 @@ The drawing code is part of the game client (`weather.ts`, `ambience.ts`, `winds
 | `LIGHTNING` | A bolt strikes on a thunderstorm world | `{ x, y, map }` |
 | `TORNADOES` | Tornadoes are on the player's map, and once more with an empty list when the last is gone | `{ map, tornadoes }`, each `{ id, x, y }` |
 
-`weather` is the name the client draws by, and `weatherData` is the row (or `null`). A weather with no sounds of its own carries the sounds of the weather it is drawn as. On `CHANGE_WEATHER` the client fades the old weather out and the new one in. If only the values changed, it applies them without a fade.
+`weather` is the name the client draws by, and `weatherData` is the row (or `null`). A weather with no sounds of its own carries the sounds of the weather it is drawn as. On `CHANGE_WEATHER` the client applies the new weather at once. Its rain, snow and cloud shadows ease from the old amounts to the new ones.
 
 :::note Maps without a world
 Weather belongs to worlds: a map takes part when the `worlds` table has a row with the map's name. The map data sent to the client carries a `hasWeather` flag that says whether such a row exists, and a map without one resolves to `clear`. A dungeon copy (`<template>~<id>`) belongs to the world of its template map: it shows that world's weather, its random cycle, its lightning and every change made to it.
@@ -118,6 +133,21 @@ Weather belongs to worlds: a map takes part when the `worlds` table has a row wi
 ### Lightning
 
 While any world shows `thunderstorm`, the server picks a random player on that world every few seconds and places a bolt near them, to the sides and above or below. The `LIGHTNING` packet goes, as a datagram, to that player and everyone who can see them.
+
+### How a random weather turns
+
+A `random` world keeps each weather it settles on for one stretch of the weather cycle (the Weather cycle setting in the Game Settings editor). It does not jump from one weather to the next: at each end of a stretch it turns, over a quarter of the stretch at most and five minutes at the longest.
+
+| Turn | When | What changes |
+|------|------|--------------|
+| Clouding over | The end of a dry stretch before rain or snow | The clouds build toward the coming weather's, the wind picks up (from the coming weather's side on a still day), the humidity rises and the light dims a little |
+| Starting | The start of a rainy or snowy stretch after a dry one | The rain or snow starts at 15% of its precipitation and builds to all of it; the wind and the darkening build with it |
+| Tapering off | The end of a rainy or snowy stretch before a dry one | The rain or snow falls to 20% of its precipitation; the wind and the darkening ease |
+| Clearing | The start of a dry stretch after rain or snow | The clouds thin from the rain's to the weather's own, and the humidity falls |
+
+One dry weather into another, and one wet weather into another (rain into a thunderstorm), turn at once, as before. A cycle shorter than two minutes has no turns.
+
+The server moves a turn on every 30 seconds and works it out from the time alone (`src/systems/weathertransition.ts`), so every node that holds part of the world shows the same weather. It sends `CHANGE_WEATHER` only when the weather has moved on. A weather shown from the Weather Editor stays until the cycle next moves the world on.
 
 ## Weather commands
 
