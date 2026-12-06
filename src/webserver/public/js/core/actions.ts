@@ -7,6 +7,8 @@ import { openReportDialog } from './report.js';
 import { isTrading } from './trade.js';
 import { toZoomedPx, zoomOf } from './uiscale.js';
 import { canOpenStaffTool } from './stafftools.js';
+import { inPartyOf } from "./partytarget.js";
+import { hasName } from "./names.js";
 
 /** Most members of any party; the server refuses invitations from a party this size. */
 const PARTY_CAP = 20;
@@ -292,9 +294,9 @@ function createContextMenu(event: MouseEvent, id: string) {
   const isSelf = id === cachedPlayerId;
   const currentPlayer = Array.from(cache.players).find(player => player.id === cachedPlayerId);
   const targetedPlayer = Array.from(cache.players).find(player => player.id === id);
-  const isFriend = currentPlayer?.friends?.includes(targetedPlayer?.username?.toString()) || false;
-  const isInParty = currentPlayer?.party?.includes(targetedPlayer?.username?.toString()) || false;
-  const isInGuild = currentPlayer?.guild?.includes(targetedPlayer?.username?.toString()) || false;
+  const isFriend = hasName(currentPlayer?.friends, targetedPlayer?.username);
+  const isInParty = inPartyOf(currentPlayer, targetedPlayer?.username);
+  const isInGuild = hasName(currentPlayer?.guild, targetedPlayer?.username);
   const isIgnored = cache.ignored.has(String(targetedPlayer?.username ?? "").toLowerCase());
 
   Object.entries(contextActions).forEach(([action, { label, handler, allowed_self, staff_tool }]) => {

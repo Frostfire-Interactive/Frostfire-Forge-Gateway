@@ -17,6 +17,8 @@ import { getVisibleLayersSorted } from "./layeredAnimation.js";
 import { frameCanvas } from "./layercanvas.js";
 import { formatDuration } from "./tooltip.js";
 import { NUMBER_FONT, TEXT_FONT } from "./fonts.js";
+import { inPartyOf } from "./partytarget.js";
+import { hasName } from "./names.js";
 
 async function createPlayer(data: any) {
 
@@ -658,9 +660,9 @@ async function createPlayer(data: any) {
       } else if (this.isGhost) {
         nameColor = "#9fd0ff";
       } else if (!nameColor) {
-        if (currentPlayer.party?.includes(this.username)) {
+        if (inPartyOf(currentPlayer, this.username)) {
           nameColor = "#00ff88ff";
-        } else if (currentPlayer.friends.includes(this.username)) {
+        } else if (hasName(currentPlayer.friends, this.username)) {
           nameColor = "#00b7ffff";
         } else {
           nameColor = "#FFFFFF";

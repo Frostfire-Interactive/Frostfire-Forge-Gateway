@@ -1,12 +1,13 @@
 // The party member targeted by a click on their party frame (or targeted in the world): their frame is highlighted, and
 // a summoning stone touched summons them. Kept by username, so it holds while they are on another map.
 
+import { hasName, sameName } from "./names.js";
+
 let target: string | null = null;
 
 /** Whether this name is in the player's party (any case). */
 export function inPartyOf(self: any, username: unknown): boolean {
-  const name = String(username ?? "").toLowerCase();
-  return !!name && Array.isArray(self?.party) && self.party.some((m: unknown) => String(m).toLowerCase() === name);
+  return hasName(self?.party, username);
 }
 
 /** The player a SELECTPLAYER packet selects, or null when it clears the selection: the server's clear is
@@ -31,13 +32,20 @@ export function setFarPartyTargetAnim(id: unknown, anim: unknown): void {
 }
 
 export function getFarPartyTarget(): FarTarget | null {
-  return far && target === far.username ? far : null;
+  return far && sameName(target, far.username) ? far : null;
 }
 
-/** A party member's health and stamina changed: the far target's frame follows. */
-export function updateFarPartyTargetStats(username: string, health: number, maxHealth: number, stamina: number, maxStamina: number): void {
-  if (!far || far.username !== String(username).toLowerCase()) return;
+/** The barrier a party frame shows: the packet's when it carried one, else the loaded member's, else none. */
+export function partyAbsorb(sent: unknown, loaded: unknown): number {
+  const value = Number(sent ?? loaded);
+  return Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/** A party member's health, stamina and barrier changed: the far target's frame follows. */
+export function updateFarPartyTargetStats(username: string, health: number, maxHealth: number, stamina: number, maxStamina: number, absorb?: number): void {
+  if (!far || !sameName(far.username, username)) return;
   Object.assign(far.stats, { health, total_max_health: maxHealth, stamina, total_max_stamina: maxStamina });
+  if (absorb !== undefined) Object.assign(far.stats, { absorbtion: Number(absorb) || 0 });
 }
 
 export function getPartyTarget(): string | null {
@@ -53,7 +61,7 @@ export function setPartyTarget(username: string | null): void {
 export function showPartyTarget(): void {
   if (typeof document === "undefined") return;
   document.querySelectorAll<HTMLElement>(".party-member").forEach((el) => {
-    el.classList.toggle("targeted", target !== null && el.dataset.username === target);
+    el.classList.toggle("targeted", target !== null && sameName(el.dataset.username, target));
   });
 }
 

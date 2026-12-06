@@ -1,6 +1,7 @@
 import { qualityOf } from "./itemframe.js";
 import { EditorShell, type ListRow, type RecordState } from "./tooleditor.js";
 import { coinWords, COPPER_PER_GOLD, COPPER_PER_SILVER, FieldRenderer, setFieldError, type AssetOption, type Field } from "./toolfields.js";
+import { sameName } from "./names.js";
 import {
   askText, avatar, button, card, confirmDialog, count, el, empty, forbid, icon, iconButton, listed, note, num, openDialog, pill, searchBox, setBusy,
   shown, switchControl, tag, thumb, toast, words, type ButtonOptions, type IconName,
@@ -325,7 +326,7 @@ class PlayerEditorBridge {
 
   /** True while the player a question was asked about is still the one open. */
   private still(who: string): boolean {
-    if (this.snapshot?.username === who) return true;
+    if (sameName(this.snapshot?.username, who)) return true;
     toast(`${shown(who)} is no longer the player open here, so nothing was changed.`, "error");
     return false;
   }
@@ -437,12 +438,12 @@ class PlayerEditorBridge {
     this.shell.setCount(searching ? null : this.players.length + this.playersTruncated);
     const rows: ListRow[] = this.players.map((player) => {
       const tags: HTMLElement[] = [];
-      if (player.username === this.options?.editor) tags.push(tag("You", "you"));
+      if (sameName(player.username, this.options?.editor)) tags.push(tag("You", "you"));
       // With nothing searched for, everyone listed is online.
       if (searching) tags.push(player.online ? tag("Online", "good") : tag("Offline", "muted"));
       return {
         id: player.username, name: shown(player.username), note: `Account ${player.userid}`, thumb: avatar(player.username), tags,
-        selected: player.username === this.snapshot?.username,
+        selected: sameName(player.username, this.snapshot?.username),
         onOpen: () => void this.select(player.username),
       };
     });
@@ -473,7 +474,7 @@ class PlayerEditorBridge {
     shell.setRecord({ title: shown(s.username), note: `Account ${s.userid} · level ${num(s.stats.level)}`, thumb: avatar(s.username, true) });
     const flags: HTMLElement[] = [pill(s.online ? "Online" : "Offline", s.online ? "good" : "")];
     if (s.online) flags[0].title = `Online on ${s.location.map}`;
-    if (s.username === this.options?.editor) flags.push(tag("You", "you"));
+    if (sameName(s.username, this.options?.editor)) flags.push(tag("You", "you"));
     if (s.isAdmin) flags.push(tag("Admin", "", "shield"));
     if (s.isGuest) flags.push(tag("Guest", "", "user"));
     if (s.banned) flags.push(tag("Banned", "danger", "ban"));
@@ -528,7 +529,7 @@ class PlayerEditorBridge {
     // A redraw puts the keyboard back on the control it was on.
     const active = document.activeElement as HTMLElement | null;
     const focus = this.pageEl.contains(active) ? active?.closest<HTMLElement>("[data-fk]")?.dataset.fk : undefined;
-    const self = s.username === options.editor;
+    const self = sameName(s.username, options.editor);
     const { main } = this.shell.page(`${s.username}:${this.tab}`, { readOnly: self && this.tab === "access" });
     switch (this.tab) {
       case "stats": this.renderStats(main, s); break;
@@ -952,7 +953,7 @@ class PlayerEditorBridge {
       guild.body.appendChild(el("div", "pl-group-count", total));
       this.members(guild.body, g.members, g.leader);
       const controls = el("div", "tl-actions");
-      if (g.leader === s.username) {
+      if (sameName(g.leader, s.username)) {
         controls.appendChild(this.action("Disband guild", "guild.disband", () => void this.disband(who, g.name, total), { kind: "danger" }));
       } else {
         controls.append(

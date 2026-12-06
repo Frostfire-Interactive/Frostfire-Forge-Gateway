@@ -98,7 +98,7 @@ import { setSelfDead, setSelfGhost, clearSelfDeath, showReviveOfferPopup, hideRe
 import { updateFriendsList, updateIgnoredList } from "./friends.ts";
 import { startStatPreview, noteSelfSpritesChanged } from "./preview.js";
 import { createInvitationPopup, createDungeonSizePopup } from "./invites.ts";
-import { selectedPlayerOf, setFarPartyTarget, setFarPartyTargetAnim, setPartyTarget } from "./partytarget.ts";
+import { inPartyOf, selectedPlayerOf, setFarPartyTarget, setFarPartyTargetAnim, setPartyTarget } from "./partytarget.ts";
 import { showTrade, closeTrade } from "./trade.ts";
 import { showVendor, closeVendor, refreshVendor } from "./vendor.ts";
 import { showAuctionList, showAuctionMine, auctionAnswer, refreshAuction } from "./auction.ts";
@@ -182,6 +182,7 @@ import { setTileSounds } from "./tilesounds.ts";
 import { zonesLoaded } from "./areazones.js";
 import { zonesOfKind } from "./zonelogic.js";
 import { widestView } from "./worldzoom.js";
+import { sameName } from "./names.js";
 
 let socket: WebTransport;
 let streamWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
@@ -1758,7 +1759,7 @@ async function handleLoadPlayersPacket(data: any) {
     for (const player of playerArray) {
       handoffHeld?.seenPlayers.add(player.id);
       const existingByUsername = Array.from(cache.players).find(
-        (p) => p.username === player.username && p.userid === player.userid
+        (p) => sameName(p.username, player.username) && p.userid === player.userid
       );
 
       const existingInPending = cache.pendingPlayers?.get(player.id);
@@ -3072,7 +3073,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
 
       handoffHeld?.seenPlayers.add(data.id);
       const existingByUsername = Array.from(cache.players).find(
-        (p) => p.username === data.username && p.userid === data.userid
+        (p) => sameName(p.username, data.username) && p.userid === data.userid
       );
 
       const existingInPending = cache.pendingPlayers?.get(data.id);
@@ -5275,13 +5276,14 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       const currentPlayer = Array.from(cache.players).find(
         (p) => p.id === cachedPlayerId
       );
-      if (currentPlayer?.party?.includes(player.username)) {
+      if (inPartyOf(currentPlayer, player.username)) {
         updatePartyMemberStats(
           player.username,
           data.health,
           data.total_max_health,
           data.stamina,
-          data.total_max_stamina
+          data.total_max_stamina,
+          data.absorbtion
         );
       }
       break;
@@ -5522,23 +5524,25 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           avoidanceLabel!.innerText = `Avoidance: ${stats.stat_avoidance || 0}%`;
         }
 
-        if (currentPlayer?.party?.includes(t.username)) {
+        if (inPartyOf(currentPlayer, t.username)) {
           updatePartyMemberStats(
             t.username,
             stats.health,
             stats.total_max_health,
             stats.stamina,
-            stats.total_max_stamina
+            stats.total_max_stamina,
+            stats.absorbtion ?? t.stats?.absorbtion
           );
         }
-      } else if (username && currentPlayer?.party?.includes(username)) {
+      } else if (username && inPartyOf(currentPlayer, username)) {
 
         updatePartyMemberStats(
           username,
           stats.health,
           stats.total_max_health,
           stats.stamina,
-          stats.total_max_stamina
+          stats.total_max_stamina,
+          stats.absorbtion
         );
       }
       break;
@@ -5572,13 +5576,14 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       const currentPlayer = Array.from(cache.players).find(
         (player) => player.id === cachedPlayerId
       );
-      if (currentPlayer?.party?.includes(target.username)) {
+      if (inPartyOf(currentPlayer, target.username)) {
         updatePartyMemberStats(
           target.username,
           data.stats.health,
           data.stats.total_max_health,
           data.stats.stamina,
-          data.stats.total_max_stamina
+          data.stats.total_max_stamina,
+          data.stats.absorbtion
         );
       }
       break;

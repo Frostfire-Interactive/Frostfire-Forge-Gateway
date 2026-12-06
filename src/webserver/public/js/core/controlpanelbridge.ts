@@ -1,4 +1,5 @@
 import { LineChart, barList, columns, meter, shares, sparkline, type Bar, type Point } from "./controlpanelcharts.js";
+import { nameKey, sameName } from "./names.js";
 import {
   ago, arrowKeys, avatar, brandName, clock, confirmDialog, count, dayAndTime, duration, el, empty, forbid, icon, listed, memory, num, screen, segments, short, shown, subcard,
   tag, titleCount, toast, type IconName,
@@ -1229,7 +1230,7 @@ class ControlPanel {
       else this.act(action, data, { key: origin, fk });
     }, { action, kind: spec.confirm ? "danger" : undefined, fk: `${action}:${p.username}` });
 
-    const self = p.username === this.data!.viewer.username;
+    const self = sameName(p.username, this.data!.viewer.username);
     if (spec.online && p.online === false) forbid(btn, `${name} is not online.`);
     if (self && ["player.summon", "player.goto", "player.kick", "player.ban", "player.unban"].includes(action)) forbid(btn, "That is you.");
     if (p.isAdmin && action === "player.kick") forbid(btn, "Admins cannot be kicked.");
@@ -1366,8 +1367,8 @@ class ControlPanel {
     const pick = (row: HTMLTableRowElement, username: string) => {
       row.tabIndex = 0;
       row.dataset.row = username;
-      row.setAttribute("aria-selected", String(username === this.selected));
-      if (username === this.selected) row.classList.add("is-selected");
+      row.setAttribute("aria-selected", String(sameName(username, this.selected)));
+      if (sameName(username, this.selected)) row.classList.add("is-selected");
       row.addEventListener("click", () => this.select(username));
       row.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
@@ -1392,14 +1393,14 @@ class ControlPanel {
       cell(row, "tl-num", num(p.level));
       cell(row, "", p.map);
       if (this.data!.status.nodes) cell(row, "", p.node ?? "");
-      cell(row).appendChild(this.playerTags(p, p.username === viewer.username));
+      cell(row).appendChild(this.playerTags(p, sameName(p.username, viewer.username)));
       cell(row, "tl-num cp-col-time", p.onlineFor === null ? "Unknown" : duration(p.onlineFor)).dataset.time = p.username;
       body.appendChild(row);
     }
 
     // Under who is online: the accounts the search found that are not, so anyone can be picked.
-    const online = new Set(players.map((p) => p.username));
-    const offline = wanted.length >= 2 && this.matches?.query === wanted ? this.matches.players.filter((a) => !online.has(a.username)) : null;
+    const online = new Set(players.map((p) => nameKey(p.username)));
+    const offline = wanted.length >= 2 && this.matches?.query === wanted ? this.matches.players.filter((a) => !online.has(nameKey(a.username))) : null;
     const note = (text: string, className = "tl-table-note") => {
       const row = el("tr", className);
       const td = el("td", "", text);
@@ -1443,7 +1444,7 @@ class ControlPanel {
   /** The side panel of the player picked: who they are, then what can be done, by kind. */
   private renderDetail(panel: HTMLElement, who: string): void {
     const name = shown(who);
-    const self = who === this.data!.viewer.username;
+    const self = sameName(who, this.data!.viewer.username);
     const origin = "players.account";
 
     const head = el("header", "tl-detail-head");
@@ -1488,8 +1489,8 @@ class ControlPanel {
     traded.parentElement!.hidden = !this.can["query.trades"];
 
     this.follow(() => {
-      const live = this.data!.players.find((p) => p.username === who);
-      const known = this.matches?.players.find((a) => a.username === who);
+      const live = this.data!.players.find((p) => sameName(p.username, who));
+      const known = this.matches?.players.find((a) => sameName(a.username, who));
       state.replaceChildren();
       const dot = el("span", "tl-dot" + (live ? " tl-dot-on" : ""));
       state.append(dot, el("span", "", live ? `Online, on ${live.map}` : "Not online"));
@@ -1560,12 +1561,12 @@ class ControlPanel {
       admin(false);
       this.renderPermissions(account, who, self);
     }, () => {
-      const live = this.data!.players.find((p) => p.username === who);
+      const live = this.data!.players.find((p) => sameName(p.username, who));
       return JSON.stringify([live ? { ...live, onlineFor: live.onlineFor === null } : null, this.permissions, this.showPermissions, this.moderation, this.trades, this.pending?.requestId ?? "", this.lost]);
     });
     // The time they have been online counts up without the buttons under it being built again.
     this.follow(() => {
-      const seconds = this.data!.players.find((p) => p.username === who)?.onlineFor;
+      const seconds = this.data!.players.find((p) => sameName(p.username, who))?.onlineFor;
       const value = facts.querySelector<HTMLElement>("[data-time] .tl-fact-value");
       if (value && seconds !== null && seconds !== undefined) value.textContent = duration(seconds);
     });
@@ -1786,7 +1787,7 @@ class ControlPanel {
 
     // What can be done about it: the same commands as on the Players page, on the player reported.
     const origin = "reports.open";
-    const live = this.data!.players.find((p) => p.username === report.target);
+    const live = this.data!.players.find((p) => sameName(p.username, report.target));
     const p = { username: report.target, isAdmin: live?.isAdmin, online: !!live };
     const acts = el("section", "tl-group");
     const actsTitle = el("h3", "tl-group-title");

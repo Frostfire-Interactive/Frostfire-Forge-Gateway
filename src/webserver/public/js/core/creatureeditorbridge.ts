@@ -112,7 +112,7 @@ const SPAWN_PROBLEMS: Array<[RegExp, string]> = [
 const OTHER_PROBLEMS: Record<Exclude<KindId, "templates">, Array<[RegExp, string]>> = {
   paths: [[/^Map /, "map"], [/^Pause mode /, "pause_mode"], [/^Pause length /, "pause_ms"], [/^End pause /, "end_pause_ms"]],
   linkGroups: [[/^Link group name /, "name"]],
-  pools: [[/^Max active /, "max_active"], [/^Rare chance /, "rare_chance_pct"], [/^Rare template /, "rare_template_id"]],
+  pools: [[/^Max active /, "max_active"], [/^Rare chance /, "rare_chance_pct"], [/^Rare template /, "rare_template_id"], [/^Spacing /, "spacing"]],
 };
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -632,7 +632,7 @@ class CreatureEditorBridge {
       case "linkGroups":
         return { id: 0, name: "New group" };
       case "pools":
-        return { id: 0, max_active: 1, rare_chance_pct: 0, rare_template_id: 0 };
+        return { id: 0, max_active: 1, rare_chance_pct: 0, rare_template_id: 0, spacing: 3 };
       default:
         return { id: 0, name: "New Creature", subname: "", level_min: 1, level_max: 1, rank: "normal", creature_type: "beast", stance: "aggressive", health_base: 50, health_per_level: 10, armor: 0, damage_min: 1, damage_max: 3, attack_speed_ms: 2000, ranged: false, move_speed_walk: 2.5, move_speed_run: 7, can_move: true, aggro_radius_override: null, assist_radius: 10, call_for_help_radius: 15, flee_at_hp_pct: 0, flee_duration_ms: 4000, leash_override: null, regen_ooc: true, xp_mult: 1, loot_table_id: 0, gold_min: 0, gold_max: 0, sprite_type: "none", sprite: "", sprite_head: "", sprite_helmet: "", sprite_shoulderguards: "", sprite_neck: "", sprite_hands: "", sprite_chest: "", sprite_feet: "", sprite_legs: "", sprite_weapon: "", scale: 1, flags: 0 };
     }
@@ -1464,6 +1464,7 @@ class CreatureEditorBridge {
     const pool = this.section(main, "Spawn pool");
     const fields: Field[] = [
       { key: "max_active", label: "Max alive at once", type: "number", hint: "How many creatures the pool keeps alive. With fewer spawn points, the extra ones spawn around them." },
+      { key: "spacing", label: "Spacing", type: "number", unit: "yards", hint: "How far apart the extra creatures stand around a spawn point. 0 stacks them on the point." },
       { key: "rare_chance_pct", label: "Rare chance", type: "number", unit: "%", hint: "Chance a respawn is the rare creature instead. Never two rares at once." },
       { key: "rare_template_id", label: "Rare creature", type: "asset", noIcons: true, assets: () => [{ value: 0, label: "None" }, ...this.data.templates.map((t: any) => ({ value: t.id, label: t.name }))] },
     ];

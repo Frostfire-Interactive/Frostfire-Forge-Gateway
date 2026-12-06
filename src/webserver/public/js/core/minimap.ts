@@ -11,6 +11,8 @@ import { bakedMap, mapDetailPiece, DETAIL_TILES } from "./bakedmap.js";
 import { drawMapPin, PIN_LIFT, PIN_RADIUS } from "./mappin.js";
 import { markerAt, markerIconUrl, markersOfKind } from "./mapmarkers.js";
 import { zoneAt, zonesList } from "./zonelogic.js";
+import { inPartyOf } from "./partytarget.js";
+import { hasName } from "./names.js";
 
 const cache = Cache.getInstance();
 
@@ -244,9 +246,9 @@ function renderMinimap() {
       if (player.isAdmin) {
         color = "#FF4444";
         size = 3;
-      } else if (currentPlayer.party?.includes(player.username)) {
+      } else if (inPartyOf(currentPlayer, player.username)) {
         color = "#00ff88";
-      } else if (currentPlayer.guild?.includes(player.username)) {
+      } else if (hasName(currentPlayer.guild, player.username)) {
         color = "#00CC66";
       }
       ctx.fillStyle = color;

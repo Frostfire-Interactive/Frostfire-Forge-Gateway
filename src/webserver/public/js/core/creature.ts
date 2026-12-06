@@ -11,6 +11,8 @@ const cache = Cache.getInstance();
 
 export interface CreatureView {
   id: number;
+  /** Where its nameplate reaches past the sprite, from (renderX, renderY): sorted with it, so covered by what covers it. */
+  nameplate?: { left: number; right: number; bottom: number } | null;
   templateId: number;
   name: string;
   subname: string | null;
@@ -665,6 +667,7 @@ function drawNameplate(ctx: CanvasRenderingContext2D, c: CreatureView, targeted:
   ctx.fillStyle = tappedByOther ? TAPPED_COLOR : STANCE_COLORS[c.stance] || STANCE_COLORS.neutral;
   ctx.strokeText(c.name, x, nameY);
   ctx.fillText(c.name, x, nameY);
+  let half = ctx.measureText(c.name).width / 2;
 
   const subOffset = c.subname ? 16 : 0;
   if (c.subname) {
@@ -673,6 +676,7 @@ function drawNameplate(ctx: CanvasRenderingContext2D, c: CreatureView, targeted:
     ctx.shadowBlur = 1;
     ctx.strokeText(`<${c.subname}>`, x, nameY + 16);
     ctx.fillText(`<${c.subname}>`, x, nameY + 16);
+    half = Math.max(half, ctx.measureText(`<${c.subname}>`).width / 2);
     ctx.shadowBlur = 2;
   }
 
@@ -686,7 +690,11 @@ function drawNameplate(ctx: CanvasRenderingContext2D, c: CreatureView, targeted:
     else if (pct < 0.8) ctx.fillStyle = "#C8C520";
     else ctx.fillStyle = "#519D41";
     ctx.fillRect(x - 50, barY, pct * 100, 3);
+    half = Math.max(half, 50);
   }
+  // (as a player's: margin for the text's stroke and shadow, and the letters below the line)
+  const bottom = (targeted ? nameY + 9 + subOffset : nameY + subOffset + 4) - c.renderY;
+  c.nameplate = { left: half + 2, right: half + 2, bottom: bottom + 2 };
 
   drawAuras(ctx, c, headY);
 

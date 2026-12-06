@@ -986,6 +986,14 @@ function spriteOccluder(anim: any, staticImage: HTMLImageElement | null | undefi
   return [minX, minY, maxX, maxY, cy + frameHeight * FEET_FRACTION];
 }
 
+/** A character's occluder box grown to take in its nameplate (left, right and bottom from x, y). */
+function growByPlate(box: [number, number, number, number, number], plate: { left: number; right: number; bottom: number } | null | undefined, x: number, y: number): void {
+  if (!plate) return;
+  box[0] = Math.min(box[0], x - plate.left);
+  box[2] = Math.max(box[2], x + plate.right);
+  box[3] = Math.max(box[3], y + plate.bottom);
+}
+
 function collectOccluders(): Array<[number, number, number, number, number]> {
   const margin = 256;
   const halfW = window.innerWidth / 2 + margin;
@@ -1003,12 +1011,7 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
     if (x === undefined || y === undefined || !inView(x, y)) continue;
     const box = spriteOccluder(p.layeredAnimation, null, x, y, 1);
     // The nameplate under the feet sorts with the player: covered by whatever covers them.
-    const plate = p.nameplate;
-    if (plate) {
-      box[0] = Math.min(box[0], x - plate.left);
-      box[2] = Math.max(box[2], x + plate.right);
-      box[3] = Math.max(box[3], y + plate.bottom);
-    }
+    growByPlate(box, p.nameplate, x, y);
     push(box, x, y);
   }
   for (const npc of cache.npcs as any[]) {
@@ -1020,7 +1023,10 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
   for (const c of creatures.values()) {
     // Corpses lie flat on the ground.
     if (c.state === "dead" || !inView(c.renderX, c.renderY)) continue;
-    push(spriteOccluder(c.anim, c.staticImage, c.renderX, c.renderY, c.scale > 0 ? c.scale : 1), c.renderX, c.renderY);
+    const box = spriteOccluder(c.anim, c.staticImage, c.renderX, c.renderY, c.scale > 0 ? c.scale : 1);
+    // Its nameplate under the feet sorts with it too, as a player's does: covered by whatever covers it.
+    growByPlate(box, c.nameplate, c.renderX, c.renderY);
+    push(box, c.renderX, c.renderY);
   }
 
   found.sort((a, b) => a.d - b.d);

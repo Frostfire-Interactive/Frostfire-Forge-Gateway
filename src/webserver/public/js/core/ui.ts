@@ -7,7 +7,7 @@ import { hideItemTooltip, setupItemTooltip, removeItemTooltip, setupSpellTooltip
 import { config } from "../web/global.js";
 import { itemForSlot, placeItemOnHotbar, refreshHotbarItems, useItem } from "./consumables.js";
 import { placeHotbar } from "./hotbarplacement.js";
-import { keepPartyTarget, updateFarPartyTargetStats } from "./partytarget.js";
+import { keepPartyTarget, partyAbsorb, updateFarPartyTargetStats } from "./partytarget.js";
 import { toZoomedPx, zoomOf } from "./uiscale.js";
 const debugContainer = document.getElementById("debug-container") as HTMLDivElement;
 const statUI = document.getElementById("stat-screen") as HTMLDivElement;
@@ -1570,8 +1570,12 @@ function updatePartyMemberOnlineStatus(username: string, isOnline: boolean) {
   memberElement.classList.toggle("party-offline", !isOnline);
 }
 
-function updatePartyMemberStats(username: string, health: number, maxHealth: number, stamina: number, maxStamina: number) {
-  updateFarPartyTargetStats(username, health, maxHealth, stamina, maxStamina);
+/**
+ * A party frame's stats. `absorb` is the member's barrier as the packet carried it: a member out of view is not loaded
+ * here, so the frame cannot read it from them.
+ */
+function updatePartyMemberStats(username: string, health: number, maxHealth: number, stamina: number, maxStamina: number, absorb?: number) {
+  updateFarPartyTargetStats(username, health, maxHealth, stamina, maxStamina, absorb);
   const partyContainer = document.getElementById("party-container");
   if (!partyContainer) return;
 
@@ -1619,7 +1623,7 @@ function updatePartyMemberStats(username: string, health: number, maxHealth: num
     const memberData = Array.from(Cache.getInstance().players).find(
       (p: any) => p.username?.toLowerCase() === lowerUsername
     ) as any;
-    const absorbtion = memberData?.stats?.absorbtion || 0;
+    const absorbtion = partyAbsorb(absorb, memberData?.stats?.absorbtion);
     if (absorbtion > 0 && maxHealth > 0) {
       const absorbScale = Math.max(0, Math.min(1, absorbtion / maxHealth));
       absorbOverlay.style.setProperty("--absorb-scale", absorbScale.toString());
