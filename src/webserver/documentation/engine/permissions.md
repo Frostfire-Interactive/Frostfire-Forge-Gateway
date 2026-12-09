@@ -111,7 +111,8 @@ Every node name found in the engine source, and where it is checked.
 | `admin.weather` | `/weather` | Yes |
 | `admin.reloadmap` | `/reloadmap` | No |
 | `admin.whitelist` | `/whitelist` | Yes |
-| `admin.subscription` | `/subscription` | Yes |
+| `admin.subscription` | `/subscription`, and giving or taking away a player's subscription in the Control Panel | Yes |
+| `admin.stripe` | Saving or removing the Stripe keys in the Control Panel (Server, Stripe) | Yes |
 | `admin.permission` | `/permission` (the command itself) | Yes |
 | `admin.items` | `/give`, `/drop`, `/spawnchest` | Yes |
 | `admin.loot` | `/loottable`, `/looteditor`, every loot editor packet | Yes |

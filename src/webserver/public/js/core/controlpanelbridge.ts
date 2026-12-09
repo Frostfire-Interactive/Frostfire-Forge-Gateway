@@ -1,5 +1,6 @@
 import { LineChart, barList, columns, meter, shares, sparkline, type Bar, type Point } from "./controlpanelcharts.js";
 import { nameKey, sameName } from "./names.js";
+import { subscriptionEnds } from "./subscriptionends.js";
 import {
   ago, arrowKeys, avatar, brandName, clock, confirmDialog, count, dayAndTime, duration, el, empty, forbid, icon, listed, memory, num, screen, segments, short, shown, subcard,
   tag, titleCount, toast, type IconName,
@@ -33,6 +34,14 @@ type Mute = { username: string; muted_by: string; reason: string | null; created
 /** What one player handed over in a trade, and a trade two players completed. */
 type Gave = { items: Array<{ name: string; quantity: number }>; coins: { gold: number; silver: number; copper: number } };
 type Trade = { id: number; player_a: string; player_b: string; a_gave: Gave; b_gave: Gave; created_at: number };
+/** One account's subscription: `ends` in ms (null: none), `stripe` when they pay through Stripe (else given from the panel). */
+type AccountSubscription = { subscribed: boolean; ends: number | null; stripe: boolean; guest: boolean };
+/** The Stripe settings as the server shows them: never a secret, only its mode and last four characters. */
+type StripeView = {
+  saved: boolean; unreadable: boolean; canSave: boolean;
+  secretKey: { mode: "live" | "test"; ends: string } | null; webhookSecret: { ends: string } | null; priceId: string | null;
+  updatedAt: number | null; updatedBy: string | null; enabled: boolean;
+};
 
 /** What one side of a trade handed over, in words: "4 Iron Ore, 1s 60c", or "nothing". */
 function gaveText(gave: Gave): string {
@@ -118,7 +127,9 @@ const ACTION_LABELS: Record<string, string> = {
   "permission.add": "Give permission", "permission.remove": "Take permission away", "permission.set": "Set permissions", "permission.clear": "Clear permissions",
   "server.broadcast": "Message", "server.whitelist.add": "Add to whitelist", "server.whitelist.remove": "Remove from whitelist",
   "server.whitelist.on": "Turn whitelist on", "server.whitelist.off": "Turn whitelist off",
-  "server.subscription.lock": "Lock without subscription", "server.subscription.unlock": "Unlock without subscription",
+  "server.subscription.lock": "Lock without subscription", "server.subscription.unlock": "Unlock without subscription", "server.subscription.mode": "Switch subscription mode",
+  "player.subscription.grant": "Give subscription", "player.subscription.revoke": "Take subscription away",
+  "server.stripe.save": "Save Stripe settings", "server.stripe.clear": "Remove Stripe settings",
   "server.restart": "Schedule restart", "server.restart.cancel": "Cancel restart", "server.shutdown": "Shut down",
   "world.reloadmap": "Reload map", "world.warp": "Warp", "world.weather": "Weather",
   "item.drop": "Drop item", "chest.spawn": "Spawn chest", "auction_cancel": "Cancel auction",
@@ -194,6 +205,11 @@ class ControlPanel {
   private moderation: { target: string; mute: Mute | null; openReports: number } | null = null;
   /** The selected player's latest trades, the newest first, as last read. */
   private trades: { target: string; trades: Trade[] } | null = null;
+  /** The selected player's subscription, as last read (null inside: no such account, or none set up). */
+  private subscription: { target: string; subscription: AccountSubscription | null } | null = null;
+  /** The Stripe settings, as last read, and whether they have been asked for since the panel opened. */
+  private stripe: StripeView | null = null;
+  private stripeAsked = false;
   /** The reports as last read: the open ones newest first, and the latest that were resolved. */
   private reportList: { open: Report[]; resolved: Report[] } | null = null;
   /** The report the Reports page shows in full. */
@@ -207,7 +223,8 @@ class ControlPanel {
   /** What the fields hold between redraws. */
   private drafts = {
     giveItem: "", giveAmount: 1, permission: "", held: new Set<string>(),
-    muteLength: "", muteReason: "", resolveNote: "",
+    muteLength: "", muteReason: "", resolveNote: "", subscriptionUntil: "",
+    stripeKey: "", stripeWebhook: "", stripePrice: "",
     broadcast: "", audience: "ALL", whitelist: "", weather: "", warp: "", reload: "",
     dropItem: "", dropAmount: 1, chestMode: "table" as "table" | "items", chestTable: 0, tableName: "",
     chest: [{ item: "", min: 1, max: 1, chance: 100 }],
@@ -328,6 +345,13 @@ class ControlPanel {
     } else if (data?.kind === "trades") {
       this.trades = { target: data.target, trades: Array.isArray(data.trades) ? data.trades : [] };
       this.refresh(false);
+    } else if (data?.kind === "subscription") {
+      this.subscription = { target: data.target, subscription: data.subscription ?? null };
+      this.refresh(false);
+    } else if (data?.kind === "stripe") {
+      this.stripe = data.settings ?? null;
+      // (built again whole: the form's hints and buttons follow what is saved)
+      if (this.page === "server") this.renderPage();
     } else if (data?.kind === "reports") {
       this.reportList = { open: Array.isArray(data.open) ? data.open : [], resolved: Array.isArray(data.resolved) ? data.resolved : [] };
       if (this.page === "reports") this.renderPage();
@@ -378,6 +402,8 @@ class ControlPanel {
     if (action.startsWith("permission.") || action === "player.admin") this.askPermissions();
     if (action.startsWith("loot.")) this.request("CONTROL_PANEL_QUERY", { kind: "lootTables" });
     if (action === "player.mute" || action === "player.unmute") this.askModeration();
+    if (action.startsWith("player.subscription.")) this.askSubscription();
+    if (action.startsWith("server.stripe.")) this.askStripe();
     if (action === "report.resolve") this.askReports();
     if (action === "auction_cancel") this.askAuctions();
     this.paintChrome();
@@ -486,6 +512,17 @@ class ControlPanel {
     if (this.selected && this.can["query.moderation"]) this.request("CONTROL_PANEL_QUERY", { kind: "moderation", target: this.selected });
   }
 
+  /** The selected player's subscription: asked of the server, for whoever may change it. */
+  private askSubscription(): void {
+    if (this.selected && this.can["query.subscription"]) this.request("CONTROL_PANEL_QUERY", { kind: "subscription", target: this.selected });
+  }
+
+  /** The Stripe settings (never their secrets): asked of the server, for whoever may change them. */
+  private askStripe(): void {
+    this.stripeAsked = true;
+    if (this.can["query.stripe"]) this.request("CONTROL_PANEL_QUERY", { kind: "stripe" });
+  }
+
   /** The selected player's latest trades: asked of the server, for whoever may read the trade log. */
   private askTrades(): void {
     if (this.selected && this.can["query.trades"]) this.request("CONTROL_PANEL_QUERY", { kind: "trades", target: this.selected });
@@ -506,6 +543,8 @@ class ControlPanel {
     if (this.permissions?.target !== this.selected) this.permissions = null;
     if (this.moderation?.target !== this.selected) this.moderation = null;
     if (this.trades?.target !== this.selected) this.trades = null;
+    if (this.subscription?.target !== this.selected) this.subscription = null;
+    this.drafts.subscriptionUntil = "";
     this.drafts.permission = "";
     this.drafts.muteLength = "";
     this.drafts.muteReason = "";
@@ -514,6 +553,7 @@ class ControlPanel {
     this.askPermissions();
     this.askModeration();
     this.askTrades();
+    this.askSubscription();
     this.renderPage();
   }
 
@@ -777,7 +817,9 @@ class ControlPanel {
     if (page === "players") {
       this.askModeration();
       this.askTrades();
+      this.askSubscription();
     }
+    if (page === "server") this.askStripe();
     this.paintChrome();
     this.renderPage();
     this.pageEl.scrollTop = 0;
@@ -1483,6 +1525,11 @@ class ControlPanel {
     const chatState = el("div", "tl-rows");
     chat.appendChild(chatState);
     const account = group("Account", "user", origin);
+    // Their subscription: only for those who may change it.
+    const subscribed = group("Subscription", "sparkle", "players.subscription");
+    subscribed.parentElement!.hidden = !this.can["query.subscription"];
+    const subscribedState = el("div", "tl-rows");
+    subscribed.appendChild(subscribedState);
     const items = group("Items", "box", "players.items");
     // What they traded with other players: only for those who may read the trade log.
     const traded = group("Trades", "coins", "players.trades");
@@ -1544,6 +1591,25 @@ class ControlPanel {
         }
       }
 
+      subscribedState.replaceChildren();
+      if (this.can["query.subscription"]) {
+        const held = this.subscription?.target === who ? this.subscription : null;
+        const s = held?.subscription ?? null;
+        const from = s?.stripe ? "paid through Stripe" : "given from the control panel";
+        const state = !held ? "Reading…"
+          : !s ? "Subscriptions are not set up on the database."
+          : s.guest ? "A guest account: it cannot have a subscription."
+          : s.subscribed ? `${s.ends === null ? "No end date" : `Until ${dayAndTime(s.ends)}`}, ${from}.`
+          : s.ends !== null && s.ends <= Date.now() ? `Ended ${dayAndTime(s.ends)}.` : "They have no subscription.";
+        const revoke = this.button("Take away", (fk) => {
+          const consequence = s?.stripe
+            ? `${name} loses what needs a subscription at once. They still pay through Stripe, so their next renewal subscribes them again: cancel it in the Stripe dashboard to stop it.`
+            : `${name} loses what needs a subscription at once.`;
+          this.confirmThen(`Take ${name}'s subscription away?`, consequence, "Take away", "player.subscription.revoke", { target: who }, { key: "players.subscription", fk });
+        }, { action: "player.subscription.revoke", kind: "danger", fk: `player.subscription.revoke:${who}` });
+        this.row(subscribedState, !held ? "Subscription" : s?.subscribed ? "Subscribed" : "Not subscribed", state, ...(s?.subscribed ? [revoke] : []));
+      }
+
       account.replaceChildren();
       const admin = (wanted: boolean) => {
         const label = wanted ? "Make admin" : "Remove admin";
@@ -1562,7 +1628,7 @@ class ControlPanel {
       this.renderPermissions(account, who, self);
     }, () => {
       const live = this.data!.players.find((p) => sameName(p.username, who));
-      return JSON.stringify([live ? { ...live, onlineFor: live.onlineFor === null } : null, this.permissions, this.showPermissions, this.moderation, this.trades, this.pending?.requestId ?? "", this.lost]);
+      return JSON.stringify([live ? { ...live, onlineFor: live.onlineFor === null } : null, this.permissions, this.showPermissions, this.moderation, this.trades, this.subscription, this.pending?.requestId ?? "", this.lost]);
     });
     // The time they have been online counts up without the buttons under it being built again.
     this.follow(() => {
@@ -1591,6 +1657,24 @@ class ControlPanel {
       this.act("player.give", { target: who, item: this.drafts.giveItem.trim(), quantity: this.drafts.giveAmount }, { key: "players.items", fk, done: () => (this.drafts.giveItem = "") });
     }, { action: "player.give", kind: "primary", fk: `player.give:${who}` }));
     items.appendChild(el("p", "tl-hint", "It goes straight into their inventory, online or not."));
+
+    // Give a subscription until the end of a day (local time), or with no end date.
+    const grantForm = el("div", "tl-form tl-form-tight");
+    const until = el("input", "tl-input");
+    until.type = "date";
+    until.value = this.drafts.subscriptionUntil;
+    const today = new Date();
+    until.min = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    until.addEventListener("input", () => (this.drafts.subscriptionUntil = until.value));
+    this.field(grantForm, "Until", until, "Leave it empty for no end date.");
+    subscribed.appendChild(grantForm);
+    this.actions(subscribed, grantForm, this.button("Give subscription", (fk) => {
+      const day = this.drafts.subscriptionUntil;
+      const ends = subscriptionEnds(day);
+      if (day && ends === null) return this.fail("players.subscription", ["Pick today or a later day, or leave it empty for no end date."]);
+      this.act("player.subscription.grant", { target: who, ends }, { key: "players.subscription", fk, done: () => (this.drafts.subscriptionUntil = "") });
+    }, { action: "player.subscription.grant", kind: "primary", fk: `player.subscription.grant:${who}` }));
+    subscribed.appendChild(el("p", "tl-hint", "It applies at once, on whichever server they are on. Giving one to a player who has one sets its new end date. One who pays through Stripe gets Stripe's dates back with their next renewal."));
   }
 
   private renderPermissions(parent: HTMLElement, who: string, self: boolean): void {
@@ -2084,14 +2168,74 @@ class ControlPanel {
     });
   }
 
+  /** The Stripe settings: what is in use (never a secret), and a form to save new ones or go back to the Gateway's own. */
+  private renderStripe(grid: HTMLElement): void {
+    const origin = "server.stripe";
+    const card = this.card(grid, "Stripe", "The keys players pay through. Saved here, they replace the Gateway's .env, without a restart.", origin);
+    if (!this.stripeAsked) this.askStripe();
+    const s = this.stripe;
+    const status = el("div", "tl-rows");
+    card.body.appendChild(status);
+    if (!s) this.row(status, "Reading…", "");
+    else if (!s.saved) this.row(status, "In use", s.enabled ? "The STRIPE_ settings of the Gateway's .env." : "None: subscriptions are off and nobody is locked.");
+    else if (s.unreadable) this.row(status, "Saved, but unreadable", "This server's GATEWAY_GAME_SERVER_SECRET is not the one they were saved with, so the Gateway uses its .env. Type all three again.");
+    else {
+      const when = s.updatedAt ? `, ${dayAndTime(s.updatedAt).toLowerCase()}` : "";
+      this.row(status, "In use", `The settings saved here${s.updatedBy ? ` by ${shown(s.updatedBy)}` : ""}${when}.`);
+    }
+    // What is saved, side by side under the line above (one row each made the card twice as tall as it needed)
+    if (s?.saved) {
+      const saved = el("dl", "tl-facts tl-facts-grid tl-facts-inline");
+      if (s.secretKey && !s.unreadable) this.fact(saved, "Secret key", `${s.secretKey.mode === "live" ? "Live" : "Test"}, ends ${s.secretKey.ends}`);
+      if (s.webhookSecret && !s.unreadable) this.fact(saved, "Webhook secret", `Ends ${s.webhookSecret.ends}`);
+      if (s.priceId) this.fact(saved, "Price", s.priceId);
+      if (saved.childElementCount) card.body.appendChild(saved);
+    }
+
+    // (the secrets are typed, never shown: empty keeps the one saved)
+    const form = el("div", "tl-form cp-stripe-form");
+    const keep = s?.saved && !s.unreadable ? "Leave empty to keep the saved one" : "";
+    const secret = (value: string, placeholder: string, onInput: (value: string) => void, fk: string) => {
+      const input = this.textInput(value, placeholder, onInput, 255, fk);
+      input.type = "password";
+      input.autocomplete = "new-password";
+      return input;
+    };
+    this.field(form, "Secret key", secret(this.drafts.stripeKey, keep || "sk_live_... or sk_test_...", (value) => (this.drafts.stripeKey = value), "stripe.key"));
+    this.field(form, "Webhook secret", secret(this.drafts.stripeWebhook, keep || "whsec_...", (value) => (this.drafts.stripeWebhook = value), "stripe.webhook"));
+    this.field(form, "Price id", this.textInput(this.drafts.stripePrice, keep ? s?.priceId ?? "" : "price_...", (value) => (this.drafts.stripePrice = value), 255, "stripe.price"));
+    card.body.appendChild(form);
+    const forget = () => {
+      this.drafts.stripeKey = "";
+      this.drafts.stripeWebhook = "";
+      this.drafts.stripePrice = "";
+    };
+    const save = this.button("Save", (fk) => {
+      const data = { secretKey: this.drafts.stripeKey.trim(), webhookSecret: this.drafts.stripeWebhook.trim(), priceId: this.drafts.stripePrice.trim() };
+      if (!data.secretKey && !data.webhookSecret && !data.priceId) return this.fail(origin, ["Type what to change first."]);
+      this.act("server.stripe.save", data, { key: origin, fk, done: forget });
+    }, { action: "server.stripe.save", kind: "primary", fk: "server.stripe.save" });
+    if (s && !s.canSave) forbid(save, "GATEWAY_GAME_SERVER_SECRET is not set on this server, so keys cannot be stored safely.");
+    const remove = this.button("Remove saved", (fk) => {
+      this.confirmThen("Remove the saved Stripe settings?", "Within 15 seconds the Gateway goes back to the STRIPE_ settings of its .env. With none there, subscriptions turn off and nobody is locked.", "Remove", "server.stripe.clear", {}, { key: origin, fk });
+    }, { action: "server.stripe.clear", kind: "quiet-danger", fk: "server.stripe.clear" });
+    if (!s?.saved) forbid(remove, "No settings are saved here.");
+    this.actions(card.body, form, save, remove);
+    card.body.appendChild(el("p", "tl-hint", "Stripe is asked about the key and the price before anything is saved. The secrets are stored encrypted and never shown again."));
+  }
+
   private renderServer(root: HTMLElement): void {
-    const grid = el("div", "tl-grid");
-    root.appendChild(grid);
+    // The cluster's nodes across the top, then two columns of cards, each card only as tall as what it holds (on the
+    // twelve-column grid, a card stood as tall as the one beside it).
+    const page = el("div", "cp-server");
+    root.appendChild(page);
+    if (this.data!.status.nodes) this.renderNodes(page);
+    const columns = el("div", "cp-columns");
+    const left = columns.appendChild(el("div", "cp-column"));
+    const right = columns.appendChild(el("div", "cp-column"));
+    page.appendChild(columns);
 
-    if (this.data!.status.nodes) this.renderNodes(grid);
-
-    const status = this.card(grid, "Status", this.data!.status.nodes ? "How the whole cluster is doing right now." : "How the server process is doing right now.");
-    status.root.classList.add("tl-span-6");
+    const status = this.card(left, "Status", this.data!.status.nodes ? "How the whole cluster is doing right now." : "How the server process is doing right now.");
     const statusFacts = el("dl", "tl-facts tl-facts-grid");
     status.body.appendChild(statusFacts);
     this.follow(() => {
@@ -2107,8 +2251,7 @@ class ControlPanel {
       this.fact(statusFacts, "Server lag", s.eventLoopLagMs === null ? "Unknown" : `${num(s.eventLoopLagMs)} ms`, "How late its work is running");
     });
 
-    const creatures = this.card(grid, "Creatures", "How much of the world is awake, and what each round of moving it costs.");
-    creatures.root.classList.add("tl-span-6");
+    const creatures = this.card(left, "Creatures", "How much of the world is awake, and what moving it costs.");
     this.follow(() => {
       const c = this.data!.status.creatures;
       creatures.body.replaceChildren();
@@ -2136,8 +2279,7 @@ class ControlPanel {
 
     const origin = "server.whitelist";
     // The switch is kept by the running server only, so the card says where it comes from after a restart.
-    const whitelist = this.card(grid, "Whitelist", "Who may log in to this realm while the whitelist is on. The switch lasts until the server restarts: the WHITELIST setting decides how it starts.", origin);
-    whitelist.root.classList.add("tl-span-6");
+    const whitelist = this.card(left, "Whitelist", "Who may log in while it is on. The switch lasts until a restart; the WHITELIST setting decides how the server starts.", origin);
     this.follow(() => {
       const wl = this.data!.status.whitelist;
       whitelist.tools.replaceChildren(tag(wl.enabled ? `On · ${count(wl.size, "name")}` : "Off", wl.enabled ? "good" : "muted"));
@@ -2179,11 +2321,34 @@ class ControlPanel {
       this.actions(whitelist.body, form, ...controls);
     }, () => `${this.data!.status.whitelist.enabled}:${this.pending?.requestId ?? ""}:${this.lost}`);
 
+    const restartKey = "server.restart";
+    const shutdownKey = "server.shutdown";
+    // Both stop the server for everyone; what happens after it stops (Docker or by hand) is said in full by each dialog.
+    const danger = this.card(right, "Restart or shut down", "Both disconnect everyone and stop the server, after a warning.", restartKey);
+    danger.root.classList.add("tl-card-danger");
+    danger.root.appendChild(this.errorSlot(shutdownKey));
+    const dangerRows = el("div", "tl-rows");
+    danger.body.appendChild(dangerRows);
+    const shutdown = this.button("Shut down", (fk) => {
+      this.confirmThen("Shut the server down now?", "Every player on this server is warned and disconnected 5 seconds later, you included, and the server stops. Under Docker it is started again at once; if it was started by hand it stays down until someone starts it. This cannot be cancelled.", "Shut down", "server.shutdown", {}, { key: shutdownKey, fk });
+    }, { action: "server.shutdown", kind: "danger", icon: "power" });
+    this.follow(() => {
+      dangerRows.replaceChildren();
+      const scheduled = this.data!.status.restartScheduled;
+      const schedule = this.button("Schedule restart", (fk) => {
+        this.confirmThen("Schedule a server restart?", "Every player on this server sees a 15 minute countdown and is disconnected when it ends. The server then stops: under Docker it is started again at once; if it was started by hand it stays down until someone starts it. You can cancel the restart until the countdown ends.", "Schedule restart", "server.restart", {}, { key: restartKey, fk });
+      }, { action: "server.restart", kind: "danger", icon: "restart" });
+      const cancel = this.button("Cancel restart", (fk) => this.act("server.restart.cancel", {}, { key: restartKey, fk }), { action: "server.restart.cancel" });
+      if (scheduled) forbid(schedule, "A restart is already scheduled.");
+      else forbid(cancel, "No restart is scheduled.");
+      this.row(dangerRows, scheduled ? "A restart is scheduled" : "Restart", scheduled ? "Players are seeing the countdown. The server stops when it ends." : "Players get a 15 minute countdown first. It can be cancelled until it ends.", scheduled ? cancel : schedule);
+      this.row(dangerRows, "Shut down", "Players are warned, and 5 seconds later everyone is disconnected, you included.", shutdown);
+    }, () => `${this.data!.status.restartScheduled}:${this.pending?.requestId ?? ""}:${this.lost}`);
+
     // Absent when the server is an engine without subscriptions.
     if (this.data!.subscription) {
       const subscriptionOrigin = "server.subscription";
-      const subscriptions = this.card(grid, "Subscriptions", "Switched on: needs a subscription.", subscriptionOrigin);
-      subscriptions.root.classList.add("tl-span-6");
+      const subscriptions = this.card(right, "Subscriptions", "Switched on: needs a subscription.", subscriptionOrigin);
       this.follow(() => {
         const s = this.data!.subscription;
         subscriptions.body.replaceChildren();
@@ -2191,6 +2356,23 @@ class ControlPanel {
         if (!s.enabled) subscriptions.body.appendChild(el("p", "tl-card-lead", "Stripe is not set up."));
         const rows = el("div", "tl-rows");
         subscriptions.body.appendChild(rows);
+        // The whole of it on or off, the Stripe settings and the locks kept as they are.
+        const modeKey = "server.subscription.mode";
+        const mode = el("button", "tl-switch");
+        mode.type = "button";
+        mode.dataset.fk = modeKey;
+        mode.setAttribute("role", "switch");
+        mode.setAttribute("aria-checked", String(s.enabled && s.active));
+        mode.setAttribute("aria-label", "Subscription mode");
+        mode.appendChild(el("span", "tl-switch-knob"));
+        mode.addEventListener("click", () => this.act("server.subscription.mode", { on: !s.active }, { key: subscriptionOrigin, fk: modeKey }));
+        if (!s.enabled) forbid(mode, "Stripe is not set up.");
+        else if (!this.can["server.subscription.mode"]) forbid(mode, NOT_ALLOWED);
+        else if (this.lost) forbid(mode, NOT_ANSWERING);
+        if (this.pending?.origin.fk === modeKey) this.busy(mode);
+        this.row(rows, "Subscription mode", !s.enabled ? "Needs Stripe set up first." : s.active
+          ? "On: the locks below apply, and players can subscribe."
+          : "Off: nobody is locked and nobody can subscribe. Subscribers can still cancel. The Stripe settings are kept.", mode);
         for (const option of s.options) {
           const locked = s.locks.includes(option.id);
           const action = locked ? "server.subscription.unlock" : "server.subscription.lock";
@@ -2209,36 +2391,11 @@ class ControlPanel {
           if (this.pending?.origin.fk === switchKey) this.busy(toggle);
           this.row(rows, option.label, "", toggle);
         }
-      }, () => `${this.data!.subscription?.enabled}:${this.data!.subscription?.locks.join(",")}:${this.pending?.requestId ?? ""}:${this.lost}`);
+      }, () => `${this.data!.subscription?.enabled}:${this.data!.subscription?.active}:${this.data!.subscription?.locks.join(",")}:${this.pending?.requestId ?? ""}:${this.lost}`);
     }
 
-    const restartKey = "server.restart";
-    // What happens after the server stops is up to whatever runs it, so the page says both cases.
-    const restart = this.card(grid, "Restart", "Players get a 15 minute countdown, then everyone is disconnected and the server stops. Under Docker it is started again at once; started by hand, it stays down until someone starts it.", restartKey);
-    restart.root.classList.add("tl-span-6");
-    const restartRows = el("div", "tl-rows");
-    restart.body.appendChild(restartRows);
-    this.follow(() => {
-      restartRows.replaceChildren();
-      const scheduled = this.data!.status.restartScheduled;
-      const schedule = this.button("Schedule restart", (fk) => {
-        this.confirmThen("Schedule a server restart?", "Every player on this server sees a 15 minute countdown and is disconnected when it ends. The server then stops: under Docker it is started again at once, and if it was started by hand it stays down until someone starts it. You can cancel the restart until the countdown ends.", "Schedule restart", "server.restart", {}, { key: restartKey, fk });
-      }, { action: "server.restart", kind: "danger", icon: "restart" });
-      const cancel = this.button("Cancel restart", (fk) => this.act("server.restart.cancel", {}, { key: restartKey, fk }), { action: "server.restart.cancel" });
-      if (scheduled) forbid(schedule, "A restart is already scheduled.");
-      else forbid(cancel, "No restart is scheduled.");
-      this.row(restartRows, scheduled ? "A restart is scheduled" : "No restart is scheduled", scheduled ? "Players are seeing the countdown. The server stops when it ends." : "The server keeps running until one is scheduled.", scheduled ? cancel : schedule);
-    }, () => `${this.data!.status.restartScheduled}:${this.pending?.requestId ?? ""}:${this.lost}`);
-
-    const dangerKey = "server.shutdown";
-    const danger = this.card(grid, "Shut down", "Stops the server for everyone. Under Docker it is started again at once; started by hand, it stays down until someone starts it.", dangerKey);
-    danger.root.classList.add("tl-span-12", "tl-card-danger");
-    const rows = el("div", "tl-rows");
-    danger.body.appendChild(rows);
-    this.row(rows, "Disconnect everyone and stop the server", "Players are warned, and 5 seconds later everyone is disconnected, you included, and the server stops.",
-      this.button("Shut down", (fk) => {
-        this.confirmThen("Shut the server down now?", "Every player on this server is warned and disconnected 5 seconds later, you included, and the server stops. Under Docker it is started again at once; if it was started by hand it stays down until someone starts it. This cannot be cancelled.", "Shut down", "server.shutdown", {}, { key: dangerKey, fk });
-      }, { action: "server.shutdown", kind: "danger", icon: "power" }));
+    // The Stripe keys players pay through, for whoever may change them.
+    if (this.data!.subscription && this.can["query.stripe"]) this.renderStripe(right);
   }
 
   // ------------------------------------------------------------------- world

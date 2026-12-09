@@ -9,6 +9,7 @@ import { itemForSlot, placeItemOnHotbar, refreshHotbarItems, useItem } from "./c
 import { placeHotbar } from "./hotbarplacement.js";
 import { keepPartyTarget, partyAbsorb, updateFarPartyTargetStats } from "./partytarget.js";
 import { toZoomedPx, zoomOf } from "./uiscale.js";
+import { openGameContext } from "./gamecanvas.js";
 const debugContainer = document.getElementById("debug-container") as HTMLDivElement;
 const statUI = document.getElementById("stat-screen") as HTMLDivElement;
 const positionText = document.getElementById("position") as HTMLDivElement;
@@ -23,7 +24,8 @@ const pauseMenu = document.getElementById("pause-menu-container") as HTMLDivElem
 const menuElements = ["options-menu-container"];
 const chatInput = document.getElementById("chat-input") as HTMLInputElement;
 const canvas = document.getElementById("game") as HTMLCanvasElement;
-const ctx = canvas.getContext("2d", { alpha: false });
+// (see-through on the mobile renderer, whose map is drawn under it: gamecanvas.ts)
+const ctx = openGameContext(canvas);
 const fpsSlider = document.getElementById("fps-slider") as HTMLInputElement;
 const healthBar = document.getElementById("health-progress-bar") as HTMLDivElement;
 const staminaBar = document.getElementById("stamina-progress-bar") as HTMLDivElement;

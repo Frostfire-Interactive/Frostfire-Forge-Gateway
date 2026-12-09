@@ -1,4 +1,4 @@
-import { tilesetKey } from "./tilesounds.js";
+import { tilesetKey } from "./tilesetkey.js";
 
 /** "sway" moves the whole tile (canopies move as one); "bend" keeps the tile's foot still and moves its top (grass, reeds). */
 export type WaveStyle = "sway" | "bend";

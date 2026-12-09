@@ -154,7 +154,13 @@ Players can pay a monthly subscription through your own Stripe account, and admi
 3. Add a webhook endpoint at `https://<DOMAIN>/api/stripe/webhook` (the same address players use) that sends `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated` and `customer.subscription.deleted`. Put its signing secret in `STRIPE_WEBHOOK_SECRET`.
 4. Put the secret key in `STRIPE_SECRET_KEY` and restart the gateway.
 
-The gateway adds the `accounts` columns (`subscribed`, `stripe_customer_id`, `subscription_ends`) and the `subscription_locks` and `subscription_status` tables when it starts, and `bun setup` does the same. If that fails it logs one warning and subscriptions stay off.
+Instead of steps 1, 3 and 4, an admin who holds `admin.stripe` can type the three values in the in-game Control Panel (Server, Stripe). They are checked with Stripe, stored encrypted in the `subscription_settings` table with a key made from `GATEWAY_GAME_SERVER_SECRET`, and used in place of the `STRIPE_` settings within 15 seconds, without a restart. Removing them there goes back to the `STRIPE_` settings. The engine and the gateway must have the same `GATEWAY_GAME_SERVER_SECRET`, as they already need to for logins.
+
+When a player comes back from Stripe Checkout, the gateway asks Stripe about that checkout itself, so a new subscription is recorded even where the webhook cannot reach the gateway, as on a local one (`DOMAIN=http://localhost`). Renewals, cancellations and failed payments reach the gateway by the webhook at once, and the gateway also reads Stripe's list of events every minute, so where the webhook does not arrive they still count within a minute. The gateway notes each subscription that begins or ends in the `subscription_changes` table, and every realm reads it every 5 seconds: the player online is told at once, and logged out when Log In is locked. A subscription cancelled at the end of its period stays active in Stripe until then, and so does the account. Before a checkout starts, the gateway also asks Stripe whether the account already pays, and closes any checkout of it still open, so an account cannot end up paying twice.
+
+To pause subscriptions without touching the keys, switch Subscription mode off in the Control Panel (Server, Subscriptions). While it is off nobody is locked, the Subscribe button is hidden and no new subscription can be started, but players already subscribed still see Manage subscription, so they can cancel. Stripe keeps billing them until they do. The switch is kept in the `active` column of `subscription_status`.
+
+The gateway adds the `accounts` columns (`subscribed`, `stripe_customer_id`, `subscription_ends`) and the `subscription_locks`, `subscription_status` and `subscription_settings` tables when it starts, and `bun setup` does the same. If that fails it logs one warning and subscriptions stay off.
 
 ## Email
 

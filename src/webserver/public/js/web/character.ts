@@ -70,6 +70,11 @@ let canCreate = false;
 let selectedClassId: number | null = null;
 let selectedCharacterId: number | null = null;
 let busy = false;
+/** The realm's Log In lock keeps this account out until it subscribes: it may not enter the game from here. */
+let subscriptionNeeded = false;
+
+/** The padlock beside a locked character's name. */
+const LOCK_ICON = '<svg class="cc-lock" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="7" width="11" height="8" rx="1.5" fill="currentColor"/><path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T | null => document.getElementById(id) as T | null;
 
@@ -125,6 +130,23 @@ async function api<T>(path: string, body?: unknown): Promise<{ ok: boolean; stat
 const failure = (r: { status: number; body: any }, what: string): string =>
     r.body?.message || `${what} (the server answered ${r.status}).`;
 
+/** Asks the gateway whether a subscription is needed to play, and shows it on the characters and the Play button. */
+async function checkSubscription(): Promise<void> {
+    let info: { loginLocked?: boolean; guest?: boolean } | null = null;
+    try {
+        const response = await fetch('/api/subscription', { headers: authHeaders(), cache: 'no-store' });
+        if (response.ok) info = await response.json();
+    } catch {
+        // Not knowing is not a reason to keep a player out: the game decides.
+    }
+    const was = subscriptionNeeded;
+    subscriptionNeeded = !!info?.loginLocked;
+    updateButtons();
+    // (lifted while the page was open, say for a locked guest left with no list: the page as it now stands)
+    if (was && !subscriptionNeeded) void load();
+    else if (!was && subscriptionNeeded && mode === 'list') setMode('list');
+}
+
 async function load(): Promise<void> {
     const list = await api<CharactersBody>('/api/characters');
     if (!list) return;
@@ -146,7 +168,17 @@ async function loadPick(): Promise<void> {
     if (!status) return;
     if (!status.ok) { showError(failure(status, 'The classes could not be loaded')); return; }
     const body = status.body as CharacterStatus;
-    if (!body.needed) { window.location.href = '/game'; return; }
+    if (!body.needed) {
+        // Locked out: the page stays, saying why, instead of going on to the game only to be sent back here.
+        if (subscriptionNeeded) {
+            byId('class-panel')!.hidden = true;
+            showError('A subscription is needed to play. Create an account to subscribe.');
+            document.body.classList.add('cc-ready');
+            return;
+        }
+        window.location.href = '/game';
+        return;
+    }
     catalog = body;
     startsOver = body.startsOver;
     setMode('pick');
@@ -182,22 +214,43 @@ function setMode(next: Mode): void {
     updateButtons();
 }
 
-/** The characters down the left: the class's mark, the name, and its level and class. */
+/** Beside a locked character: asks the player to subscribe. */
+function showLockTooltip(row: HTMLElement): void {
+    const tip = byId('lock-tooltip');
+    if (!tip || !subscriptionNeeded) return;
+    tip.hidden = false;
+    const box = row.getBoundingClientRect();
+    const width = tip.offsetWidth;
+    // To the right of the row, or over it when there is no room there (a phone's sideways list).
+    const left = box.right + 8 + width <= window.innerWidth ? box.right + 8 : Math.max(8, Math.min(box.left, window.innerWidth - width - 8));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${Math.max(8, box.top + (box.height - tip.offsetHeight) / 2)}px`;
+}
+
+function hideLockTooltip(): void {
+    const tip = byId('lock-tooltip');
+    if (tip) tip.hidden = true;
+}
+
+/** The characters down the left: the class's mark, the name, and its level and class. Red, with a lock, while locked. */
 function renderCharacters(): void {
     const list = byId('character-list');
     if (!list) return;
+    hideLockTooltip();
     list.innerHTML = rows.map((r) => `
-        <button type="button" class="cc-class" role="option" data-character-id="${r.id}" aria-selected="false" tabindex="-1">
+        <button type="button" class="cc-class${subscriptionNeeded ? ' cc-locked' : ''}" role="option" data-character-id="${r.id}" aria-selected="false" tabindex="-1">
             <span class="cc-emblem">${emblemHtml(classOf(r.classId), r.name)}</span>
             <span class="cc-class-words">
-                <span class="cc-class-name">${escapeHtml(r.name)}</span>
+                <span class="cc-class-name">${subscriptionNeeded ? LOCK_ICON : ''}${escapeHtml(r.name)}</span>
                 <span class="cc-class-blurb">${escapeHtml(r.label)}</span>
             </span>
         </button>
     `).join('');
     list.querySelectorAll<HTMLElement>('.cc-class').forEach((row) => {
         row.addEventListener('click', () => selectCharacter(Number(row.dataset.characterId)));
-        row.addEventListener('dblclick', () => void play());
+        row.addEventListener('dblclick', () => { if (!subscriptionNeeded) void play(); });
+        row.addEventListener('mouseenter', () => showLockTooltip(row));
+        row.addEventListener('mouseleave', hideLockTooltip);
     });
 }
 
@@ -352,8 +405,10 @@ function updateButtons(): void {
 
     const play = byId<HTMLButtonElement>('play-button');
     if (play) {
-        play.disabled = busy || selectedCharacterId === null;
-        play.textContent = busy && mode === 'list' ? 'Entering...' : 'Play';
+        // While locked, Play is Subscribe: Manage Profile in a new tab.
+        const subscribing = subscriptionNeeded && mode === 'list';
+        play.disabled = busy || (!subscribing && selectedCharacterId === null);
+        play.textContent = subscribing ? 'Subscribe' : busy && mode === 'list' ? 'Entering...' : 'Play';
     }
     const create = byId<HTMLButtonElement>('create-button');
     if (create) {
@@ -362,7 +417,9 @@ function updateButtons(): void {
         const noClasses = catalog.classes.length === 0;
         create.disabled = busy || (selectedClassId === null && !(mode === 'create' && noClasses))
             || (mode === 'create' && !named)
-            || (mode === 'pick' && startsOver && !confirmed);
+            || (mode === 'pick' && startsOver && !confirmed)
+            // (picking the class enters the game straight after)
+            || (mode === 'pick' && subscriptionNeeded);
         create.textContent = busy && mode !== 'list' ? 'Creating...' : 'Create';
     }
     for (const id of ['new-button', 'delete-button']) {
@@ -380,6 +437,8 @@ async function run(work: () => Promise<void>): Promise<void> {
 }
 
 const play = (): Promise<void> => run(async () => {
+    // (opened before any wait, so the browser counts it as the click's own and does not block it)
+    if (subscriptionNeeded) { window.open('/manage-profile', '_blank', 'noopener'); return; }
     const row = rows.find((r) => r.id === selectedCharacterId);
     if (!row) return;
     const r = await api('/api/characters/play', { id: row.id });
@@ -547,5 +606,8 @@ byId('play-button')?.addEventListener('click', () => void play());
 byId('create-button')?.addEventListener('click', () => void create());
 byId('name-input')?.addEventListener('input', onNameInput);
 byId('starts-over-checkbox')?.addEventListener('change', updateButtons);
+// Back from subscribing in another tab: Play comes back without a reload.
+document.addEventListener('visibilitychange', () => { if (!document.hidden && characterToken) void checkSubscription(); });
 
-if (characterToken) void load();
+// (the lock is known before the characters load, so a locked guest's page never goes on to the game)
+if (characterToken) void checkSubscription().then(load);

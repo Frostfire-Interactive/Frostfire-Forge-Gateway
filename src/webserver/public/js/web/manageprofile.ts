@@ -897,6 +897,8 @@ document.getElementById('reveal-email-modal')?.addEventListener('click', (e) => 
 // ========== Subscription ==========
 interface SubscriptionInfo {
   enabled: boolean;
+  /** Subscription mode is on: off, a subscriber can still manage theirs, but nobody can start one. */
+  active: boolean;
   subscribed: boolean;
   ends: number | null;
   loginLocked: boolean;
@@ -917,13 +919,14 @@ async function fetchSubscription(): Promise<SubscriptionInfo | null> {
 }
 
 function renderSubscription(info: SubscriptionInfo) {
-  // Drawn only for a signed-in account of a game that charges.
-  document.getElementById('subscription-grid')!.classList.toggle('hidden', !info.enabled || info.guest);
+  // Drawn only for a signed-in account of a game that charges, and while subscription mode is off only for a
+  // subscriber, to manage (cancel) theirs.
+  document.getElementById('subscription-grid')!.classList.toggle('hidden', !info.enabled || info.guest || (!info.active && !info.subscribed));
 
   const badge = document.getElementById('subscription-badge')!;
   badge.textContent = info.subscribed ? 'Subscribed' : 'Not subscribed';
   badge.className = info.subscribed ? 'badge badge-on' : 'badge badge-off';
-  document.getElementById('subscribe-btn')!.classList.toggle('hidden', info.subscribed);
+  document.getElementById('subscribe-btn')!.classList.toggle('hidden', info.subscribed || !info.active);
   document.getElementById('manage-subscription-btn')!.classList.toggle('hidden', !info.subscribed);
 
   const ends = document.getElementById('subscription-ends')!;
@@ -936,10 +939,25 @@ async function loadSubscription() {
   if (!info) return;
   renderSubscription(info);
 
-  // Back from Stripe: the webhook can arrive a moment after the browser does.
-  if (new URL(window.location.href).searchParams.get('subscription') === 'success') {
+  // Back from Stripe: the gateway confirms the checkout with Stripe itself, since the webhook may never reach it
+  // (a local gateway). Failing that, the webhook can arrive a moment after the browser does.
+  const returned = new URL(window.location.href);
+  if (returned.searchParams.get('subscription') === 'success') {
+    const sessionId = returned.searchParams.get('session_id');
     window.history.replaceState(null, '', '/manage-profile');
     let current = info;
+    if (sessionId && !current.subscribed) {
+      try {
+        await fetch('/api/subscription/confirm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${getToken()}` },
+          body: JSON.stringify({ sessionId }),
+        });
+      } catch {
+        // The webhook may still come: waited on below.
+      }
+      current = (await fetchSubscription()) || current;
+    }
     for (let attempt = 0; attempt < 10 && !current.subscribed; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
       current = (await fetchSubscription()) || current;

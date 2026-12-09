@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { groundLayer, mirrorLine, posesFacingBack, reflectGids, reflectRuns, waterMask, waterPalette } from "../webserver/public/js/core/reflection.ts";
+import { groundLayer, mirrorLine, posesFacingBack, reflectGids, reflectRuns, standingFeet, standingReflected, standingTiles, waterMask, waterPalette } from "../webserver/public/js/core/reflection.ts";
 
 // layers: water at z 0, decorations at z 1, the layer sorted with the characters at z 2.5, roofs at z 3
 const cuts = [{ key: 1 }, { key: 2, player: true }, { key: 3 }];
@@ -98,5 +98,85 @@ describe("reflections", () => {
     const map = mapWith([{ name: "water", zIndex: 0, rows: [[1, 1, 1, 1], [1, 1, 1, 1]] }]);
     expect(reflectRuns(map, new Set(), 0, 0, 3, 1)).toEqual([]);
     expect(reflectRuns(map, new Set([1]), 4, 0, 7, 1)).toEqual([]);
+  });
+});
+
+describe("what stands by the water reflects too", () => {
+  const key = (tx: number, ty: number) => (ty + 32768) * 65536 + (tx + 32768);
+  /** The cells of a picture, one row a string, # a standing tile. */
+  const cellsOf = (rows: string[]) => rows.flatMap((row, ty) => [...row].flatMap((c, tx) => (c === "#" ? [key(tx, ty)] : [])));
+
+  test("a whole tree is mirrored about its trunk's foot, the sides of its crown too", () => {
+    // as the trees of the main map: the crown's sides end a row over the trunk and its roots
+    const feet = standingFeet(cellsOf([
+      ".####.",
+      "######",
+      "######",
+      "######",
+      ".#.##.",
+    ]));
+    expect(new Set(feet.values())).toEqual(new Set([5]));
+    expect(feet.size).toBe(25);
+  });
+
+  test("things that only touch keep their own foot", () => {
+    // a tree (foot 5) beside a fence running down the map (foot 10)
+    const feet = standingFeet(cellsOf([
+      "##", "##", "##", "##", "##",
+      ".#", ".#", ".#", ".#", ".#",
+    ]));
+    expect(feet.get(key(0, 0))).toBe(5);
+    expect(feet.get(key(1, 0))).toBe(10);
+    // a column on its own: its own foot; a gap in a column makes two
+    const split = standingFeet(cellsOf(["#", "#", ".", "#"]));
+    expect(split.get(key(0, 0))).toBe(2);
+    expect(split.get(key(0, 3))).toBe(4);
+  });
+
+  test("a foot is never taken from further than two rows under a stack's own, however many stacks lead down to it", () => {
+    // a slope: each column one row longer than the last
+    const feet = standingFeet(cellsOf([
+      "######",
+      ".#####",
+      "..####",
+      "...###",
+      "....##",
+      ".....#",
+    ]));
+    for (let tx = 0; tx < 6; tx++) {
+      const own = tx + 1;
+      expect(feet.get(key(tx, 0))! - own).toBeLessThanOrEqual(2);
+      expect(feet.get(key(tx, 0))).toBeGreaterThanOrEqual(own);
+    }
+  });
+
+  test("standing tiles are those of the layer sorted with the characters and the layers over it, lowest first", () => {
+    const map = mapWith([
+      { name: "water", zIndex: 0, rows: [[1, 1, 1, 1], [1, 1, 1, 1]] },
+      { name: "deco", zIndex: 1, rows: [[7, 0, 0, 0], [0, 0, 0, 0]] },
+      { name: "trees", zIndex: 2.5, rows: [[0, 8, 0, 0], [0, 9, 0, 0]] },
+      { name: "roofs", zIndex: 3, rows: [[0, 5, 0, 0], [0, 0, 0, 6]] },
+      { name: "collision", zIndex: 5, rows: [[1, 1, 1, 1], [1, 1, 1, 1]] },
+    ]);
+    const tiles = standingTiles(map, 0, 0, 3, 1);
+    expect(tiles.get(key(1, 0))).toEqual([8, 5]);
+    expect(tiles.get(key(1, 1))).toEqual([9]);
+    expect(tiles.get(key(3, 1))).toEqual([6]);
+    expect(tiles.size).toBe(3);
+    // a layer the map editor hides is left out
+    expect([...standingTiles(map, 0, 0, 3, 1, (name) => name !== "roofs").values()]).toEqual([[8], [9]]);
+    // out of the chunks loaded: nothing
+    expect(standingTiles(map, 4, 0, 7, 1).size).toBe(0);
+  });
+
+  test("only what is mirrored onto the water is drawn, grouped by foot", () => {
+    // a two-tile tree at x 0 (foot row 2) on the bank with water under it; another at x 2 with only grass under it
+    const tiles = new Map<number, number[]>([[key(0, 0), [8]], [key(0, 1), [9]], [key(2, 0), [8]], [key(2, 1), [9]]]);
+    const water = new Set([key(0, 2), key(0, 3), key(1, 2), key(1, 3)]);
+    const groups = standingReflected(tiles, water);
+    expect(groups.length).toBe(1);
+    expect(groups[0].foot).toBe(2);
+    expect(groups[0].tiles.sort((a, b) => a[2] - b[2])).toEqual([[8, 0, 0], [9, 0, 1]]);
+    expect(standingReflected(tiles, new Set())).toEqual([]);
   });
 });

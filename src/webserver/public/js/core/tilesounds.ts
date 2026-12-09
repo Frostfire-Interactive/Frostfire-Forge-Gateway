@@ -3,6 +3,7 @@ import { config } from "../web/global.js";
 import { Stepper } from "./steps.js";
 import { getSnowFootstep, getTileSnow, groundSnowNow, snowCellAt, snowGids, snowShowsAt, tileSnowRevision } from "./snowcover.js";
 import { opaqueShare } from "./tilepixels.js";
+import { tilesetKey } from "./tilesetkey.js";
 
 const GID_MASK = 0x1fffffff;
 /** the tile property that names a tile's footstep sound */
@@ -17,11 +18,8 @@ let overrides: TileSoundList = {};
 let overridesRev = 0, overridesAsked = false;
 const listeners = new Set<(list: TileSoundList) => void>();
 
-/** A tileset's key in the list: its picture's file name without the extension, in lower case ("environment"). */
-export function tilesetKey(ts: any): string {
-  const image = String(ts?.image ?? "").split(/[\\/]/).pop() ?? "";
-  return (image.replace(/\.[^.]+$/, "") || String(ts?.name ?? "")).trim().toLowerCase();
-}
+// (a tileset's key: in its own module, so the map renderers need not load this one; kept here for those that do)
+export { tilesetKey };
 
 /** The list as this client has it. */
 export function getTileSounds(): TileSoundList {

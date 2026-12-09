@@ -1,7 +1,7 @@
 import { getGL, getGeneration, type GLState } from "./context.js";
 import { tileWavesRevision, waveBitsFor } from "../tilewaves.js";
 import { SNOW_BIT, getTileSnow, snowGids, tileSnowRevision } from "../snowcover.js";
-import { tilesetKey } from "../tilesounds.js";
+import { tilesetKey } from "../tilesetkey.js";
 
 interface AnimationFrame { tileid: number; duration: number }
 

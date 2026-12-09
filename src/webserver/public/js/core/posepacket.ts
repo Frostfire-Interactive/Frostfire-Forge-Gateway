@@ -139,7 +139,9 @@ const FACINGS = ["up", "down", "left", "right", "upleft", "upright", "downleft",
 export async function faceArrival(
   player: any,
   direction: unknown,
-  changeLayeredAnimation: (animation: any, name: string) => Promise<void>
+  changeLayeredAnimation: (animation: any, name: string) => Promise<void>,
+  // (a jump the player walks on from, an admin's teleport mid-walk: walking the new way, not standing)
+  walksOn = false
 ): Promise<void> {
   try {
     const dir = typeof direction === "string" ? direction.toLowerCase() : "";
@@ -147,9 +149,10 @@ export async function faceArrival(
     player.lastDirection = dir;
     const animation = player.layeredAnimation;
     const name = animation?.currentAnimationName;
-    if (typeof name !== "string" || !/^(idle|walk)_/.test(name) || name === `idle_${dir}`) return;
+    const pose = `${walksOn ? "walk" : "idle"}_${dir}`;
+    if (typeof name !== "string" || !/^(idle|walk)_/.test(name) || name === pose) return;
     player.animation = null;
-    await changeLayeredAnimation(animation, `idle_${dir}`);
+    await changeLayeredAnimation(animation, pose);
   } catch (error) {
     console.error("Error facing an arrival:", error);
   }

@@ -754,10 +754,10 @@ async function connectThroughGateway(): Promise<WebTransport | undefined> {
     const realm = localStorage.getItem('selectedServerId');
     const tokenResponse = await fetch(realm ? `/api/gateway/connection-token?realm=${encodeURIComponent(realm)}` : '/api/gateway/connection-token');
     if (!tokenResponse.ok) {
-      // A realm that locks Log In to subscribers: realm selection says so.
+      // A realm that locks Log In to subscribers: the character page says so.
       if (tokenResponse.status === 403 && (await tokenResponse.json().catch(() => null))?.subscription) {
         subscriptionRequired = true;
-        window.location.href = '/realm-selection';
+        window.location.href = '/character';
         return undefined;
       }
       throw new Error('Failed to obtain connection token from gateway');
@@ -3732,7 +3732,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     case "MOVEXY": {
       if (data instanceof Uint8Array || data instanceof ArrayBuffer) {
         const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
-        // [u8 header][u32 id][i32 x][i32 y][u8 dir|stealth][u8 pad][u32 s][u16 ms]
+        // [u8 header][u32 id][i32 x][i32 y][u8 dir|stealth][u8 walks on][u32 s][u16 ms]
         if (bytes.length < 15) break;
 
         const DIRECTION_MAP = [
@@ -3747,6 +3747,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         const dirStealth = bytes[13];
         const direction = dirStealth & 0x0F;
         const stealth = (dirStealth >> 4) & 0x0F;
+        // A jump the mover walks on from (an admin's teleport mid-walk): 1, else 0.
+        const walksOn = bytes[14] === 1 ? 1 : 0;
         // Trailing server send time: [u32 seconds][u16 ms].
         const sentAt = bytes.length >= 21
           ? new DataView(bytes.buffer, bytes.byteOffset).getUint32(15, true) * 1000 + new DataView(bytes.buffer, bytes.byteOffset).getUint16(19, true)
@@ -3757,7 +3759,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           d: { x, y, dr: DIRECTION_MAP[direction] || "down" },
           r: 0,
           s: stealth,
-          t: sentAt
+          t: sentAt,
+          w: walksOn
         };
       }
 
@@ -3801,7 +3804,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         player.lastServerUpdate = performance.now();
         player.position.x = sx;
         player.position.y = sy;
-        if (warped) void import('./layeredAnimation.js').then(({ changeLayeredAnimation }) => faceArrival(player, moveData?.dr, changeLayeredAnimation));
+        if (warped) void import('./layeredAnimation.js').then(({ changeLayeredAnimation }) => faceArrival(player, moveData?.dr, changeLayeredAnimation, data.w === 1));
 
         if (playerId == cachedPlayerId) {
           positionText.innerText = `Position: ${player.serverPosition.x}, ${player.serverPosition.y}`;

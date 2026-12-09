@@ -80,6 +80,7 @@ const PREVIEW_HOLD = 0.6;
 const SOUND_SAVE_WAIT_MS = 6000;
 /** An audio file's name as a tile keeps it: without its extension, in lower case (the asset server finds it so). */
 const audioName = (file: string): string => file.replace(/\.[^.]+$/, "").trim().toLowerCase();
+const AUDIO_UNLISTED = "The asset server's audio files could not be listed.";
 /** The colour a sound is marked in on the palette: the same for a name every time. */
 function soundHue(sound: string): number {
   let h = 0;
@@ -188,6 +189,8 @@ class TileEditorBridge {
   /** The asset server's audio files: the name a tile keeps (no extension), and the file's name to show. */
   private audio: Array<{ value: string; label: string }> = [];
   private audioState: "none" | "loading" | "loaded" | "failed" = "none";
+  /** The list's load under way, for a picker clicked meanwhile to wait for. */
+  private audioLoad: Promise<void> | null = null;
   /** The sound chosen to give the picked tiles: null while none is, "" for no sound at all. */
   private chosenSound: string | null = null;
   private soundPickBtn!: HTMLButtonElement;
@@ -1954,7 +1957,8 @@ class TileEditorBridge {
     }
     this.soundDrag = null;
     this.isSelectingTiles = false;
-    if (view === "sounds") void this.loadAudio();
+    // (the Snow tab's footstep picker lists them too)
+    if (view === "sounds" || view === "snow") void this.loadAudio();
     if (view === "fishing") this.loadFishing();
     this.drawTileset();
     this.paintPicked();
@@ -1977,10 +1981,17 @@ class TileEditorBridge {
     this.soundLegendEl.hidden = true;
   }
 
-  /** The asset server's audio files, asked for the first time the tab is shown (once more after a failure). */
-  private async loadAudio(): Promise<void> {
-    if (this.audioState === "loading" || this.audioState === "loaded") return;
+  /** The asset server's audio files, asked for the first time a tab that lists them is shown (once more after a
+   *  failure). A load under way is the one returned. */
+  private loadAudio(): Promise<void> {
+    if (this.audioLoad) return this.audioLoad;
+    if (this.audioState === "loaded") return Promise.resolve();
     this.audioState = "loading";
+    this.audioLoad = this.fetchAudio().finally(() => (this.audioLoad = null));
+    return this.audioLoad;
+  }
+
+  private async fetchAudio(): Promise<void> {
     try {
       const res = await fetch(`${config.ASSET_SERVER_URL}/audios`);
       if (!res.ok) throw new Error(String(res.status));
@@ -2292,9 +2303,9 @@ class TileEditorBridge {
 
   /** The searchable list of the asset server's audio files, and No sound. */
   private chooseSound() {
-    if (this.audioState === "failed" || this.audioState === "none") void this.loadAudio();
     if (this.audioState !== "loaded") {
-      toast(this.audioState === "loading" ? "The audio files are still being listed. Try again in a moment." : "The asset server's audio files could not be listed.", this.audioState === "loading" ? "info" : "error");
+      // (opens once the list is in)
+      void this.loadAudio().then(() => (this.audioState === "loaded" ? this.chooseSound() : toast(AUDIO_UNLISTED, "error")));
       return;
     }
     const options = [{ value: "", label: "No sound" }, ...this.audio];
@@ -3332,9 +3343,9 @@ class TileEditorBridge {
 
   /** The searchable list of the asset server's audio files, and No sound: the pick is saved at once. */
   private chooseSnowFootstep() {
-    if (this.audioState === "failed" || this.audioState === "none") void this.loadAudio();
     if (this.audioState !== "loaded") {
-      toast(this.audioState === "loading" ? "The audio files are still being listed. Try again in a moment." : "The asset server's audio files could not be listed.", this.audioState === "loading" ? "info" : "error");
+      // (opens once the list is in)
+      void this.loadAudio().then(() => (this.audioState === "loaded" ? this.chooseSnowFootstep() : toast(AUDIO_UNLISTED, "error")));
       return;
     }
     const options = [{ value: "", label: "No sound (each tile's own)" }, ...this.audio];

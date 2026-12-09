@@ -48,6 +48,9 @@ Inside the panel, every control stands for one admin command and is checked with
 | Send message | `/broadcast` | `server.notify` or `server.*` |
 | Whitelist switch, add and remove | `/whitelist` | `admin.whitelist` or `admin.*` |
 | Subscription switches | `/subscription` | `admin.subscription` or `admin.*` |
+| Subscription mode switch | none: the panel's own action | `admin.subscription` or `admin.*` |
+| Subscription group on a player: give or take away | none: the panel's own action | `admin.subscription` or `admin.*` |
+| Stripe card: save or remove the keys | none: the panel's own action | `admin.stripe` or `admin.*` |
 | Schedule restart, Cancel restart | `/restart` | `server.restart` or `server.*` |
 | Shut down | `/shutdown` | `server.shutdown` or `server.*` |
 | Reload map | `/reloadmap` | `admin.reloadmap` or `admin.*` |
@@ -116,7 +119,7 @@ A table of everyone online, with columns Player, Level, Map, Status and Online f
 - The Show filter switches between All, Admins and Guests. A second filter limits the table to one map.
 - Up and Down move through the rows. Enter or Space opens the player.
 
-Picking a player opens a side panel with their facts (level, map, time online, connection id, or account number when offline) and six groups.
+Picking a player opens a side panel with their facts (level, map, time online, connection id, or account number when offline) and seven groups.
 
 | Group | Actions |
 | --- | --- |
@@ -124,6 +127,7 @@ Picking a player opens a side panel with their facts (level, map, time online, c
 | Moderation | Kill, Kick, Ban, Unban |
 | Chat | Whether they are muted, until when, by whom and why. Mute with a reason and a length (10 minutes to 30 days, or until lifted), and Unmute. When open reports name the player, their count and a link to the Reports page. |
 | Account | Make admin or Remove admin, and Permissions |
+| Subscription | Whether they are subscribed, until when, and whether they pay through Stripe or were given it here. Give subscription until a day (or with no end date, leaving the day empty), and Take away. Shown to admins who hold `admin.subscription`. |
 | Items | Give item: an item name with search, and an amount. It goes straight into their inventory, online or not. |
 | Trades | The player's latest 20 completed trades, newest first: who each was with, when, what they gave and what they got. Shown to admins who hold `admin.trades`. |
 
@@ -135,6 +139,8 @@ Built in limits:
 - Summon, Go to, Revive, Kill and Kick need the player to be online.
 
 **Permissions** shows the player's permissions as tick boxes. "Save ticked" sets the list to what is ticked, "Clear all" removes every permission, and below them one permission can be given or taken away on its own. You can only give out permissions you hold yourself, and you cannot change your own.
+
+**Subscription** changes apply at once, on whichever node the player is on: what needs a subscription locks or unlocks without them logging in again. A subscription given here ends at the end of the day picked, in your own time. Taking one away while Log In is locked disconnects the player. A player who pays through Stripe keeps paying: their next renewal subscribes them again and sets Stripe's dates, so cancel it in the Stripe dashboard to stop it.
 
 To change a player's stats, inventory or quests, use the [Player Editor](#/tools/player-editor).
 
@@ -190,21 +196,24 @@ Settled listings stay in the table for 30 days, then are deleted.
 
 ## Server
 
+The nodes of a cluster are listed across the top. Under them, the cards sit in two columns, each only as tall as what it holds: Status, Creatures and Whitelist on the left, and Restart or shut down, Subscriptions and Stripe on the right. On a narrow window the columns stack.
+
 | Card | Contents |
 | --- | --- |
 | Nodes | Shown in a cluster. Each node with its players, creatures awake, lag, memory and time running. A node tagged Not answering is shown from its last load report. |
 | Status | State, time running, start time, players online with the peak, memory in use and server lag |
 | Creatures | How many creatures exist, are awake and are in combat, the number of maps with creatures, and how long a typical, a slow and the slowest round of moving them takes |
 | Whitelist | The on and off switch, and a username field with "Add to whitelist" and "Remove from whitelist" |
-| Subscriptions | Shown when the server supports subscriptions. One switch per part of the game, such as Log In, Chat or Trade: switched on, that part needs a subscription. The switches are off while Stripe is not set up. |
-| Restart | "Schedule restart" and "Cancel restart" |
-| Shut down | Stops the server |
+| Subscriptions | Shown when the server supports subscriptions. First, Subscription mode: switched off, nobody is locked out of anything and nobody can start a subscription, while players already subscribed can still manage or cancel theirs. The Stripe settings and the switches below it are kept as they are. Then one switch per part of the game, such as Log In, Chat or Trade: switched on, that part needs a subscription. The switches are off while Stripe is not set up. |
+| Stripe | Shown to admins who hold `admin.stripe`. Which Stripe settings are in use: the ones saved here, or the gateway's own. Under that, side by side, the saved key's mode and last four characters, the webhook secret's last four, and the price id. Fields for the secret key, the webhook secret and the price id, with Save and Remove saved. |
+| Restart or shut down | "Schedule restart" or "Cancel restart", and "Shut down". Each asks first, and says what happens after the server stops. |
 
 Things to know:
 
 - **Whitelist.** While it is on, only the names on it can log in. Players already online stay. Turning it on puts you on the list. The switch lasts until the server restarts: the `WHITELIST` setting decides how the server starts. See [Realm Whitelist](#/engine/realm-whitelist).
 - **Restart.** Players get a 15 minute countdown, then everyone is disconnected and the server stops. Under Docker it is started again at once. Started by hand, it stays down until someone starts it.
 - **Shut down.** Players are warned, and 5 seconds later everyone is disconnected, you included, and the server stops.
+- **Stripe.** Saved keys replace the `STRIPE_` settings of the gateway's `.env` within 15 seconds, without a restart, and Remove saved goes back to them. Stripe is asked about the key and the price before anything is saved, so a wrong key, an unknown price or one that is not recurring is refused. A secret left empty keeps the one saved; the first save needs all three. The secrets are stored encrypted with a key made from `GATEWAY_GAME_SERVER_SECRET`, which the engine and the gateway must share, and are never shown again or written to a log.
 - **In a cluster.** The whitelist, a restart and a shutdown apply to every node of the realm.
 
 ## World
@@ -241,7 +250,7 @@ Each row of a loot table has an item, the fewest and most that drop, a chance in
 
 ## Confirmations
 
-Anything that cannot be taken back asks first: kick, ban, kill, the admin role, permission changes, restart, shutdown, cancelling an auction and deleting a loot table.
+Anything that cannot be taken back asks first: kick, ban, kill, the admin role, permission changes, taking a subscription away, removing the saved Stripe settings, restart, shutdown, cancelling an auction and deleting a loot table.
 
 ## Packets
 

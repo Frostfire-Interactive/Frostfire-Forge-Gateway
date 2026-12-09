@@ -1,7 +1,8 @@
 import { getAllGL } from "./context.js";
 import { tileWavesRevision, waveBitsFor, WAVE_CELL_MASK } from "../tilewaves.js";
 import { SNOW_BIT, getTileSnow, snowGids, tileSnowRevision } from "../snowcover.js";
-import { tilesetKey } from "../tilesounds.js";
+import { tilesetKey } from "../tilesetkey.js";
+import { SNOW_TEXTURE_UNITS } from "../glmap/snowmask.js";
 
 function resourcesFor(s: any) {
   let r = surfaceResources.get(s.id);
@@ -187,7 +188,7 @@ function growAtlas(s: any, res: any, cells: any) {
   res.atlasPages = pages;
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, next);
-  gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT_OFFSET);
+  gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, next);
   return true;
 }
@@ -287,7 +288,7 @@ function ensureTiles(s: any, res: any, gids: any) {
     return;
   const gl = s.gl;
   const prevUnit = gl.getParameter(gl.ACTIVE_TEXTURE);
-  gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT_OFFSET);
+  gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
   if (pending.length > 0)
     packTiles(s, res, pending);
   let minGid = Infinity, maxGid = -Infinity;
@@ -460,7 +461,14 @@ function releaseAllChunks(s: any) {
     s.gl.deleteTexture(entry.texture);
   chunks.clear();
 }
-const ATLAS_PAGE_SIZE = 1024, UPLOAD_UNIT_OFFSET = 4;
+const ATLAS_PAGE_SIZE = 1024;
+/** The last unit the tile program's own samplers read (uChunkBelow: index.ts useTileProgram). */
+const LAST_TILE_UNIT = 3;
+/**
+ * The unit tiles are uploaded on: one no sampler of the tile program reads. On a unit it reads, the remap (an integer
+ * texture) is left where that sampler expects another kind, and every tile draw then fails (the snow mask's unit 4 did).
+ */
+const UPLOAD_UNIT = Math.max(LAST_TILE_UNIT, ...SNOW_TEXTURE_UNITS) + 1;
 let mapSource: any = null, stagingCanvas: any = null, stagingCtx: any = null;
 const surfaceResources: Map<any, any> = new Map();
 const chunkTiles: WeakMap<any, any> = new WeakMap();

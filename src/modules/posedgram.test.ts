@@ -362,6 +362,19 @@ describe("facing an arrival", () => {
     expect(p.layeredAnimation.currentAnimationName).toBe("idle_down");
   });
 
+  test("a jump the player walks on from (an admin's teleport mid-walk) keeps them walking, the new way", async () => {
+    const p: any = { lastDirection: "up", layeredAnimation: { currentAnimationName: "walk_up" } };
+    await faceArrival(p, "left", change, true);
+    expect(p.lastDirection).toBe("left");
+    expect(p.layeredAnimation.currentAnimationName).toBe("walk_left");
+  });
+
+  test("the client reads the walk-on mark from the position packet's spare byte and passes it on", () => {
+    const socket = readFileSync(join(import.meta.dir, "../webserver/public/js/core/socket.ts"), "utf8").replace(/\r\n/g, "\n");
+    expect(socket).toContain("const walksOn = bytes[14] === 1 ? 1 : 0;");
+    expect(socket).toContain("faceArrival(player, moveData?.dr, changeLayeredAnimation, data.w === 1)");
+  });
+
   test("no direction, or one that is not one of the eight, changes nothing; nor does a pose that is not a walk or a stand", async () => {
     const p: any = { lastDirection: "up", layeredAnimation: { currentAnimationName: "idle_up" } };
     await faceArrival(p, undefined, change);

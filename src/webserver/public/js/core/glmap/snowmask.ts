@@ -7,12 +7,14 @@
 // once when the cells change instead of for every px drawn: a phone's graphics card would feel that.
 
 import { GID_MASK, SNOW_LOOK_HEIGHT, SNOW_LOOK_WIDTH, SNOW_NOISE_SIZE, getTileSnow, snowBareShares, snowBareSides, snowCellData, snowCells, snowGids, snowGroundColors, snowLookTable, SNOW_SIDES_ALL, snowNoise, tileSnowRevision } from "../snowcover.js";
-import { tilesetKey } from "../tilesounds.js";
+import { tilesetKey } from "../tilesetkey.js";
 import { opaqueColors, opaqueGrid } from "../tilepixels.js";
 
 /** The texture units the mask, the patches' noise, the tile each cell's snow lies on, the colours' look, the cells'
  *  data and the marked tiles' ground colours are read from (the tile program uses 0 to 3). */
 const SNOW_UNIT = 4, NOISE_UNIT = 5, TOP_UNIT = 6, LOOK_UNIT = 7, CELL_UNIT = 8, GROUND_UNIT = 9;
+/** All of them: a renderer that binds textures for its own work keeps off these (glmap-mobile resources.ts UPLOAD_UNIT). */
+export const SNOW_TEXTURE_UNITS = [SNOW_UNIT, NOISE_UNIT, TOP_UNIT, LOOK_UNIT, CELL_UNIT, GROUND_UNIT];
 /** While a tile's picture is not there to read yet, the colours' look is worked out again this often. */
 const LOOK_RETRY_MS = 500;
 /** The noise's size in texels: made once, kept for the page's life. */

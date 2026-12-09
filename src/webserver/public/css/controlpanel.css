@@ -386,3 +386,14 @@ button.cp-bar-row:hover .cp-bar-fill { filter: brightness(1.2); }
   .tl-page { padding: var(--s-3) var(--s-4) var(--s-6); }
   .tl-topbar { height: 48px; padding: 0 var(--s-4); }
 }
+
+/* The Server page: the cluster's nodes across the top, then two columns of cards, each card only as tall as what it
+   holds (paired on the twelve-column grid, a short card stood as tall as the one beside it). */
+.cp-server { display: flex; flex-direction: column; gap: var(--s-4); }
+.cp-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-4); align-items: start; }
+.cp-column { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+@media (max-width: 899px) {
+  .cp-columns { grid-template-columns: minmax(0, 1fr); }
+}
+/* (the Stripe form, set off from what is saved above it) */
+.cp-stripe-form { margin-top: var(--s-4); padding-top: 14px; border-top: 1px solid var(--border); }

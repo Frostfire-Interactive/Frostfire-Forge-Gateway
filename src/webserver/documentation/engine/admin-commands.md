@@ -386,7 +386,7 @@ Warns every player, waits 5 seconds, closes every connection, waits for the data
 /subscription unlock <id>
 ```
 
-`list` says whether subscriptions are on and which features are locked for players who are not subscribed, then lists every lock id. `lock` and `unlock` change one lock. An id that is not a lock answers with the usage line.
+`list` says whether subscriptions are on (off when the gateway has no Stripe settings, or when Subscription mode is switched off in the Control Panel) and which features are locked for players who are not subscribed, then lists every lock id. `lock` and `unlock` change one lock. An id that is not a lock answers with the usage line.
 
 ```text title="Example"
 /subscription lock trade

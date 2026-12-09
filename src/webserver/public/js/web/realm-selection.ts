@@ -222,11 +222,8 @@ function renderServers(): void {
     });
 }
 
-let isGuestAccount = false;
-async function showSubscriptionNeeded(): Promise<boolean> {
-    const notice = document.getElementById('subscription-needed');
-    let needed = false;
-    let guest = false;
+/** Whether the account is a guest, and whether the realm's Log In lock keeps it out until it subscribes. */
+async function accountState(): Promise<{ guest: boolean; locked: boolean }> {
     try {
         const response = await fetch('/api/subscription', {
             headers: { 'Authorization': `Bearer ${token}` },
@@ -234,29 +231,19 @@ async function showSubscriptionNeeded(): Promise<boolean> {
         });
         if (response.ok) {
             const info = await response.json();
-            needed = !!info.loginLocked;
-            guest = !!info.guest;
+            return { guest: !!info.guest, locked: !!info.loginLocked };
         }
     } catch {
         // Not knowing is not a reason to keep a player out: the game decides.
     }
-    isGuestAccount = guest;
-    notice?.classList.toggle('show', needed);
-    // A guest cannot subscribe, so there is nowhere for the button to lead.
-    document.getElementById('subscribe-button')?.classList.toggle('hidden', guest);
-    return needed;
+    return { guest: false, locked: false };
 }
-
-document.getElementById('subscribe-button')?.addEventListener('click', () => {
-    window.location.href = '/manage-profile';
-});
 
 document.querySelector('.back-button')?.addEventListener('click', () => {
     location.href = '/';
 });
 
 async function continueToGame(serverId: string | null): Promise<void> {
-    if (await showSubscriptionNeeded()) return;
     if (serverId) {
 
         localStorage.setItem('selectedServerId', serverId);
@@ -264,7 +251,9 @@ async function continueToGame(serverId: string | null): Promise<void> {
 
         localStorage.removeItem('selectedServerId');
     }
-    window.location.href = !isGuestAccount || await characterNeeded() ? '/character' : '/game';
+    // A locked account goes on to the character page too, which says a subscription is needed to play.
+    const account = await accountState();
+    window.location.href = !account.guest || account.locked || await characterNeeded() ? '/character' : '/game';
 }
 
 let characterNeededOnce: Promise<boolean> | null = null;
@@ -314,4 +303,3 @@ function startAutoRefresh(): void {
 updateRefreshTimestamp();
 loadServers();
 startAutoRefresh();
-if (token) void showSubscriptionNeeded();

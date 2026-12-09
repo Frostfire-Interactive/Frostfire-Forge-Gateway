@@ -39,6 +39,7 @@ import {
   setMapVisible as setMapVisibleMobile,
 } from './glmap-mobile/index.js';
 import { MOBILE_RENDERER } from './renderpath.js';
+import { clearGameCanvas } from './gamecanvas.js';
 import { renderLoot, renderLootInteractionHint } from './loot.js';
 import { renderSkeletons } from './skeletons.js';
 import { isSelfDead, isReleaseHidden, tickDeathOffer, tickReleaseCinematic, tickCorpseMarker, tickDeathWisps, tickGraveyardOffer } from './death.js';
@@ -1476,14 +1477,7 @@ function animationLoop() {
     chunkLoadThrottle = 0;
   }
 
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!MOBILE_RENDERER) {
-    ctx.fillStyle = "#000000";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-  }
-  ctx.restore();
+  clearGameCanvas(ctx);
   applyWorldTransform(ctx, now);
   ctx.imageSmoothingEnabled = false;
 

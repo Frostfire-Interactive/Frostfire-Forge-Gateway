@@ -11,7 +11,7 @@ import { generateQRDataUri } from "../services/qrcode";
 import { getInternalServerOptions, serverFetch, getInternalBaseUrl } from "../modules/https_servers";
 import { getDocsManifest, getDocsPage, getDocsSearchIndex } from "../services/docs";
 import { DOCS_ENABLED, docsNotFound } from "../modules/docs_switch";
-import { startSubscriptions, getSubscriptionInfo, createCheckout, createPortal, processStripeWebhook, type Reply } from "../systems/subscription";
+import { startSubscriptions, getSubscriptionInfo, createCheckout, confirmCheckout, createPortal, processStripeWebhook, type Reply } from "../systems/subscription";
 import { RateLimit, tooMany } from "../modules/ratelimit";
 import { accountsOnly } from "../modules/accountsonly";
 import { HerdSpread, fetchGatewayRoute, pickRegionNode as pickNode, savedPointOf, type SavedPoint } from "./regionpick";
@@ -565,6 +565,9 @@ const routes = {
   "/api/subscription/checkout": {
     POST: async (req: Request) => handleSubscriptionCheckout(req),
   },
+  "/api/subscription/confirm": {
+    POST: async (req: Request) => handleSubscriptionConfirm(req),
+  },
   "/api/subscription/portal": {
     POST: async (req: Request) => handleSubscriptionPortal(req),
   },
@@ -686,6 +689,7 @@ Bun.serve({
       "/api/characters/name": routes["/api/characters/name"],
       "/api/characters/delete": routes["/api/characters/delete"],
       "/api/subscription/checkout": routes["/api/subscription/checkout"],
+      "/api/subscription/confirm": routes["/api/subscription/confirm"],
       "/api/subscription/portal": routes["/api/subscription/portal"],
       "/api/stripe/webhook": routes["/api/stripe/webhook"],
       "/api/2fa/status": routes["/api/2fa/status"],
@@ -1267,6 +1271,14 @@ async function handleSubscriptionCheckout(req: Request) {
   const auth = await requireAuth(req);
   if (!('username' in auth)) return auth;
   return subscriptionReply(await createCheckout(auth.username));
+}
+
+/** Back from Stripe: the checkout's id, for the gateway to confirm with Stripe (the webhook may never come). */
+async function handleSubscriptionConfirm(req: Request) {
+  const auth = await requireAuth(req);
+  if (!('username' in auth)) return auth;
+  const body = await req.json().catch(() => null);
+  return subscriptionReply(await confirmCheckout(auth.username, typeof body?.sessionId === "string" ? body.sessionId : ""));
 }
 
 async function handleSubscriptionPortal(req: Request) {

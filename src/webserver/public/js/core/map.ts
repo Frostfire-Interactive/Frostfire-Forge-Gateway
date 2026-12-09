@@ -1,7 +1,7 @@
 import { canvas, ctx, progressBar, loadingScreen } from "../core/ui";
 import { recordChunkLoadTime, clearChunkTracking } from "./renderer.js";
 import pako from "../libs/pako.js";
-import { config } from "../web/global.js";
+import { computeLayerCuts } from "./layercuts.js";
 import { setMap } from "./glmap/index.js";
 import { setMap as setMapMobile } from "./glmap-mobile/index.js";
 import { MOBILE_RENDERER } from "./renderpath.js";
@@ -9,53 +9,10 @@ import { applyWorldTransform } from "./worldzoom.js";
 import { frameSize } from "./cutsceneframe.js";
 import { zonesLoaded } from "./areazones.js";
 
-const PLAYER_Z_INDEX = config?.PLAYER_Z_INDEX;
 declare global {
   interface Window {
     mapData?: any;
   }
-}
-
-export interface LayerCut {
-  key: number;
-  shadowZ: number | null;
-  player: boolean;
-}
-
-export function computeLayerCuts(layers: Array<{ name: string; zIndex: number }>): LayerCut[] {
-  const shadowNames: string[] | null = window.mapData?.shadowLayerNames || null;
-  const shadowNameSet = new Set((shadowNames || []).map((n) => n.toLowerCase()));
-  const shadowZs = new Set<number>();
-  for (const l of layers) {
-    if (l.name && shadowNameSet.has(l.name.toLowerCase())) shadowZs.add(Number(l.zIndex));
-  }
-  const renderedZs: number[] = [];
-  for (const l of layers) {
-    const name = l.name ? l.name.toLowerCase() : '';
-    if (name.includes('collision') || name.includes('nopvp') || name.includes('no-pvp') || name.includes('shadow')) continue;
-    if (shadowNameSet.has(name)) continue;
-    renderedZs.push(Number(l.zIndex));
-  }
-
-  const cuts: LayerCut[] = [...shadowZs].map((z) => {
-    let prevZ = -Infinity;
-    for (const rz of renderedZs) {
-      if (rz < z && rz > prevZ) prevZ = rz;
-    }
-    const key = prevZ === -Infinity ? z - 0.5 : prevZ - 0.5;
-    return { key, shadowZ: z, player: false };
-  });
-  // Player cut sits just below PLAYER_Z_INDEX so tiles at PLAYER_Z_INDEX render above players.
-  cuts.push({ key: Number(PLAYER_Z_INDEX) - 0.5, shadowZ: null, player: true });
-  // On equal keys, shadows draw before the player pass.
-  cuts.sort((a, b) => a.key - b.key || (a.player ? 1 : 0) - (b.player ? 1 : 0));
-  return cuts;
-}
-
-export function segmentIndexForZ(z: number, cuts: LayerCut[]): number {
-  let i = 0;
-  while (i < cuts.length && z > cuts[i].key) i++;
-  return i;
 }
 
 interface ChunkData {

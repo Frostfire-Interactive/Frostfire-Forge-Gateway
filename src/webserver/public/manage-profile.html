@@ -77,7 +77,7 @@
                 <div id="profile-content" class="hidden">
 
                     <div id="security-banner" class="security-banner hidden">
-                        <strong>Your account is not protected by two-factor authentication.</strong> Enable at least one method above to secure your account.
+                        <strong>Your account is not protected by two-factor authentication.</strong> Turn on <em>Required at sign-in</em> for at least one method: email, an authenticator app or a security key.
                     </div>
 
                     <div class="profile-card">
@@ -107,6 +107,7 @@
                         </div>
                     </div>
 
+                    <h2 class="section-title">Sign-in</h2>
                     <div class="card-grid">
                         <div class="setting-card">
                             <div class="card-header">
@@ -118,14 +119,16 @@
                                 <label for="new-email">New Email</label>
                                 <input type="email" id="new-email" placeholder="your@email.com" spellcheck="false" autocomplete="off">
                             </div>
-                            <button type="button" id="change-email-btn" class="btn">Update Email</button>
-                            <div id="email-message"></div>
+                            <div class="card-foot">
+                                <button type="button" id="change-email-btn" class="btn">Update Email</button>
+                                <div id="email-message"></div>
+                            </div>
                         </div>
 
                         <div class="setting-card">
                             <h3>Password</h3>
                             <p class="desc">Must be 8-20 characters with at least one uppercase letter, one lowercase letter, one number, and one special character (!@#$%^&amp;*...).</p>
-                            <form autocomplete="on">
+                            <form class="card-form" autocomplete="on">
                             <div class="form-group">
                                 <label for="current-password">Current Password</label>
                                 <input type="password" id="current-password" placeholder="Current password" spellcheck="false" autocomplete="current-password">
@@ -141,12 +144,15 @@
                                 <label for="confirm-password">Confirm Password</label>
                                 <input type="password" id="confirm-password" placeholder="Confirm new password" spellcheck="false" autocomplete="new-password">
                             </div>
-                            <button type="submit" id="change-password-btn" class="btn">Update Password</button>
-                            <div id="password-message"></div>
+                            <div class="card-foot">
+                                <button type="submit" id="change-password-btn" class="btn">Update Password</button>
+                                <div id="password-message"></div>
+                            </div>
                             </form>
                         </div>
                     </div>
 
+                    <h2 class="section-title">Two-factor authentication</h2>
                     <div class="card-grid">
                         <div class="setting-card">
                             <div class="card-header">
@@ -154,12 +160,14 @@
                                 <label class="require-toggle"><span>Required at sign-in</span><input type="checkbox" class="card-header-checkbox" id="require-totp" data-method="totp" title="Required for sign-in"></label>
                             </div>
                             <p class="desc">Use an authenticator app to generate verification codes for two-factor authentication.</p>
-                            <div class="row-actions">
-                                <span id="totp-badge" class="badge badge-off">Disabled</span>
-                                <button type="button" id="totp-enable-btn" class="btn-outline">Set Up</button>
-                                <button type="button" id="totp-disable-btn" class="btn-outline btn-outline-danger hidden">Disable</button>
+                            <div class="card-foot">
+                                <div class="row-actions">
+                                    <span id="totp-badge" class="badge badge-off">Disabled</span>
+                                    <button type="button" id="totp-enable-btn" class="btn-outline">Set Up</button>
+                                    <button type="button" id="totp-disable-btn" class="btn-outline btn-outline-danger hidden">Disable</button>
+                                </div>
+                                <div id="totp-message"></div>
                             </div>
-                            <div id="totp-message"></div>
                         </div>
 
                         <div class="setting-card">
@@ -174,22 +182,20 @@
                             <div id="webauthn-keys-list">
                                 <div class="empty-note">No security keys registered</div>
                             </div>
-                            <button type="button" id="webauthn-add-btn" class="btn-outline">Add Key</button>
-                            <div id="webauthn-message"></div>
+                            <div class="card-foot">
+                                <button type="button" id="webauthn-add-btn" class="btn-outline">Add Key</button>
+                                <div id="webauthn-message"></div>
+                            </div>
                         </div>
                     </div>
 
-                    <div id="subscription-grid" class="card-grid hidden">
-                        <div class="setting-card">
-                            <div class="card-header">
-                                <h3>Subscription</h3>
-                                <span id="subscription-badge" class="badge badge-off">Not subscribed</span>
-                            </div>
-                            <div class="row-actions">
-                                <button type="button" id="subscribe-btn" class="btn">Subscribe</button>
-                                <button type="button" id="manage-subscription-btn" class="btn-outline hidden">Manage</button>
-                                <span id="subscription-ends" class="subscription-ends hidden"></span>
-                            </div>
+                    <div id="subscription-grid" class="subscription-bar setting-card hidden">
+                        <h3>Subscription</h3>
+                        <span id="subscription-badge" class="badge badge-off">Not subscribed</span>
+                        <span id="subscription-ends" class="subscription-ends hidden"></span>
+                        <div class="row-actions subscription-actions">
+                            <button type="button" id="subscribe-btn" class="btn">Subscribe</button>
+                            <button type="button" id="manage-subscription-btn" class="btn-outline hidden">Manage</button>
                         </div>
                     </div>
 

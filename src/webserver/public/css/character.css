@@ -274,6 +274,38 @@ body.character-page::before {
     color: var(--cc-gold-light);
 }
 
+/* A character the realm's Log In lock keeps out until the account subscribes: red, with a padlock. */
+.cc-class.cc-locked .cc-class-name,
+.cc-class.cc-locked.selected .cc-class-name {
+    color: #ff6b5e;
+}
+
+.cc-lock {
+    display: inline-block;
+    width: 0.85em;
+    height: 0.85em;
+    margin-right: 6px;
+    vertical-align: -0.05em;
+    filter: drop-shadow(1px 1px 0 var(--cc-bar));
+}
+
+.cc-tooltip {
+    position: fixed;
+    z-index: 50;
+    max-width: 260px;
+    padding: 8px 12px;
+    background: var(--cc-bar);
+    border: 1px solid var(--cc-edge-light);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    color: var(--cc-cream);
+    font-size: 0.85rem;
+    pointer-events: none;
+}
+
+.cc-tooltip[hidden] {
+    display: none;
+}
+
 .cc-class-blurb {
     overflow: hidden;
     text-overflow: ellipsis;

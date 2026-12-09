@@ -1,6 +1,8 @@
 // Reflections: tiles the map editor's Reflect tab marks (still water, ice, polished floors) mirror whoever stands over
-// them. Each frame the characters are drawn upside down about their feet into a layer of their own, tinted and rippled,
-// and that layer is shown on the cells whose top ground tile (the map's layers under the characters) reflects.
+// them, and what stands beside them (trees, rocks, walls: the tiles on the layer sorted with the characters and the
+// layers over them). Each frame the characters are drawn upside down about their feet, and the standing tiles about
+// their object's foot, into a layer of their own, tinted and rippled, and that layer is shown on the cells whose top
+// ground tile (the map's layers under the characters) reflects.
 
 import { getVisibleLayersSorted, layersInPose } from "./layeredAnimation.js";
 import { tilePixels } from "./tilepixels.js";
@@ -107,6 +109,124 @@ export function reflectRuns(map: any, gids: Set<number>, x0: number, y0: number,
   return runs;
 }
 
+/** How many rows lower than its own foot a stack of standing tiles takes the foot of one beside it: the sides of a tree's
+ *  crown end a row or two over its trunk, and are mirrored about the trunk's foot with it. */
+const FOOT_REACH = 2;
+
+/**
+ * The foot (the tile row under the last tile) each standing cell (by cellKey) is mirrored about. A column's unbroken
+ * stack of standing tiles has its own foot, as the y-sort's (glmap's objectBase), or the lowest foot of a stack beside it
+ * that it overlaps, no more than FOOT_REACH rows lower. So the whole of a tree is mirrored about one line, while two
+ * things that only touch, a row of fence beside a tree, keep their own.
+ */
+export function standingFeet(standing: Iterable<number>): Map<number, number> {
+  const rows = new Map<number, number[]>();
+  for (const k of standing) {
+    const tx = (k % 65536) - 32768, ty = Math.floor(k / 65536) - 32768;
+    let list = rows.get(tx);
+    if (!list) rows.set(tx, list = []);
+    list.push(ty);
+  }
+  type Stack = { top: number; bottom: number; foot: number };
+  const stacks = new Map<number, Stack[]>();
+  for (const [tx, list] of rows) {
+    list.sort((a, b) => a - b);
+    const out: Stack[] = [];
+    for (const ty of list) {
+      const last = out[out.length - 1];
+      if (last && ty === last.bottom + 1) last.bottom = ty;
+      else if (!last || ty > last.bottom) out.push({ top: ty, bottom: ty, foot: 0 });
+    }
+    for (const s of out) s.foot = s.bottom + 1;
+    stacks.set(tx, out);
+  }
+  // (a foot only ever moves down, and no further than FOOT_REACH under its stack: this settles)
+  for (let pass = 0, moved = true; moved && pass < 64; pass++) {
+    moved = false;
+    for (const [tx, list] of stacks) {
+      for (const s of list) {
+        for (const side of [stacks.get(tx - 1), stacks.get(tx + 1)]) {
+          for (const t of side ?? []) {
+            if (t.top > s.bottom || t.bottom < s.top) continue;
+            if (t.foot > s.foot && t.foot - (s.bottom + 1) <= FOOT_REACH) {
+              s.foot = t.foot;
+              moved = true;
+            }
+          }
+        }
+      }
+    }
+  }
+  const feet = new Map<number, number>();
+  for (const [tx, list] of stacks) for (const s of list) for (let ty = s.top; ty <= s.bottom; ty++) feet.set(cellKey(tx, ty), s.foot);
+  return feet;
+}
+
+/**
+ * The standing tiles (on the layer sorted with the characters and the layers over them: trees, rocks, walls, roofs) of
+ * the cells from `x0,y0` to `x1,y1`, by cellKey: each cell's gids, the lowest layer first. Layers never drawn, and those
+ * the map editor hides (`visible`), are left out.
+ */
+export function standingTiles(map: any, x0: number, y0: number, x1: number, y1: number, visible?: ((name: string) => boolean) | null): Map<number, number[]> {
+  const out = new Map<number, number[]>();
+  const size = Number(map?.chunkSize) || 0;
+  if (!size || !map?.loadedChunks) return out;
+  const cuts: LayerCut[] = map.layerCuts || [];
+  for (let cy = Math.floor(y0 / size); cy <= Math.floor(y1 / size); cy++) {
+    for (let cx = Math.floor(x0 / size); cx <= Math.floor(x1 / size); cx++) {
+      const chunk: any = map.loadedChunks.get(`${cx}-${cy}`);
+      if (!chunk?.layers) continue;
+      const w = Number(chunk.width) || size, h = Number(chunk.height) || size;
+      const layers = chunk.layers
+        .filter((l: any) => l?.data && !hiddenLayer(l.name) && !groundLayer(Number(l.zIndex) || 0, cuts) && (!visible || visible(l.name)))
+        .sort((p: any, q: any) => (Number(p.zIndex) || 0) - (Number(q.zIndex) || 0));
+      if (!layers.length) continue;
+      const ax = Math.max(x0, cx * size), bx = Math.min(x1, cx * size + w - 1);
+      const ay = Math.max(y0, cy * size), by = Math.min(y1, cy * size + h - 1);
+      for (let ty = ay; ty <= by; ty++) {
+        for (let tx = ax; tx <= bx; tx++) {
+          const i = (ty - cy * size) * w + (tx - cx * size);
+          let gids: number[] | null = null;
+          for (const l of layers) {
+            const gid = l.data[i] & GID_MASK;
+            if (gid) (gids ??= []).push(gid);
+          }
+          if (gids) out.set(cellKey(tx, ty), gids);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Where a gid's tile is in its tileset's picture, for the current map's tilesets (null: its picture is not there yet). */
+type TileArt = { img: CanvasImageSource; sx: number; sy: number; w: number; h: number };
+let artFor: { tilesets: any; art: Map<number, TileArt> } = { tilesets: null, art: new Map() };
+function tileArt(gid: number): TileArt | null {
+  const map = window.mapData;
+  const tilesets: any[] = map?.tilesets ?? [];
+  if (artFor.tilesets !== map?.tilesets) artFor = { tilesets: map?.tilesets, art: new Map() };
+  const known = artFor.art.get(gid);
+  if (known) return known;
+  let index = -1;
+  for (let i = 0; i < tilesets.length; i++) {
+    const first = Number(tilesets[i]?.firstgid) || 0;
+    if (first <= gid && (index < 0 || first > Number(tilesets[index].firstgid))) index = i;
+  }
+  const ts = tilesets[index];
+  const img: any = ts ? map?.images?.[index] : null;
+  if (!img || (!(img instanceof HTMLCanvasElement) && !img.complete)) return null;
+  const w = Number(ts.tilewidth) || 16, h = Number(ts.tileheight) || 16;
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  const perRow = Math.floor((Number(ts.imagewidth) || iw) / w) || 1;
+  const local = gid - Number(ts.firstgid);
+  const sx = (local % perRow) * w, sy = Math.floor(local / perRow) * h;
+  if (sx + w > iw || sy + h > ih) return null;
+  const art = { img, sx, sy, w, h };
+  artFor.art.set(gid, art);
+  return art;
+}
+
 /** One who is mirrored: their sprite (layered, or one picture), where it is centred, its scale, and the line of its feet. */
 export interface Mirrored { anim: any; image?: HTMLImageElement | null; x: number; y: number; scale: number; feet: number }
 
@@ -123,8 +243,32 @@ const SCAN_MARGIN = 8, SCAN_GRID = 16;
 /** The reflections are drawn here side by side, then rippled into `rippled`, cut to the water, and shown. */
 let scratch: HTMLCanvasElement | null = null;
 let rippled: HTMLCanvasElement | null = null;
-let cells: { key: string; at: number; path: Path2D | null; set: Set<number>; mask: HTMLCanvasElement | null; mx: number; my: number; mpx: number; mpy: number } =
-  { key: "", at: 0, path: null, set: new Set(), mask: null, mx: 0, my: 0, mpx: 1, mpy: 1 };
+/** The standing tiles whose reflection falls on the cells, by the foot they are mirrored about (world px): each one's
+ *  gid and the cell it is in. */
+type StandingGroup = { foot: number; tiles: Array<[number, number, number]> };
+let cells: { key: string; at: number; path: Path2D | null; set: Set<number>; mask: HTMLCanvasElement | null; mx: number; my: number; mpx: number; mpy: number; standing: StandingGroup[] } =
+  { key: "", at: 0, path: null, set: new Set(), mask: null, mx: 0, my: 0, mpx: 1, mpy: 1, standing: [] };
+
+/**
+ * The standing tiles of the cells from `x0,y0` to `x1,y1` whose reflection, mirrored about their foot (standingFeet),
+ * falls on a reflective cell of `set`, grouped by that foot (tile rows).
+ */
+export function standingReflected(tiles: Map<number, number[]>, set: Set<number>): Array<{ foot: number; tiles: Array<[number, number, number]> }> {
+  const feet = standingFeet(tiles.keys());
+  const groups = new Map<number, Array<[number, number, number]>>();
+  for (const [k, gids] of tiles) {
+    const foot = feet.get(k);
+    if (foot === undefined) continue;
+    const tx = (k % 65536) - 32768, ty = Math.floor(k / 65536) - 32768;
+    // (the row it is mirrored onto, and the one under it for a tile taller than its cell)
+    const row = 2 * foot - ty - 1;
+    if (!set.has(cellKey(tx, row)) && !set.has(cellKey(tx, row + 1))) continue;
+    let list = groups.get(foot);
+    if (!list) groups.set(foot, list = []);
+    for (const gid of gids) list.push([gid, tx, ty]);
+  }
+  return [...groups].map(([foot, list]) => ({ foot, tiles: list }));
+}
 /** A cell as one number, for the set of reflective cells. */
 const cellKey = (tx: number, ty: number): number => (ty + 32768) * 65536 + (tx + 32768);
 let gidsFor: { tilesets: any; rev: number; gids: Set<number> } = { tilesets: null, rev: -1, gids: new Set() };
@@ -427,7 +571,7 @@ function waterMaskCanvas(map: any, gids: Set<number>, set: Set<number>, x0: numb
 
 export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrored[], keyOf: (ts: any) => string, now = performance.now()): void {
   const map = window.mapData;
-  if (!map || !mirrored.length) return;
+  if (!map) return;
   const gids = gidsHere(keyOf);
   if (!gids.size) return;
 
@@ -453,7 +597,10 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
         for (let tx = from; tx <= to; tx++) set.add(cellKey(tx, ty));
       }
     }
-    cells = { key, at: now, path, set, mask: path ? waterMaskCanvas(map, gids, set, x0, y0, x1, y1, tw, th) : null, mx: x0 * tw, my: y0 * th, mpx: 1, mpy: 1 };
+    const editor = (window as any).tileEditor;
+    const visible = editor?.isActive && typeof editor.isLayerVisible === "function" ? (name: string) => editor.isLayerVisible(name) : null;
+    const standing = path ? standingReflected(standingTiles(map, x0, y0, x1, y1, visible), set).map((g) => ({ foot: g.foot * th, tiles: g.tiles })) : [];
+    cells = { key, at: now, path, set, mask: path ? waterMaskCanvas(map, gids, set, x0, y0, x1, y1, tw, th) : null, mx: x0 * tw, my: y0 * th, mpx: 1, mpy: 1, standing };
     cells.mpx = tw % MASK_PX === 0 ? MASK_PX : 1;
     cells.mpy = th % MASK_PX === 0 ? MASK_PX : 1;
   }
@@ -480,8 +627,59 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
   // the look-up.
   const row = Math.max(1, Math.round(Math.abs(m.d)));
   const sway = RIPPLE_PX * row;
-  const shown: Array<{ who: Mirrored; parts: Array<[CanvasImageSource, number, number, number, number]>; line: number; dx0: number; dy0: number; w: number; h: number; slot: number }> = [];
+  // Each slot's drawing, into the canvas set to world px (the slot's rect at its own place), mirrored as it is drawn.
+  const shown: Array<{ paint: (r: CanvasRenderingContext2D) => void; dx0: number; dy0: number; w: number; h: number; slot: number }> = [];
   let width = 0, height = 0;
+
+  // The standing tiles (trees, rocks, walls) first, in one slot of their own: whoever stands in front of them is nearer
+  // the water, so their reflection lies over the tiles'. Each tile is mirrored about its object's foot.
+  if (cells.standing.length) {
+    const vw0 = Math.min(vx0, vx1), vw1 = Math.max(vx0, vx1), vh0 = Math.min(vy0, vy1), vh1 = Math.max(vy0, vy1);
+    const groups: Array<{ foot: number; draws: Array<[TileArt, number, number]> }> = [];
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    for (const g of cells.standing) {
+      const draws: Array<[TileArt, number, number]> = [];
+      for (const [gid, tx, ty] of g.tiles) {
+        const art = tileArt(gid);
+        if (!art) continue;
+        // (a tile taller or wider than its cell stands on the cell's bottom left, as in Tiled)
+        const x = tx * tw, y = (ty + 1) * th - art.h;
+        const my0 = 2 * g.foot - (y + art.h), my1 = 2 * g.foot - y;
+        if (x + art.w < vw0 || x > vw1 || my1 < vh0 || my0 > vh1) continue;
+        draws.push([art, x, y]);
+        left = Math.min(left, x);
+        right = Math.max(right, x + art.w);
+        top = Math.min(top, my0);
+        bottom = Math.max(bottom, my1);
+      }
+      if (draws.length) groups.push({ foot: g.foot, draws });
+    }
+    if (groups.length) {
+      // its rect on the canvas, in whole device px, no bigger than the canvas
+      const dx0 = Math.max(-sway, Math.floor(Math.min(m.a * left + m.e, m.a * right + m.e)) - sway);
+      const dx1 = Math.min(canvas.width + sway, Math.ceil(Math.max(m.a * left + m.e, m.a * right + m.e)) + sway);
+      const dy0 = Math.max(0, Math.floor(Math.min(m.d * top + m.f, m.d * bottom + m.f)));
+      const dy1 = Math.min(canvas.height, Math.ceil(Math.max(m.d * top + m.f, m.d * bottom + m.f)));
+      const w = dx1 - dx0, h = dy1 - dy0;
+      if (w > 0 && h > 0) {
+        shown.push({
+          paint: (r) => {
+            for (const g of groups) {
+              r.save();
+              r.translate(0, 2 * g.foot);
+              r.scale(1, -1);
+              for (const [art, x, y] of g.draws) r.drawImage(art.img, art.sx, art.sy, art.w, art.h, x, y, art.w, art.h);
+              r.restore();
+            }
+          },
+          dx0, dy0, w, h, slot: width,
+        });
+        width += w;
+        height = Math.max(height, h);
+      }
+    }
+  }
+
   for (const who of mirrored) {
     let { parts, top: spriteTop, bottom: spriteBottom, head } = frames(who);
     if (!parts.length) continue;
@@ -505,7 +703,15 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
     const dy0 = Math.floor(Math.min(m.d * wy0 + m.f, m.d * wy1 + m.f)), dy1 = Math.ceil(Math.max(m.d * wy0 + m.f, m.d * wy1 + m.f));
     const w = dx1 - dx0, h = dy1 - dy0;
     if (w <= 0 || h <= 0 || dx1 < 0 || dy1 < 0 || dx0 > canvas.width || dy0 > canvas.height) continue;
-    shown.push({ who, parts, line, dx0, dy0, w, h, slot: width });
+    const drawn = parts;
+    shown.push({
+      paint: (r) => {
+        r.translate(0, 2 * line);
+        r.scale(1, -1);
+        for (const [img, x, y, pw, ph] of drawn) r.drawImage(img, x, y, pw, ph);
+      },
+      dx0, dy0, w, h, slot: width,
+    });
     width += w;
     height = Math.max(height, h);
   }
@@ -527,9 +733,13 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
   r.imageSmoothingEnabled = false;
   for (const s of shown) {
     r.setTransform(m.a, 0, 0, m.d, m.e - s.dx0 + s.slot, m.f - s.dy0);
-    r.translate(0, 2 * s.line);
-    r.scale(1, -1);
-    for (const [img, x, y, pw, ph] of s.parts) r.drawImage(img, x, y, pw, ph);
+    // (only into its own slot: a tile's edge may lie past the slot's rect)
+    r.save();
+    r.beginPath();
+    r.rect((s.dx0 - m.e) / m.a, (s.dy0 - m.f) / m.d, s.w / m.a, s.h / m.d);
+    r.clip();
+    s.paint(r);
+    r.restore();
   }
   r.setTransform(1, 0, 0, 1, 0, 0);
   r.globalCompositeOperation = "source-atop";
