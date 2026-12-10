@@ -38,3 +38,19 @@ describe("the release workflow's map render job", () => {
     expect(job("deploy")).toMatch(/needs: \[[^\]]*publish-docker/);
   });
 });
+
+describe("the map render page in Safari", () => {
+  // Safari failed the setup with only "setup: ": its img.decode() refuses an image made from a data URL that is not
+  // on the page, and the DOMException it rejects with has an empty stack, which `??` kept instead of the message.
+  const harness = readFileSync(join(import.meta.dir, "maprender/harness.ts"), "utf8").replace(/\r\n/g, "\n");
+
+  test("waits for an image's load event, not img.decode()", () => {
+    expect(harness).not.toContain(".decode()");
+    expect(harness).toContain("async function loadImage(src: string): Promise<HTMLImageElement>");
+  });
+
+  test("says what went wrong when an error has no stack", () => {
+    expect(harness).toContain("function describe(error: unknown): string");
+    expect(harness).not.toContain("error.stack ?? error.message");
+  });
+});

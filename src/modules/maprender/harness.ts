@@ -35,6 +35,30 @@ page.__mapPoints = {
   covered: [240, 200],
 } as Record<keyof typeof COLORS, Point>;
 
+/** An error as words: its stack, else its name and message. (Safari's DOMExceptions have an empty stack.) */
+function describe(error: unknown): string {
+  if (error instanceof Error || error instanceof DOMException) {
+    const head = `${error.name}: ${error.message}`;
+    return error instanceof Error && error.stack ? (error.stack.includes(error.message) ? error.stack : `${head}
+${error.stack}`) : head;
+  }
+  return String(error) || "(an empty error)";
+}
+
+/**
+ * An image, once loaded. Not by decoding it: Safari refuses to decode an image made from a data URL that is not on the
+ * page (EncodingError), so the load event is waited for instead.
+ */
+async function loadImage(src: string): Promise<HTMLImageElement> {
+  const img = new Image();
+  await new Promise<void>((done, fail) => {
+    img.onload = () => done();
+    img.onerror = () => fail(new Error(`the image ${src.slice(0, 40)}... did not load`));
+    img.src = src;
+  });
+  return img;
+}
+
 const note = (what: string) => (...args: unknown[]) => errors.push(`${what}: ${args.map(String).join(" ")}`);
 const consoleError = console.error.bind(console);
 console.error = (...args: unknown[]) => (note("console.error")(...args), consoleError(...args));
@@ -60,10 +84,7 @@ async function tilesetImage(colors: RGB[]): Promise<HTMLImageElement> {
     g.fillStyle = `rgb(${r},${gr},${b})`;
     g.fillRect(i * TILE, 0, TILE, TILE);
   });
-  const img = new Image();
-  img.src = canvas.toDataURL("image/png");
-  await img.decode();
-  return img;
+  return loadImage(canvas.toDataURL("image/png"));
 }
 
 /** One layer of the chunk: gid where (tx, ty) is in the rect, else 0 (all of it when no rect). */
@@ -86,9 +107,7 @@ function sized(canvas: HTMLCanvasElement): number {
 
 /** The colors at points (CSS px) of a screenshot of the page, scaled to its size. */
 page.__pixels = async (dataUrl: string, points: Point[]) => {
-  const img = new Image();
-  img.src = dataUrl;
-  await img.decode();
+  const img = await loadImage(dataUrl);
   const canvas = document.createElement("canvas");
   canvas.width = img.naturalWidth;
   canvas.height = img.naturalHeight;
@@ -178,7 +197,7 @@ async function main(): Promise<void> {
     try {
       frame();
     } catch (error) {
-      errors.push(`frame ${i}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+      errors.push(`frame ${i}: ${describe(error)}`);
       break;
     }
     await new Promise((done) => requestAnimationFrame(() => done(null)));
@@ -192,6 +211,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  errors.push(`setup: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+  errors.push(`setup: ${describe(error)}`);
   page.__mapReady = true;
 });
