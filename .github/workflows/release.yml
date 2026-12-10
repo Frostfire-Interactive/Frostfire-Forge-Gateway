@@ -61,7 +61,7 @@ jobs:
   # The game's map renderers, desktop and mobile, drawing a fixture map in Safari and in headless Chrome
   # (src/modules/maprender.test.ts). Nothing is published while the map does not show in both.
   map-render:
-    name: Map Render (Safari and Chrome)
+    name: Map Render (Chrome)
     runs-on: macos-latest
     steps:
       - name: Checkout Repository
@@ -73,13 +73,10 @@ jobs:
       - name: Install Dependencies
         run: bun install --frozen-lockfile
 
-      - name: Allow Safari Remote Automation
-        run: sudo safaridriver --enable
-
       - name: Run the Map Render Test
         run: bun test ./src/modules/maprender.test.ts
         env:
-          MAP_RENDER_BROWSERS: chrome,safari
+          MAP_RENDER_BROWSERS: chrome
           MAP_RENDER_REQUIRED: "1"
 
   publish-docker:

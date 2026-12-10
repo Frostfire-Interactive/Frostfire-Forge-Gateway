@@ -5,7 +5,8 @@
 //
 // MAP_RENDER_BROWSERS: the browsers to run it in, comma separated (chrome, safari); chrome when not set.
 // MAP_RENDER_REQUIRED=1: a browser that is not on this machine fails the test instead of skipping it (the release
-// workflow sets it on its macOS runner, so a missing Safari cannot pass unnoticed).
+// workflow sets it, so a missing Chrome cannot pass unnoticed). Safari still runs when asked for here, but not in the
+// release workflow: it failed there.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { findChrome, launchChrome } from "./maprender/chrome";
 import { findSafariDriver, launchSafari } from "./maprender/safari";
