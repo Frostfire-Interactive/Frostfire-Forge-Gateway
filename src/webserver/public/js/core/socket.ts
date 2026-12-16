@@ -188,6 +188,7 @@ import { createCachedImage } from "./images.ts";
 import { encodeFrame, FrameDecoder, decodeCloseReason } from "./wtframing.ts";
 import { setTileSounds } from "./tilesounds.ts";
 import { zonesLoaded } from "./areazones.js";
+import { hasDesktopHost, reportRealm } from "./desktophost.js";
 import { zonesOfKind } from "./zonelogic.js";
 import { widestView } from "./worldzoom.js";
 import { sameName } from "./names.js";
@@ -763,6 +764,19 @@ async function openGameTransport(server: any, marks?: { cert?: number; ready?: n
   return gameTransport;
 }
 
+/** The name of a realm by its id, as realm selection shows it, or null when it cannot be found. */
+async function realmName(id: string | null): Promise<string | null> {
+  if (!id) return null;
+  try {
+    const response = await fetch('/api/gateway/servers');
+    if (!response.ok) return null;
+    const server = (await response.json())?.servers?.find((s: any) => s.id === id);
+    return server ? server.name || server.id : null;
+  } catch {
+    return null;
+  }
+}
+
 async function connectThroughGateway(): Promise<WebTransport | undefined> {
 
   // A failed request never leaves an earlier, expired ticket (perhaps bound to another node) in use.
@@ -791,7 +805,9 @@ async function connectThroughGateway(): Promise<WebTransport | undefined> {
 
   if (connectionToken.node) {
     try {
-      return await openGameTransport(connectionToken.node);
+      const transport = await openGameTransport(connectionToken.node);
+      if (hasDesktopHost()) void realmName(localStorage.getItem('selectedServerId')).then(reportRealm);
+      return transport;
     } catch (error: any) {
       console.error(
         "WebTransport: connecting to the realm's node failed:",
@@ -819,7 +835,9 @@ async function connectThroughGateway(): Promise<WebTransport | undefined> {
 
       if (server) {
 
-        return await openGameTransport(server);
+        const transport = await openGameTransport(server);
+        reportRealm(server.name || server.id);
+        return transport;
       } else {
         if (reconnectAttempts > 0) return undefined;
         localStorage.removeItem('selectedServerId');
@@ -857,7 +875,9 @@ async function connectThroughGateway(): Promise<WebTransport | undefined> {
 
     const server = healthyServers[0];
 
-    return await openGameTransport(server);
+    const transport = await openGameTransport(server);
+    reportRealm(server.name || server.id);
+    return transport;
   } catch (error: any) {
     console.error(
       "Error connecting through gateway:",

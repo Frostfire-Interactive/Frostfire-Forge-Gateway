@@ -4,6 +4,7 @@ import { cachedPlayerId } from "./socket.js";
 import Cache from "./cache.ts";
 import { bannerStep, musicAt, zoneAt, zonesList, type BannerState } from "./zonelogic.js";
 import { clearBanner, showBanner as putBanner } from "./bannerview.js";
+import { reportArea, reportCharacter } from "./desktophost.js";
 
 const LOOK_MS = 250, BANNER_SHOW_MS = 4000;
 const banner: BannerState = { current: null };
@@ -27,13 +28,16 @@ function showBanner(text: string): void {
   hideTimer = setTimeout(() => el.classList.remove("shown"), BANNER_SHOW_MS);
 }
 
+/** The player's own entry in the player cache, or null before it arrives. */
+function selfPlayer(): any {
+  for (const p of Cache.getInstance().players as any) if (p?.id === cachedPlayerId) return p;
+  return null;
+}
+
 /** The player's position in tiles, or null while there is no player or no map. */
-function playerTile(): { x: number; y: number } | null {
+function playerTile(self: any): { x: number; y: number } | null {
   const map = (window as any).mapData;
   if (!map) return null;
-  const players = Cache.getInstance().players;
-  let self: any = null;
-  for (const p of players as any) if (p?.id === cachedPlayerId) { self = p; break; }
   const at = self?.renderPosition ?? self?.position;
   if (!at || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return null;
   return { x: at.x / (map.tilewidth || 16), y: at.y / (map.tileheight || 16) };
@@ -41,10 +45,14 @@ function playerTile(): { x: number; y: number } | null {
 
 function look(): void {
   const zones = zonesList((window as any).mapData?.zones);
-  const at = playerTile();
+  const self = selfPlayer();
+  if (self?.username) reportCharacter(String(self.username));
+  const at = playerTile(self);
   if (at) {
-    const text = bannerStep(banner, zoneAt(zones, at.x, at.y), performance.now(), { fresh });
+    const zone = zoneAt(zones, at.x, at.y);
+    const text = bannerStep(banner, zone, performance.now(), { fresh });
     fresh = false;
+    reportArea(zone ? zone.text || zone.name : null);
     if (text) showBanner(text);
     setZoneMusic(musicAt(zones, at.x, at.y));
   }
