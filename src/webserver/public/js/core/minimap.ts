@@ -1,7 +1,7 @@
 import Cache from "./cache.js";
 import { cachedPlayerId } from "./socket.js";
 import { serverTime } from "./ui.js";
-import { getCorpseMarkerTarget } from "./death.js";
+import { getCorpseMarkerTarget, getCorpseWarpTarget } from "./death.js";
 import { getCachedImage } from "./images.js";
 import { getSkeletonSpriteUrl } from "./skeletons.js";
 import { renderMinimapMap } from "./glmap/index.js";
@@ -288,6 +288,28 @@ function renderMinimap() {
       }
       ctx.drawImage(corpseImg, ix - iconSize / 2, iy - iconSize / 2, iconSize, iconSize);
     }
+  }
+
+  // The body on another map: a red marker on the warp that leads there, held to the rim when it is farther.
+  const warp = corpse ? null : getCorpseWarpTarget();
+  if (warp) {
+    let ix = halfSize + (warp.x - playerX) / minimapZoom;
+    let iy = halfSize + (warp.y - playerY) / minimapZoom;
+    const dx = ix - halfSize;
+    const dy = iy - halfSize;
+    const dist = Math.hypot(dx, dy);
+    const rim = radius - 10;
+    if (dist > rim && dist > 0) {
+      ix = halfSize + (dx / dist) * rim;
+      iy = halfSize + (dy / dist) * rim;
+    }
+    ctx.beginPath();
+    ctx.arc(ix, iy, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = "#ff4646";
+    ctx.fill();
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
   }
 
   // Current player marker

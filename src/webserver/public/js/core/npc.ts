@@ -15,7 +15,8 @@ import { particleImage } from "./particleimages.js";
 import { applyWindVelocity } from "./windphysics.ts";
 import { carryByWind, resetWind } from "./particlewind.ts";
 import { windGust } from "./windgust.ts";
-import { liveWind } from "./liveweather.ts";
+import { liveWind, liveWeatherType } from "./liveweather.ts";
+import { PLAYER_FEET } from "./depthorder.js";
 
 // Particle object pool to avoid GC pressure
 class ParticlePool {
@@ -443,6 +444,16 @@ function createNPC(data: any) {
       context.globalAlpha = npcFade(this, now);
 
       if (this.layeredAnimation) {
+        // The shadow at its feet, as a player's (player.ts show()): an animated NPC is drawn about its position as they
+        // are. None in a thunderstorm, as theirs.
+        if (liveWeatherType() !== "thunderstorm") {
+          context.save();
+          context.beginPath();
+          context.ellipse(this.position.x, this.position.y + PLAYER_FEET, 15, 5, 0, 0, Math.PI * 2);
+          context.fillStyle = "rgba(0, 0, 0, 0.35)";
+          context.fill();
+          context.restore();
+        }
         const layers = getVisibleLayersSorted(this.layeredAnimation);
         context.save();
         context.imageSmoothingEnabled = false;

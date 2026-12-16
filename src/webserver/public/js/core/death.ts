@@ -3,6 +3,7 @@ import Cache from "./cache.js";
 import { SKELETON_TTL_MS, getScreenView, worldToScreenCss } from "./skeletons.js";
 import { worldToScreen } from "./worldzoom.js";
 import { cutsceneHoldsInput } from "./cutscenehold.js";
+import { SPIRIT_HEALER_NAME, setSpiritHealer, spiritHealerHere } from "./spirithealer.js";
 
 // Whether this device uses the zoomed-out mobile viewport (mirrors map.ts).
 function isTouchViewport(): boolean {
@@ -80,11 +81,8 @@ export function clearSelfDeath(): void {
   selfDead = false;
   selfGhost = false;
   reviveOfferPos = null;
-  graveyardOfferAt = 0;
-  graveyardOfferArmed = false;
-  graveyardOfferSuppressed = false;
-  graveyardAnchor = null;
   clearCorpseMarker();
+  setSpiritHealer(null);
   hideReleasePopup();
   hideReviveOfferPopup();
   hideGraveyardOfferPopup();
@@ -127,10 +125,64 @@ export function getCorpseMarkerTarget(): { map: string; x: number; y: number } |
   return activeDeathTarget();
 }
 
+const mapNameOf = (name: unknown): string => String(name ?? "").replace(/\.json$/, "");
+
+/**
+ * With the body on another map (a ghost released out of a cave): the warp on this map that leads to the body's map,
+ * the nearest to the player, its middle. Null when none leads there.
+ */
+function warpTowardCorpse(): { x: number; y: number } | null {
+  if (!isSelfGhost() || !corpseMarker) return null;
+  const md = (window as any).mapData;
+  const here = mapNameOf(md?.name);
+  const there = mapNameOf(corpseMarker.map);
+  if (!here || !there || here === there || !md?.warps) return null;
+  const self = Array.from(Cache.getInstance().players).find((p: any) => p.id === cachedPlayerId);
+  const from = self?.position;
+  let best: { x: number; y: number } | null = null;
+  let bestDistance = Infinity;
+  for (const warp of Object.values(md.warps) as any[]) {
+    if (mapNameOf(warp?.map) !== there || !warp.position) continue;
+    const x = warp.position.x + (warp.size?.width ?? 0) / 2;
+    const y = warp.position.y + (warp.size?.height ?? 0) / 2;
+    const distance = from ? Math.hypot(x - from.x, y - from.y) : 0;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = { x, y };
+    }
+  }
+  return best;
+}
+
 const MARKER_EDGE_MARGIN = 44;
 
 function hideCorpseMarkerDom(): void {
   document.getElementById("corpse-edge")?.remove();
+  document.getElementById("corpse-warp")?.remove();
+}
+
+/** The warp toward the body, for the minimap: with the body on another map, the warp on this one that leads there. */
+export function getCorpseWarpTarget(): { x: number; y: number } | null {
+  return activeDeathTarget() ? null : warpTowardCorpse();
+}
+
+/** A red arrow over the warp toward the body, bobbing, while that warp is on screen. */
+function updateWarpPointer(pos: { x: number; y: number }): void {
+  let el = document.getElementById("corpse-warp");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "corpse-warp";
+    el.innerHTML = `<div></div>`;
+    el.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:600;";
+    const arrow = el.firstChild as HTMLElement;
+    arrow.style.cssText =
+      "width:0;height:0;" +
+      "border-left:10px solid transparent;border-right:10px solid transparent;border-top:18px solid #ff4646;" +
+      "filter:drop-shadow(0 0 6px rgba(255,40,40,0.9));";
+    document.body.appendChild(el);
+  }
+  const bob = Math.round(4 * Math.sin(performance.now() / 250));
+  el.style.transform = `translate(${Math.round(pos.x)}px, ${Math.round(pos.y - 34 + bob)}px) translate(-50%, -100%)`;
 }
 
 const CORPSE_SKELETON_ID = "corpse-skeleton";
@@ -186,8 +238,11 @@ function corpseScreenCss(m: { x: number; y: number }): { x: number; y: number } 
 }
 
 export function tickCorpseMarker(): void {
-  const m = activeDeathTarget();
-  ensureCorpseSkeleton(m);
+  const corpse = activeDeathTarget();
+  ensureCorpseSkeleton(corpse);
+  // The body on another map: the arrow points to the warp that leads there.
+  const warp = corpse ? null : warpTowardCorpse();
+  const m = corpse ?? warp;
   if (!m) {
     hideCorpseMarkerDom();
     return;
@@ -205,6 +260,9 @@ export function tickCorpseMarker(): void {
   } else {
     document.getElementById("corpse-edge")?.remove();
   }
+  // On screen the warp is not marked by anything else (a body is: its skeleton): an arrow over it.
+  if (warp && !offscreen) updateWarpPointer(pos);
+  else document.getElementById("corpse-warp")?.remove();
 }
 
 function updateCorpseEdge(m: { x: number; y: number }, pos: { x: number; y: number }): void {
@@ -323,64 +381,22 @@ export function hideReviveOfferPopup(): void {
   document.getElementById("revive-popup")?.remove();
 }
 
-let graveyardOfferAt = 0;
-let graveyardOfferArmed = false;
-let graveyardOfferSuppressed = false;
-let graveyardAnchor: { map: string; x: number; y: number } | null = null;
-const GRAVEYARD_OFFER_DELAY_MS = 5000;
-const GRAVEYARD_OFFER_RADIUS = 150;
 const GRAVEYARD_OFFER_HIDE_RADIUS = 200;
 
-export function scheduleGraveyardOffer(delayMs: number = GRAVEYARD_OFFER_DELAY_MS): void {
-  graveyardOfferSuppressed = false;
-  graveyardOfferArmed = false;
-  graveyardOfferAt = performance.now() + delayMs;
-}
-
-function distToGraveyard(): number | null {
-  const cache = Cache.getInstance();
-  const self = Array.from(cache.players).find((p: any) => p.id === cachedPlayerId);
-  const map = (window as any).mapData?.name || "";
-  if (!self?.position || !map) return null;
-  let best: number | null = null;
-  const consider = (x: unknown, y: unknown) => {
-    const nx = Number(x);
-    const ny = Number(y);
-    if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
-    const d = Math.hypot(self.position.x - nx, self.position.y - ny);
-    if (best === null || d < best) best = d;
-  };
-  const gy = (window as any).mapData?.graveyards;
-  if (gy) {
-    const entries = Array.isArray(gy) ? gy : Object.values(gy);
-    for (const g of entries as any[]) {
-      consider(g?.position?.x ?? g?.x, g?.position?.y ?? g?.y);
-    }
-  }
-  if (graveyardAnchor && graveyardAnchor.map === map) {
-    consider(graveyardAnchor.x, graveyardAnchor.y);
-  }
-  return best;
-}
-
+// Resurrection at a graveyard is offered by talking to its Spirit Healer (spirithealer.ts), not asked unprompted: the
+// offer only closes here, once the ghost walks away from it.
 export function tickGraveyardOffer(): void {
-  if (!isSelfGhost()) return;
-  if (!graveyardOfferArmed) {
-    if (!graveyardOfferAt || performance.now() < graveyardOfferAt) return;
-    graveyardOfferArmed = true;
-  }
   const popup = document.getElementById("graveyard-resurrect-popup");
-  const dist = distToGraveyard();
-  const far = dist === null || dist > GRAVEYARD_OFFER_HIDE_RADIUS;
-  if (far) {
-    graveyardOfferSuppressed = false;
-    if (popup) hideGraveyardOfferPopup();
+  if (!popup) return;
+  if (!isSelfGhost()) {
+    hideGraveyardOfferPopup();
     return;
   }
-  if (popup || graveyardOfferSuppressed) return;
-  if (dist <= GRAVEYARD_OFFER_RADIUS) {
-    showGraveyardOfferPopup();
-  }
+  const healer = spiritHealerHere();
+  const self = Array.from(Cache.getInstance().players).find((p: any) => p.id === cachedPlayerId);
+  const far = !healer || !self?.position ||
+    Math.hypot(self.position.x - healer.x, self.position.y - healer.y) > GRAVEYARD_OFFER_HIDE_RADIUS;
+  if (far) hideGraveyardOfferPopup();
 }
 
 export function showGraveyardOfferPopup(): void {
@@ -390,7 +406,7 @@ export function showGraveyardOfferPopup(): void {
   popup.id = "graveyard-resurrect-popup";
   popup.className = "popup";
   popup.innerHTML = `
-    <h2>Resurrect here?</h2>
+    <h2>${SPIRIT_HEALER_NAME}</h2>
     <p>Return to life at the graveyard now, but suffer Resurrection Sickness for 15 minutes: -20% health, -10% all other stats.</p>
     <div class="button-container">
       <button id="confirm-graveyard-revive">Resurrect</button>
@@ -403,7 +419,6 @@ export function showGraveyardOfferPopup(): void {
     // Stays up until the server confirms with REVIVE.
   });
   document.getElementById("decline-graveyard-revive")?.addEventListener("click", () => {
-    graveyardOfferSuppressed = true;
     hideGraveyardOfferPopup();
   });
 }
@@ -620,15 +635,6 @@ export function tickReleaseCinematic(): void {
     cinematic = null;
     document.getElementById("release-fade")?.remove();
     removeReleaseFx();
-    const cache = Cache.getInstance();
-    const self = Array.from(cache.players).find((p: any) => p.id === cachedPlayerId);
-    const map = (window as any).mapData?.name || "";
-    graveyardAnchor =
-      self?.position && map
-        ? { map, x: Math.round(self.position.x), y: Math.round(self.position.y) }
-        : null;
-    // The graveyard offer lands 5s after the cinematic, not with it.
-    scheduleGraveyardOffer();
   }
 }
 

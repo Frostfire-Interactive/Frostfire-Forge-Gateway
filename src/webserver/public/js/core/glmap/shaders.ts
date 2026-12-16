@@ -626,9 +626,13 @@ bool characterBehind(float baseY) {
 void main() {
   if (vWorld.x < uClip.x || vWorld.y < uClip.y || vWorld.x >= uClip.z || vWorld.y >= uClip.w) discard;
 
-  vec2 tf = vLocal / uTile;
+  // Clamp rather than discard at the chunk's edge (as glmap-mobile does): a pixel whose centre lies on the border
+  // between two chunks (any zoom that puts world pixel edges on pixel centres) is drawn by one of them with its
+  // position a hair past that chunk's edge, and discarding it left a 1px black line along every chunk border.
+  vec2 local = clamp(vLocal, vec2(0.0), vec2(uChunkTiles) * uTile - vec2(0.001));
+  vec2 at = vWorld - vLocal + local;
+  vec2 tf = local / uTile;
   ivec2 t = ivec2(floor(tf));
-  if (t.x < 0 || t.y < 0 || t.x >= uChunkTiles.x || t.y >= uChunkTiles.y) discard;
 
   uint raw = texelFetch(uChunk, ivec3(t, vSlice), 0).r;
   if (raw == 0u) discard;
@@ -643,7 +647,7 @@ void main() {
   uint entry = texelFetch(uRemap, ivec2(gid % uRemapWidth, gid / uRemapWidth), 0).r;
 
   vec4 c = uWaves == 1 && (entry >> 24) != 0u
-    ? waveColor(t, raw, entry, vLocal, vWorld, fract(tf.y), vSlice)
+    ? waveColor(t, raw, entry, local, at, fract(tf.y), vSlice)
     : tileTexel(raw, entry, tf);
   if (c.a <= 0.0) discard;
 
@@ -652,8 +656,8 @@ void main() {
   } else {
     if (uSnow > 0.0 && c.a > 0.99) {
       if ((entry & SNOW_OK) != 0u) {
-        if (snowOnTile(gid, vWorld)) c.rgb = snowOver(c.rgb, vWorld, false);
-      } else if (snowOnGroundArt(c.rgb, vWorld)) c.rgb = snowOver(c.rgb, vWorld, true);
+        if (snowOnTile(gid, at)) c.rgb = snowOver(c.rgb, at, false);
+      } else if (snowOnGroundArt(c.rgb, at)) c.rgb = snowOver(c.rgb, at, true);
     }
     outColor = c * uAlpha;
   }

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { brandHtml, cleanBrandName } from "./branding";
+import { brandHtml, brandNameFrom, cleanBrandName } from "./branding";
 
 const PAGE = `<!doctype html><html lang="en"><head>
 <link rel="icon" type="image/ico" href="./favicon-abc.ico">
@@ -16,6 +16,14 @@ test("cleanBrandName trims, flattens control characters and caps at 40", () => {
   expect(cleanBrandName("  Moon Realm \n")).toBe("Moon Realm");
   expect(cleanBrandName("a\nb")).toBe("a b");
   expect(cleanBrandName("x".repeat(60))).toBe("x".repeat(40));
+});
+
+test("brandNameFrom takes BRAND_NAME, else GAME_NAME, and nothing for the engine's own name", () => {
+  expect(brandNameFrom("Moon Realm", "Mystika")).toBe("Moon Realm");
+  expect(brandNameFrom(undefined, "Mystika")).toBe("Mystika");
+  expect(brandNameFrom("  ", " Mystika ")).toBe("Mystika");
+  expect(brandNameFrom(undefined, "Frostfire Forge")).toBe("");
+  expect(brandNameFrom(undefined, undefined)).toBe("");
 });
 
 test("brandHtml swaps the name, escapes it, and leaves the images alone", async () => {

@@ -1,4 +1,4 @@
-import { canvas, ctx, progressBar, loadingScreen } from "../core/ui";
+import { canvas, ctx, progressBar, loadingScreen, setLoadingHint } from "../core/ui";
 import { recordChunkLoadTime, clearChunkTracking } from "./renderer.js";
 import pako from "../libs/pako.js";
 import { computeLayerCuts } from "./layercuts.js";
@@ -48,6 +48,7 @@ export default async function loadMap(metadata: any): Promise<boolean> {
         progressBar.style.width = "0%";
       }
     }
+    setLoadingHint("Map data");
 
     if (window.mapData) {
       window.mapData.loadedChunks.clear();
@@ -118,6 +119,7 @@ export default async function loadMap(metadata: any): Promise<boolean> {
     }
 
     progressBar.style.width = "10%";
+    setLoadingHint("Tilesets");
 
     const images = await loadTilesets(tilesets);
     if (!images.length) {
@@ -239,6 +241,7 @@ export default async function loadMap(metadata: any): Promise<boolean> {
 
     const totalChunks = chunksToLoad.length;
     let loadedCount = 0;
+    setLoadingHint(`Map chunks (0 of ${totalChunks})`);
 
     const chunkPromises = chunksToLoad.map(chunk =>
       requestChunk(chunk.x, chunk.y).then(chunkData => {
@@ -247,6 +250,7 @@ export default async function loadMap(metadata: any): Promise<boolean> {
 
           const chunkProgress = 40 + (loadedCount / totalChunks) * 50;
           progressBar.style.width = `${chunkProgress}%`;
+          setLoadingHint(`Map chunks (${loadedCount} of ${totalChunks})`);
         }
         return chunkData;
       })

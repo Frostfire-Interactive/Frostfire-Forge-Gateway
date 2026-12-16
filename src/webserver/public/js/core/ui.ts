@@ -56,6 +56,12 @@ const friendsListSearch = document.getElementById("friends-list-search") as HTML
 const onlinecount = document.getElementById("onlinecount") as HTMLDivElement;
 const progressBar = document.getElementById("progress-bar") as HTMLDivElement;
 const progressBarContainer = document.getElementById("progress-bar-container") as HTMLDivElement;
+const loadingHint = document.querySelector<HTMLSpanElement>("#loading-screen .loading-hint");
+
+/** What the loading screen says it is loading, under "Loading". */
+function setLoadingHint(text: string): void {
+  if (loadingHint && loadingHint.textContent !== text) loadingHint.textContent = text;
+}
 const inventoryGrid = document.getElementById("grid") as HTMLDivElement;
 const chatMessages = document.getElementById("chat-messages") as HTMLDivElement;
 const loadingScreen = document.getElementById("loading-screen");
@@ -2224,7 +2230,7 @@ export {
     toggleUI, toggleDebugContainer, handleStatsUI, createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus, updatePartyMemberStats, updateHealthBar, updateStaminaBar, updateAbsorptionBar, updateBuffBar, startSpellCooldown, startPersistentSpellCooldown, startSpellLockout, castSpell, positionText,
     friendsListUI, inventoryUI, spellBookUI, questFrameUI, questLogUI, questTrackerUI, pauseMenu, menuElements, chatInput, canvas, ctx, fpsSlider, healthBar,
     staminaBar, xpBar, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, epilepsyCheckbox, statUI, overlay,
-    packetsSentReceived, optionsMenu, friendsList, friendsListSearch, onlinecount, progressBar, progressBarContainer,
+    packetsSentReceived, optionsMenu, friendsList, friendsListSearch, onlinecount, progressBar, progressBarContainer, setLoadingHint,
     inventoryGrid, chatMessages, loadingScreen, usernameLabel, levelLabel, healthLabel, manaLabel, damageLabel, armorLabel, critChanceLabel, critDamageLabel, avoidanceLabel,
     serverTime, ambience, ambienceCool, sunFlare, weatherCanvas, weatherCtx, lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, guildContainer, guildName, guildRank, guildMembersList,
     guildMemberCount, guildMemberInviteInput, guildMemberInviteButton, collisionDebugCheckbox, chunkOutlineDebugCheckbox,

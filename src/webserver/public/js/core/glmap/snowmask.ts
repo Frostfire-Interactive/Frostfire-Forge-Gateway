@@ -8,6 +8,7 @@
 
 import { GID_MASK, SNOW_LOOK_HEIGHT, SNOW_LOOK_WIDTH, SNOW_NOISE_SIZE, getTileSnow, snowBareShares, snowBareSides, snowCellData, snowCells, snowGids, snowGroundColors, snowLookTable, SNOW_SIDES_ALL, snowNoise, tileSnowRevision } from "../snowcover.js";
 import { tilesetKey } from "../tilesetkey.js";
+import { chunkVersion } from "./resources.js";
 import { opaqueColors, opaqueGrid } from "../tilepixels.js";
 
 /** The texture units the mask, the patches' noise, the tile each cell's snow lies on, the colours' look, the cells'
@@ -65,8 +66,9 @@ interface Mask {
   /** Per cell, four bytes: snowcover.ts snowCellData. */
   cell: WebGLTexture | null;
   minX: number; minY: number; width: number; height: number; rect: [number, number, number, number];
-  /** The chunks filled in, and when they all were last (the map editor changes tiles under them). */
-  done: WeakSet<object>; filledAt: number;
+  /** The chunks filled in, each with its version then (resources.ts chunkVersion): one the map editor has changed
+   *  since is filled in again. */
+  done: WeakMap<object, number>;
   /** How much each colour looks like the snowy ground (snowcover.ts snowLookTable), once worked out (`looked`); each
    *  chunk's marked tiles and bare ground (gid -> cells) it is worked out from; whether it is to be again, and when it
    *  last was. */
@@ -97,8 +99,6 @@ const masks = new WeakMap<WebGL2RenderingContext, Mask>();
 /** The most time a frame spends working out cells' data again after a marked tile's bare sides changed: when they
  *  change for a tile all over the ground, that is every cell, too long for one frame. */
 const REDO_MS = 2;
-/** While the map editor is open, the chunks are filled in again this often: its paint changes what is marked. */
-const EDITOR_REFILL_MS = 1000;
 
 /** A chunk's key ("x-y", either may be negative) as its chunk x and y. */
 function chunkAt(key: unknown): [number, number] | null {
@@ -227,7 +227,7 @@ function build(gl: WebGL2RenderingContext, map: any, zones: any, rev: number): M
     map, zones, rev, tex, top, cell, gids, minX, minY, width, height,
     tooBig: !fits && width > 0 && height > 0 && gids.size > 0, span: boxKey(box),
     rect: [minX * tw, minY * th, Math.max(1, width * tw), Math.max(1, height * th)],
-    done: new WeakSet(), filledAt: performance.now(),
+    done: new WeakMap(),
     look, looked: false, ground, uses: new WeakMap(), lookStale: false, lookAt: -Infinity,
     sides: new Uint32Array(0), shares: new Uint8Array(0),
     cells: new Uint8Array(cells), tops: new Uint32Array(cells), covers: new Uint32Array(cells),
@@ -253,7 +253,6 @@ function carry(gl: WebGL2RenderingContext, from: Mask, to: Mask, map: any): void
   to.looked = from.looked;
   to.lookStale = from.lookStale;
   to.lookAt = from.lookAt;
-  to.filledAt = from.filledAt;
   // (where from's cells lie in to)
   const ox = from.minX - to.minX, oy = from.minY - to.minY;
   const x0 = Math.max(0, -ox), x1 = Math.min(from.width, to.width - ox);
@@ -268,14 +267,15 @@ function carry(gl: WebGL2RenderingContext, from: Mask, to: Mask, map: any): void
   }
   for (let y = 0; y < from.redo.length; y++) if (from.redo[y] && y + oy >= 0 && y + oy < to.height) to.redo[y + oy] = 1;
   for (const chunk of (map.loadedChunks as Map<string, any>).values()) {
-    const rec = chunk && typeof chunk === "object" && from.done.has(chunk) ? from.uses.get(chunk) : undefined;
+    const version = chunk && typeof chunk === "object" ? chunkVersion(chunk) : 0;
+    const rec = chunk && typeof chunk === "object" && from.done.get(chunk) === version ? from.uses.get(chunk) : undefined;
     if (!rec?.w || !rec.h) continue;
     // (only a chunk filled in whole and lying whole in to: one cut off at from's edge, or past to's, is filled in again,
     // as to has it)
     const x = rec.x + ox, y = rec.y + oy;
     if (rec.w !== (Number(chunk.width) || 0) || rec.h !== (Number(chunk.height) || 0)) continue;
     if (x < 0 || y < 0 || x + rec.w > to.width || y + rec.h > to.height) continue;
-    to.done.add(chunk);
+    to.done.set(chunk, version);
     to.uses.set(chunk, { ...rec, x, y });
   }
   // (on the graphics card: the mask, each cell's tiles and its data, from the cells)
@@ -387,14 +387,10 @@ function redoCells(gl: WebGL2RenderingContext, m: Mask, ms: number): void {
 /** Rows worked out again together (redoCells): few enough to stop soon after REDO_MS. */
 const REDO_BAND = 16;
 
-/** Fills in the chunks loaded since the last frame (all of them again now and then while the map editor is open). */
+/** Fills in the chunks loaded since the last frame, and those the map editor has changed since they were filled in. */
 function fill(gl: WebGL2RenderingContext, m: Mask, map: any): void {
   if (!m.tex || !map?.loadedChunks) return;
   const now = performance.now();
-  if ((window as any).tileEditor?.isActive && now - m.filledAt > EDITOR_REFILL_MS) {
-    m.done = new WeakSet();
-    m.filledAt = now;
-  }
   const size = Number(map.chunkSize) || 0;
   if (!size) return;
   let bound = false;
@@ -402,8 +398,10 @@ function fill(gl: WebGL2RenderingContext, m: Mask, map: any): void {
   // are in and the colours' look has been worked out from them)
   let dx0 = Infinity, dy0 = Infinity, dx1 = -Infinity, dy1 = -Infinity;
   for (const [key, chunk] of map.loadedChunks as Map<string, any>) {
-    if (!chunk || typeof chunk !== "object" || m.done.has(chunk)) continue;
-    m.done.add(chunk);
+    if (!chunk || typeof chunk !== "object") continue;
+    const version = chunkVersion(chunk);
+    if (m.done.get(chunk) === version) continue;
+    m.done.set(chunk, version);
     const at = chunkAt(key);
     if (!at) continue;
     const [cx, cy] = at;

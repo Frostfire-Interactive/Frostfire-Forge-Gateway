@@ -134,8 +134,8 @@ If `GATEWAY_AUTH_KEY` is not set, the gateway compares incoming keys against `nu
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `DOMAIN` | none | Public origin of the website, with scheme, for example `https://play.example.com`. Used for the reverse proxy host check, password reset links, guest email addresses and as the WebAuthn fallback host. |
-| `GAME_NAME` | `Frostfire Forge` | Shown in emails and used as the issuer name in authenticator apps and the relying party name for security keys. |
-| `BRAND_NAME` | none | Replaces "Frostfire Forge" in the page titles, brand headers, loading screen and editor title bars that players and admins see. Trimmed and cut to 40 characters. Empty or unset changes nothing. The documentation and the emails are not affected (emails use `GAME_NAME`). |
+| `GAME_NAME` | `Frostfire Forge` | The game's name. Shown in emails, on the pages unless `BRAND_NAME` is set, and used as the issuer name in authenticator apps and the relying party name for security keys. |
+| `BRAND_NAME` | `GAME_NAME` | Replaces "Frostfire Forge" in the page titles, brand headers, loading screen and editor title bars that players and admins see. Trimmed and cut to 40 characters. Empty or unset uses `GAME_NAME`; a name of "Frostfire Forge" changes nothing. Set it only to show a different name on the pages than in the emails. The documentation and the emails are not affected. |
 | `GUEST_MODE_ENABLED` | off | `true` or `1` allows `POST /guest-login` and `POST /guest-bulk`. |
 | `LOG_LEVEL` | `info` | `debug` also writes debug lines, `trace` writes everything. |
 | `CACHE` | `memory` | Read only by `src/services/assetCache.ts`, which no gateway process loads, so it has no effect. |

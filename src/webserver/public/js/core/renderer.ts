@@ -1,5 +1,5 @@
 import { getIsLoaded, getMovementAllowed, getHandoffGap, getWalkAtSwitch, getGapReports, gapWalkStarted, noteGapFrame, finishGapWalk, gapFrameMs, handoffPace, cachedPlayerId, sendRequest } from "./socket.js";
-import { setLiveWeather } from "./liveweather.ts";
+import { setLiveWeather, setLiveWeatherType } from "./liveweather.ts";
 import { advanceSelf, applyEase, speedMultiplierOf, blockedAt, gapDirection, gapSampleTime, gapStepMs, releaseHeld, stepWalkMs } from "./handoffwalk.js";
 import { getIsKeyPressed, getStickDirection, pressedKeys, setIsMoving, getIsMoving } from "./input.js";
 import Cache from "./cache.ts";
@@ -42,7 +42,8 @@ import { MOBILE_RENDERER } from './renderpath.js';
 import { clearGameCanvas } from './gamecanvas.js';
 import { renderLoot, renderLootInteractionHint } from './loot.js';
 import { renderSkeletons } from './skeletons.js';
-import { isSelfDead, isReleaseHidden, tickDeathOffer, tickReleaseCinematic, tickCorpseMarker, tickDeathWisps, tickGraveyardOffer } from './death.js';
+import { isSelfDead, isSelfGhost, isReleaseHidden, tickDeathOffer, tickReleaseCinematic, tickCorpseMarker, tickDeathWisps, tickGraveyardOffer } from './death.js';
+import { drawSpiritHealer, spiritHealerHere } from './spirithealer.js';
 import { renderLightMap } from './lightmap.js';
 import { applyWorldTransform, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldToScreen, worldZoom } from './worldzoom.js';
 import { updateTileSounds } from './tilesounds.js';
@@ -56,7 +57,7 @@ import { captureFrame, setFrameDrawer } from './cutscenecapture.js';
 import { chatInput } from "./chat.js";
 import { friendsListSearch } from "./friends.js";
 import { animationManager } from "./animationStateManager.js";
-import { updateLayeredAnimation, changeLayeredAnimation, warmPoses } from "./layeredAnimation.js";
+import { updateLayeredAnimation, changeLayeredAnimation, warmPoses, setGhostPose } from "./layeredAnimation.js";
 import { gapPose } from "./gappose.js";
 import { renderTime, pushSample, pushPredicted, getLateness, positionAt, needsPositionSample, type MoveSample } from "./movementsmoothing.js";
 const times = [] as number[];
@@ -177,7 +178,11 @@ const pendingChunks = new Set<string>();
 const noChunk = new Set<string>();
 let pendingRequest: boolean = false;
 
+// Bumped when the tracking is cleared (a map change): a request asked for before then is not counted after it.
+let chunkTrackingGeneration = 0;
+
 function clearChunkTracking() {
+  chunkTrackingGeneration++;
   loadedChunksSet.clear();
   pendingChunks.clear();
   noChunk.clear();
@@ -447,9 +452,14 @@ function requestChunks(chunks: Array<{x: number, y: number}>, x: number, y: numb
   const chunkPixelSize = window.mapData.chunkSize * window.mapData.tilewidth;
   const chunksToLoad: Array<{x: number, y: number, key: string}> = [];
 
+  const mapData = window.mapData;
+  const generation = chunkTrackingGeneration;
   for (const chunk of chunks) {
     const chunkKey = `${chunk.x}-${chunk.y}`;
 
+    // Counted as loaded only while the map holds it: a key whose chunk has gone (taken out without the tracking) is
+    // asked for again, never left a hole.
+    if (loadedChunksSet.has(chunkKey) && !mapData.loadedChunks.has(chunkKey)) loadedChunksSet.delete(chunkKey);
     if (!loadedChunksSet.has(chunkKey) && !pendingChunks.has(chunkKey)) {
       chunksToLoad.push({ x: chunk.x, y: chunk.y, key: chunkKey });
       pendingChunks.add(chunkKey);
@@ -462,8 +472,10 @@ function requestChunks(chunks: Array<{x: number, y: number}>, x: number, y: numb
     chunksToLoad.sort((a, b) => distanceToCamera(a) - distanceToCamera(b));
 
     const loadPromises = chunksToLoad.map(chunk =>
-      window.mapData.requestChunk(chunk.x, chunk.y)
+      mapData.requestChunk(chunk.x, chunk.y)
         .then((chunkData: any) => {
+          // An answer for the map before a map change: the chunk is in that map, not this one.
+          if (generation !== chunkTrackingGeneration || window.mapData !== mapData) return;
           if (chunkData) {
             loadedChunksSet.add(chunk.key);
             noChunk.delete(chunk.key);
@@ -474,7 +486,8 @@ function requestChunks(chunks: Array<{x: number, y: number}>, x: number, y: numb
         .catch((error: any) => {
         })
         .finally(() => {
-          pendingChunks.delete(chunk.key);
+          // A request from before a map change no longer holds a place among this map's requests.
+          if (generation === chunkTrackingGeneration) pendingChunks.delete(chunk.key);
         })
     );
 
@@ -500,11 +513,40 @@ function prepareLanding(now: number): void {
 
 let chunkLoadThrottle = 0;
 
+/** World pixels round the view in which the editor's objects are still drawn: their labels stick out past them. */
+const OBJECT_VIEW_MARGIN = 320;
+type WorldRect = { left: number; top: number; right: number; bottom: number };
+
+/** The world in view, for the world drawn at (offsetX, offsetY) under the world zoom about the screen's centre. */
+function objectViewRect(offsetX: number, offsetY: number): WorldRect {
+  const z = worldZoom() || 1;
+  const w = window.innerWidth, h = window.innerHeight;
+  const halfW = w / (2 * z), halfH = h / (2 * z);
+  return {
+    left: w / 2 - halfW - offsetX - OBJECT_VIEW_MARGIN,
+    right: w / 2 + halfW - offsetX + OBJECT_VIEW_MARGIN,
+    top: h / 2 - halfH - offsetY - OBJECT_VIEW_MARGIN,
+    bottom: h / 2 + halfH - offsetY + OBJECT_VIEW_MARGIN,
+  };
+}
+
+/** Whether an editor object is drawn this frame: the selected one always (its delete button is kept where it is
+ *  drawn), any other only when its layer is shown and it is near the view. Each was drawn every frame, the whole map's
+ *  worth (a thousand warps on a large map), with its label measured. One not drawn has no label to click. */
+function drawsObject(view: WorldRect, tileEditor: any, type: string, name: string, visible: boolean, selected: boolean,
+  x: number, y: number, width: number, height: number): boolean {
+  if (selected) return true;
+  if (visible && x + width >= view.left && x <= view.right && y + height >= view.top && y <= view.bottom) return true;
+  tileEditor?.clearLabelCoords?.(type, name);
+  return false;
+}
+
 function renderGraveyardsAndWarps(renderCtx: CanvasRenderingContext2D, offsetX: number, offsetY: number) {
   if (!window.mapData) return;
 
   const tilesize = 32;
   const tileEditor = (window as any).tileEditor;
+  const view = objectViewRect(offsetX, offsetY);
 
   // Render graveyards as tombstones
   if (window.mapData.graveyards) {
@@ -515,6 +557,7 @@ function renderGraveyardsAndWarps(renderCtx: CanvasRenderingContext2D, offsetX: 
       const x = data.position?.x || 0;
       const y = data.position?.y || 0;
       const isSelected = isEditorSelected(tileEditor, 'Graveyards', name);
+      if (!drawsObject(view, tileEditor, 'Graveyards', name, graveyardsVisible, isSelected, x - 25, y - 25, 50, 50)) return;
 
       // Draw selection highlight first (behind everything)
       if (isSelected) {
@@ -655,6 +698,7 @@ function renderGraveyardsAndWarps(renderCtx: CanvasRenderingContext2D, offsetX: 
       const width = data.size?.width || tilesize;
       const height = data.size?.height || tilesize;
       const isSelected = isEditorSelected(tileEditor, 'Warps', name);
+      if (!drawsObject(view, tileEditor, 'Warps', name, warpsVisible, isSelected, x, y, width, height)) return;
 
       // Draw selection highlight first (behind everything)
       if (isSelected) {
@@ -769,8 +813,8 @@ function renderGraveyardsAndWarps(renderCtx: CanvasRenderingContext2D, offsetX: 
     });
   }
 
-  renderDungeonPortals(renderCtx, offsetX, offsetY, tileEditor);
-  renderMapChests(renderCtx, offsetX, offsetY, tileEditor);
+  renderDungeonPortals(renderCtx, offsetX, offsetY, tileEditor, view);
+  renderMapChests(renderCtx, offsetX, offsetY, tileEditor, view);
 }
 
 function drawObjectLabel(renderCtx: CanvasRenderingContext2D, tileEditor: any, type: string, name: string, labelX: number, labelY: number, offsetX: number, offsetY: number, color: string) {
@@ -805,12 +849,44 @@ function drawObjectDeleteButton(renderCtx: CanvasRenderingContext2D, tileEditor:
   if (tileEditor) tileEditor.setDeleteButtonCoords(type, name, buttonX, buttonY, buttonSize);
 }
 
+/** Every set tile of the layers `matches` names (lower case) in the chunks in view, filled and outlined: all in one path,
+ *  filled once and stroked once. A fillRect and strokeRect per tile was thousands of draw calls a frame. */
+function drawMarkedTiles(dbg: CanvasRenderingContext2D, matches: (lowerName: string) => boolean, fill: string, stroke: string): void {
+  const map = window.mapData;
+  if (!map) return;
+  const tw = map.tilewidth, th = map.tileheight;
+  const chunkPixelSize = map.chunkSize * map.tilewidth;
+  let any = false;
+  dbg.beginPath();
+  for (const chunk of getVisibleChunksCached()) {
+    const chunkData = map.loadedChunks.get(`${chunk.x}-${chunk.y}`);
+    if (!chunkData) continue;
+    const layer = chunkData.layers.find((l: any) => l.name && matches(l.name.toLowerCase()));
+    if (!layer) continue;
+    const chunkWorldX = chunk.x * chunkPixelSize;
+    const chunkWorldY = chunk.y * chunkPixelSize;
+    for (let y = 0; y < chunkData.height; y++) {
+      for (let x = 0; x < chunkData.width; x++) {
+        if (layer.data[y * chunkData.width + x] === 0) continue;
+        dbg.rect(chunkWorldX + x * tw, chunkWorldY + y * th, tw, th);
+        any = true;
+      }
+    }
+  }
+  if (!any) return;
+  dbg.fillStyle = fill;
+  dbg.strokeStyle = stroke;
+  dbg.lineWidth = 1;
+  dbg.fill();
+  dbg.stroke();
+}
+
 function isEditorSelected(tileEditor: any, type: string, name: string): boolean {
   return !!tileEditor && tileEditor.getSelectedObject?.() === type && tileEditor.getSelectedObjectName?.() === name;
 }
 
 // Dungeon portals: rectangles like warps, in purple
-function renderDungeonPortals(renderCtx: CanvasRenderingContext2D, offsetX: number, offsetY: number, tileEditor: any) {
+function renderDungeonPortals(renderCtx: CanvasRenderingContext2D, offsetX: number, offsetY: number, tileEditor: any, view: WorldRect) {
   const portals = window.mapData?.dungeonPortals;
   if (!portals || typeof portals !== 'object') return;
   const visible = !tileEditor || tileEditor.isObjectLayerVisible('DungeonPortals');
@@ -821,6 +897,7 @@ function renderDungeonPortals(renderCtx: CanvasRenderingContext2D, offsetX: numb
     const width = data?.size?.width || 32;
     const height = data?.size?.height || 32;
     const isSelected = isEditorSelected(tileEditor, 'DungeonPortals', name);
+    if (!drawsObject(view, tileEditor, 'DungeonPortals', name, visible, isSelected, x, y, width, height)) return;
     const prevAlpha = renderCtx.globalAlpha;
     renderCtx.save();
     if (isSelected) {
@@ -853,7 +930,7 @@ function renderDungeonPortals(renderCtx: CanvasRenderingContext2D, offsetX: numb
 }
 
 // Placed chests: a small chest drawn centred on its position, like a graveyard
-function renderMapChests(renderCtx: CanvasRenderingContext2D, offsetX: number, offsetY: number, tileEditor: any) {
+function renderMapChests(renderCtx: CanvasRenderingContext2D, offsetX: number, offsetY: number, tileEditor: any, view: WorldRect) {
   const chests = window.mapData?.chests;
   if (!chests || typeof chests !== 'object') return;
   const visible = !tileEditor || tileEditor.isObjectLayerVisible('Chests');
@@ -864,6 +941,7 @@ function renderMapChests(renderCtx: CanvasRenderingContext2D, offsetX: number, o
     const x = data?.position?.x || 0;
     const y = data?.position?.y || 0;
     const isSelected = isEditorSelected(tileEditor, 'Chests', name);
+    if (!drawsObject(view, tileEditor, 'Chests', name, visible, isSelected, x - width / 2, y - height / 2, width, height)) return;
     const prevAlpha = renderCtx.globalAlpha;
     renderCtx.save();
     if (isSelected) {
@@ -1729,7 +1807,18 @@ function animationLoop() {
         draw: (into = scene) => npc.show(into),
       });
     }
+    // A ghost's Spirit Healer: seen by that ghost only, drawn with the ghosts (out of the grey world).
+    const healer = isSelfGhost() ? spiritHealerHere() : null;
+    if (healer && isInView(healer.x, healer.y)) {
+      standing.push({
+        feet: healer.y + PLAYER_FEET,
+        x: healer.x,
+        draw: (into = scene) => drawSpiritHealer(ghostCtx ?? into),
+      });
+    }
     for (const p of visiblePlayers) {
+      // Ghosts keep to their idle poses, whatever they do (layeredAnimation.ts).
+      setGhostPose(p.layeredAnimation, !!p.isGhost);
       const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
       // On a walk out of a portal they are drawn along it, and not at all until past its plane; gone into one, not here.
       const at = transit.drawnAt(String(p.id), transitNow, p.renderPosition);
@@ -1752,6 +1841,7 @@ function animationLoop() {
     for (const gone of transit.walkersAt(transitNow)) {
       const p = gone.ref;
       if (!p?.show || !isInView(gone.x, gone.y)) continue;
+      setGhostPose(p.layeredAnimation, !!p.isGhost);
       steerWalkInPose(p, gone.walk, changeLayeredAnimation);
       // The walk out's poses are built while the walk in goes on, to be drawn from its first step (layerswitch.ts).
       warmPoses(p.layeredAnimation, ["walk_down", "idle_down"]);
@@ -1772,6 +1862,7 @@ function animationLoop() {
     const waiting = transit.waitingAt(transitNow);
     if (waiting?.ref?.show && isInView(waiting.x, waiting.y)) {
       const p = waiting.ref;
+      setGhostPose(p.layeredAnimation, !!p.isGhost);
       steerWaitPose(p, waiting.key, waiting.pose, changeLayeredAnimation);
       if (p.layeredAnimation && !playersArray.includes(p)) updateLayeredAnimation(p.layeredAnimation, deltaTime);
       const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
@@ -2255,83 +2346,11 @@ function animationLoop() {
   }
 
   if (collisionTilesDebugCheckbox.checked && window.mapData) {
-    const visibleChunks = getVisibleChunksCached();
-
-    dbg.strokeStyle = 'rgba(255, 0, 0, 0.6)';
-    dbg.fillStyle = 'rgba(255, 0, 0, 0.2)';
-    dbg.lineWidth = 1;
-
-    for (const chunk of visibleChunks) {
-      const chunkKey = `${chunk.x}-${chunk.y}`;
-      const chunkData = window.mapData.loadedChunks.get(chunkKey);
-
-      if (!chunkData) continue;
-
-      const chunkPixelSize = window.mapData.chunkSize * window.mapData.tilewidth;
-      const chunkWorldX = chunk.x * chunkPixelSize;
-      const chunkWorldY = chunk.y * chunkPixelSize;
-
-      const collisionLayer = chunkData.layers.find((layer: any) =>
-        layer.name && layer.name.toLowerCase().includes('collision')
-      );
-
-      if (collisionLayer) {
-
-        for (let y = 0; y < chunkData.height; y++) {
-          for (let x = 0; x < chunkData.width; x++) {
-            const tileIndex = collisionLayer.data[y * chunkData.width + x];
-
-            if (tileIndex !== 0) {
-              const tileWorldX = chunkWorldX + (x * window.mapData.tilewidth);
-              const tileWorldY = chunkWorldY + (y * window.mapData.tileheight);
-
-              dbg.fillRect(tileWorldX, tileWorldY, window.mapData.tilewidth, window.mapData.tileheight);
-              dbg.strokeRect(tileWorldX, tileWorldY, window.mapData.tilewidth, window.mapData.tileheight);
-            }
-          }
-        }
-      }
-    }
+    drawMarkedTiles(dbg, (name) => name.includes('collision'), 'rgba(255, 0, 0, 0.2)', 'rgba(255, 0, 0, 0.6)');
   }
 
   if (noPvpDebugCheckbox.checked && window.mapData) {
-    const visibleChunks = getVisibleChunksCached();
-
-    dbg.strokeStyle = 'rgba(0, 255, 0, 0.6)';
-    dbg.fillStyle = 'rgba(0, 255, 0, 0.2)';
-    dbg.lineWidth = 1;
-
-    for (const chunk of visibleChunks) {
-      const chunkKey = `${chunk.x}-${chunk.y}`;
-      const chunkData = window.mapData.loadedChunks.get(chunkKey);
-
-      if (!chunkData) continue;
-
-      const chunkPixelSize = window.mapData.chunkSize * window.mapData.tilewidth;
-      const chunkWorldX = chunk.x * chunkPixelSize;
-      const chunkWorldY = chunk.y * chunkPixelSize;
-
-      const noPvpLayer = chunkData.layers.find((layer: any) =>
-        layer.name && (layer.name.toLowerCase().includes('nopvp') || layer.name.toLowerCase().includes('no-pvp'))
-      );
-
-      if (noPvpLayer) {
-
-        for (let y = 0; y < chunkData.height; y++) {
-          for (let x = 0; x < chunkData.width; x++) {
-            const tileIndex = noPvpLayer.data[y * chunkData.width + x];
-
-            if (tileIndex !== 0) {
-              const tileWorldX = chunkWorldX + (x * window.mapData.tilewidth);
-              const tileWorldY = chunkWorldY + (y * window.mapData.tileheight);
-
-              dbg.fillRect(tileWorldX, tileWorldY, window.mapData.tilewidth, window.mapData.tileheight);
-              dbg.strokeRect(tileWorldX, tileWorldY, window.mapData.tilewidth, window.mapData.tileheight);
-            }
-          }
-        }
-      }
-    }
+    drawMarkedTiles(dbg, (name) => name.includes('nopvp') || name.includes('no-pvp'), 'rgba(0, 255, 0, 0.2)', 'rgba(0, 255, 0, 0.6)');
   }
 
   if (shadowsDebugCheckbox && shadowsDebugCheckbox.checked && window.mapData) {
@@ -2552,6 +2571,8 @@ function animationLoop() {
     dbg.strokeStyle = 'rgba(255, 255, 255, 0.3)';
     dbg.lineWidth = 1;
 
+    // One path for every line, stroked once: a stroke per line was over a thousand draw calls a frame.
+    dbg.beginPath();
     for (const chunk of visibleChunks) {
       const chunkPixelSize = window.mapData.chunkSize * window.mapData.tilewidth;
       const chunkWorldX = chunk.x * chunkPixelSize;
@@ -2559,20 +2580,17 @@ function animationLoop() {
 
       for (let x = 0; x <= window.mapData.chunkSize; x++) {
         const lineX = chunkWorldX + (x * window.mapData.tilewidth);
-        dbg.beginPath();
         dbg.moveTo(lineX, chunkWorldY);
         dbg.lineTo(lineX, chunkWorldY + chunkPixelSize);
-        dbg.stroke();
       }
 
       for (let y = 0; y <= window.mapData.chunkSize; y++) {
         const lineY = chunkWorldY + (y * window.mapData.tileheight);
-        dbg.beginPath();
         dbg.moveTo(chunkWorldX, lineY);
         dbg.lineTo(chunkWorldX + chunkPixelSize, lineY);
-        dbg.stroke();
       }
     }
+    dbg.stroke();
   }
 
   dbg.restore();
@@ -2790,6 +2808,8 @@ function getWeatherType() {
 
 function setWeatherType(type: string | null) {
   weatherType = type;
+  // (for the NPCs' shadows, as the players' are: none in a thunderstorm; liveweather.ts)
+  setLiveWeatherType(type);
   updateWeatherSound(weatherType, currentWeatherData);
 }
 

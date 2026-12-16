@@ -270,6 +270,11 @@ export function invalidateChunk(chunk: object): void {
   chunkVersions.set(chunk, (chunkVersions.get(chunk) ?? 0) + 1);
 }
 
+/** How many times the chunk's tiles have changed in place (invalidateChunk): 0 for one never edited. */
+export function chunkVersion(chunk: object): number {
+  return chunkVersions.get(chunk) ?? 0;
+}
+
 // The chunk's tile-id texture, uploaded (or re-uploaded) on demand.
 export function getChunkTexture(s: GLState, chunk: any): ChunkGPU | null {
   const width = chunk.width | 0;

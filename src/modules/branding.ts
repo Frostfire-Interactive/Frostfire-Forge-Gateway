@@ -43,8 +43,14 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
-// Read once, when the process starts.
-export const BRAND_NAME = cleanBrandName(process.env.BRAND_NAME);
+// Read once, when the process starts. Without its own BRAND_NAME the pages carry the game's name (GAME_NAME, as the
+// emails do); a name that is the engine's own changes nothing, so the pages are then served as they are.
+export function brandNameFrom(brand: string | undefined, game: string | undefined): string {
+  const name = cleanBrandName(brand) || cleanBrandName(game);
+  return name === DEFAULT_BRAND_NAME ? "" : name;
+}
+
+export const BRAND_NAME = brandNameFrom(process.env.BRAND_NAME, process.env.GAME_NAME);
 
 function nameSwap(name: string) {
   let pending = "";

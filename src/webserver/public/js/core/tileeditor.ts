@@ -159,6 +159,9 @@ class TileEditor {
   private mapDragStartTile: { x: number, y: number } | null = null;
   private mapDragEndTile: { x: number, y: number } | null = null;
 
+  /** Changes each time tiles are changed here or a layer is shown or hidden: what reads the tiles works them out again then. */
+  public editRevision = 0;
+
   private editorWindow: Window | null = null;
   private bridgeReady: boolean = false;
   private messageQueue: any[] = [];
@@ -368,6 +371,7 @@ class TileEditor {
 
       if (MOBILE_RENDERER) invalidateChunkMobile(chunkData);
       else invalidateChunk(chunkData);
+      this.editRevision++;
     }
 
     this.layerDataSnapshot = null;
@@ -480,6 +484,7 @@ class TileEditor {
         case 'layerToggle':
           // The map renderer reads layer visibility every frame.
           this.layerVisibility.set(msg.layerName, msg.visible);
+          this.editRevision++;
           break;
         case 'layerLock': {
           this.layerLocked.set(msg.layerName, msg.locked);
@@ -854,6 +859,11 @@ class TileEditor {
 
   public setLabelCoords(name: string, type: string, x: number, y: number, width: number, height: number) {
     this.labelCoords.set(labelKey(type, name), { type, name, x, y, width, height });
+  }
+
+  /** The object was not drawn this frame (out of view or its layer hidden): its label is not where it was last drawn. */
+  public clearLabelCoords(type: string, name: string) {
+    this.labelCoords.delete(labelKey(type, name));
   }
 
   private getLabelAtPosition(clientX: number, clientY: number): { name: string, type: string } | null {
@@ -2494,6 +2504,7 @@ class TileEditor {
     if (!chunk) return;
     if (MOBILE_RENDERER) invalidateChunkMobile(chunk);
     else invalidateChunk(chunk);
+    this.editRevision++;
   }
 
   private getLineTiles(x0: number, y0: number, x1: number, y1: number): { x: number, y: number }[] {

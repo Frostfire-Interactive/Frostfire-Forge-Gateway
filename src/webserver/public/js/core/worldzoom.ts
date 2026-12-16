@@ -134,7 +134,8 @@ export function applyWorldTransform(ctx: CanvasRenderingContext2D, now = perform
   const dpr = canvasDpr();
   const z = worldZoom();
   const { w, h } = screenSize();
-  ctx.setTransform(dpr * z, 0, 0, dpr * z, (dpr * w * (1 - z)) / 2, (dpr * h * (1 - z)) / 2);
+  // (on whole device pixels: half a pixel, as an odd height gives at 2x, puts every world pixel's edge on a pixel's centre)
+  ctx.setTransform(dpr * z, 0, 0, dpr * z, Math.round((dpr * w * (1 - z)) / 2), Math.round((dpr * h * (1 - z)) / 2));
 }
 
 /** A world position on the screen, in CSS pixels from the game canvas's top left (the window's: it fills it). */

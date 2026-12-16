@@ -11,6 +11,8 @@ import { nameLayerSheets } from './layersheets.ts';
 import { switchLayers } from './layerswitch.ts';
 
 const spriteSheetCache: SpriteSheetCache = {};
+/** The sheets being loaded now (createAnimationLayer), by cache key. */
+const sheetsLoading = new Map<string, Promise<void>>();
 
 const animationFrameCache: Map<string, AnimationFrame[]> = new Map();
 
@@ -319,28 +321,36 @@ async function createAnimationLayer(
   const cacheKey = `${normalizedName}:${imageSource}`;
 
   if (!spriteSheetCache[cacheKey]) {
+    // One load of a sheet at a time, shared by everyone who asks for it while it loads: those in view as the world is
+    // entered wear the same sheets, and each cut the whole sheet up again.
+    let loading = sheetsLoading.get(cacheKey);
+    if (!loading) {
+      loading = (async () => {
+        const image = await preloadSpriteSheetImage(imageSource);
 
-    const image = await preloadSpriteSheetImage(imageSource);
+        const extractedFramesMap = await extractFramesFromSpriteSheet(image, spriteSheet);
 
-    const extractedFramesMap = await extractFramesFromSpriteSheet(image, spriteSheet);
+        const extractedFrames: { [frameIndex: number]: HTMLImageElement } = {};
+        if (extractedFramesMap instanceof Map) {
+          extractedFramesMap.forEach((value, key) => {
+            extractedFrames[key] = value;
+          });
+        } else {
+          Object.assign(extractedFrames, extractedFramesMap);
+        }
 
-    const extractedFrames: { [frameIndex: number]: HTMLImageElement } = {};
-    if (extractedFramesMap instanceof Map) {
-      extractedFramesMap.forEach((value, key) => {
-        extractedFrames[key] = value;
-      });
-    } else {
-      Object.assign(extractedFrames, extractedFramesMap);
+        const clonedTemplate = JSON.parse(JSON.stringify(spriteSheet));
+
+        spriteSheetCache[cacheKey] = {
+          imageElement: image,
+          template: clonedTemplate,
+          extractedFrames,
+          extractedFramesMap: new Map<number, HTMLImageElement>(Object.entries(extractedFrames).map(([k, v]) => [Number(k), v]))
+        };
+      })().finally(() => sheetsLoading.delete(cacheKey));
+      sheetsLoading.set(cacheKey, loading);
     }
-
-    const clonedTemplate = JSON.parse(JSON.stringify(spriteSheet));
-
-    spriteSheetCache[cacheKey] = {
-      imageElement: image,
-      template: clonedTemplate,
-      extractedFrames,
-      extractedFramesMap: new Map<number, HTMLImageElement>(Object.entries(extractedFrames).map(([k, v]) => [Number(k), v]))
-    };
+    await loading;
   }
 
   const cached = spriteSheetCache[cacheKey];
@@ -468,10 +478,33 @@ function layerFramesFor(layer: AnimationLayer, newAnimationName: string, isMount
   return getOrBuildAnimationFrames(`${layer.type}:${cacheKey}`, actualAnimationName, cached.template, cached.extractedFramesMap);
 }
 
+/** Characters drawn as ghosts: they only ever take their idle poses (setGhostPose). */
+const ghostPoses = new WeakSet<LayeredAnimation>();
+
+/** The idle pose a ghost takes in place of `name`, facing the same way ("walk_left" is "idle_left"). */
+export function ghostPose(name: string): string {
+  if (name.startsWith("idle")) return name;
+  const at = name.lastIndexOf("_");
+  return at >= 0 ? `idle${name.slice(at)}` : "idle";
+}
+
+/** Marks a character as a ghost or not; a ghost switches to its idle pose at once and keeps to idle poses after. */
+export function setGhostPose(layeredAnim: LayeredAnimation | null | undefined, ghost: boolean): void {
+  if (!layeredAnim || ghostPoses.has(layeredAnim) === ghost) return;
+  if (!ghost) {
+    ghostPoses.delete(layeredAnim);
+    return;
+  }
+  ghostPoses.add(layeredAnim);
+  const current = layeredAnim.currentAnimationName;
+  if (current) void changeLayeredAnimation(layeredAnim, current);
+}
+
 export async function changeLayeredAnimation(
   layeredAnim: LayeredAnimation,
   newAnimationName: string
 ): Promise<void> {
+  if (ghostPoses.has(layeredAnim)) newAnimationName = ghostPose(newAnimationName);
   if (layeredAnim.currentAnimationName === newAnimationName) return;
 
   layeredAnim.currentAnimationName = newAnimationName;

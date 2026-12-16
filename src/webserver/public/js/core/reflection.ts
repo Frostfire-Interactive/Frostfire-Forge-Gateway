@@ -234,9 +234,6 @@ export interface Mirrored { anim: any; image?: HTMLImageElement | null; x: numbe
 const ALPHA = 0.42;
 const TINT = "rgba(120, 170, 215, 0.35)";
 const RIPPLE_PX = 1, RIPPLE_FREQ = 0.35, RIPPLE_SPEED = 3;
-/** How often the cells are found again while the map editor is open (its paint changes them); else only when the view
- *  moves on a tile, chunks load or the list changes. */
-const CELLS_EVERY_MS = 1000;
 /** The margin (tiles) round the view the cells are found for, and the grid its edges keep to. */
 const SCAN_MARGIN = 8, SCAN_GRID = 16;
 
@@ -585,8 +582,11 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
   const snap = (v: number, up: boolean) => (up ? Math.ceil(v / SCAN_GRID) : Math.floor(v / SCAN_GRID)) * SCAN_GRID;
   const x0 = snap(Math.floor(Math.min(vx0, vx1) / tw) - SCAN_MARGIN, false), y0 = snap(Math.floor(Math.min(vy0, vy1) / th) - SCAN_MARGIN, false);
   const x1 = snap(Math.floor(Math.max(vx0, vx1) / tw) + SCAN_MARGIN, true), y1 = snap(Math.floor(Math.max(vy0, vy1) / th) + SCAN_MARGIN, true);
-  const key = `${map.name}|${x0},${y0},${x1},${y1}|${reflectRev}|${map.loadedChunks?.size ?? 0}`;
-  if (key !== cells.key || ((window as any).tileEditor?.isActive && now - cells.at > CELLS_EVERY_MS)) {
+  // (the map editor's paint and the layers it shows change the cells: found again when it says they changed)
+  const tileEditor = (window as any).tileEditor;
+  const edits = tileEditor?.isActive ? Number(tileEditor.editRevision) || 0 : -1;
+  const key = `${map.name}|${x0},${y0},${x1},${y1}|${reflectRev}|${map.loadedChunks?.size ?? 0}|${edits}`;
+  if (key !== cells.key) {
     const runs = reflectRuns(map, gids, x0, y0, x1, y1);
     let path: Path2D | null = null;
     const set = new Set<number>();

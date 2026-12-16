@@ -1,5 +1,5 @@
 import { EditorShell, type ListRow, type RecordState } from "./tooleditor.js";
-import { FieldRenderer, setFieldError, type Field } from "./toolfields.js";
+import { FieldRenderer, inAnimationsFolder, setFieldError, sheetOptions, type Field } from "./toolfields.js";
 import { button, card, count, el, shown, tag, toast } from "./toolkit.js";
 import { PreviewTracker, patchPlan, patchedInput, metaNote } from "./gamesettingslogic.js";
 
@@ -8,8 +8,10 @@ interface Setting {
   section: string;
   label: string;
   help: string;
-  kind: "number" | "formula";
+  kind: "number" | "formula" | "sheet";
   default: number | string;
+  /** For "sheet": the sprite sheet slot it is picked from. */
+  slot?: string;
   min?: number;
   max?: number;
   integer?: boolean;
@@ -24,6 +26,9 @@ interface Setting {
 }
 interface EditorData { sections: string[]; settings: Setting[]; maxLevel: number }
 interface Preview { ok: boolean; error?: string; rows: Array<[number, number]>; value?: string }
+
+/** The longest sprite sheet name a "sheet" setting holds (the server's SHEET_NAME_MAX). */
+const SHEET_NAME_MAX = 255;
 
 const SAVE = "GAME_SETTINGS_EDITOR_SAVE";
 const RESET = "GAME_SETTINGS_EDITOR_RESET";
@@ -65,7 +70,15 @@ class GameSettingsBridge {
     onSave: () => this.save(),
   });
 
-  private fields = new FieldRenderer({ rerender: () => this.renderForm() });
+  /** The sprite sheets a "sheet" setting is picked from, by slot, as the server listed them. */
+  private spriteSheets: Record<string, Array<{ name: string; image: string | null }>> = {};
+
+  private fields = new FieldRenderer({
+    assetOptions: (field, value) => field.type === "sheet"
+      ? sheetOptions(this.spriteSheets, field.slot || "other", String(value ?? "")).filter((option) => !inAnimationsFolder(option))
+      : [],
+    rerender: () => this.renderForm(),
+  });
 
   constructor() {
     this.shell.waiting(() => this.askForList());
@@ -126,7 +139,7 @@ class GameSettingsBridge {
 
   /** What the field would hold if it were not changed: the value in force. */
   private same(s: Setting, value: unknown): boolean {
-    if (s.kind === "formula") return String(value ?? "").trim() === String(s.value);
+    if (s.kind === "formula" || s.kind === "sheet") return String(value ?? "").trim() === String(s.value);
     return value !== null && value !== undefined && value !== "" && Number(value) === Number(s.value);
   }
 
@@ -144,6 +157,7 @@ class GameSettingsBridge {
     // What was typed and not saved stays; every other field shows what the server holds now.
     const kept = new Set(this.data.settings.filter((s) => this.changed(s)).map((s) => s.key));
     this.data = { sections: Array.isArray(data.sections) ? data.sections : [], settings: data.settings, maxLevel: Number(data.maxLevel) || 0 };
+    if (data.spriteSheets && typeof data.spriteSheets === "object") this.spriteSheets = data.spriteSheets;
     for (const s of this.data.settings) {
       if (!kept.has(s.key) || !(s.key in this.draft)) this.draft[s.key] = s.value;
     }
@@ -166,6 +180,10 @@ class GameSettingsBridge {
     const errors: Record<string, string> = {};
     for (const s of settings) {
       const value = this.draft[s.key];
+      if (s.kind === "sheet") {
+        if (String(value ?? "").trim().length > SHEET_NAME_MAX) errors[s.key] = `A sprite sheet name is ${SHEET_NAME_MAX} characters at most.`;
+        continue;
+      }
       if (s.kind === "formula") {
         const text = String(value ?? "").trim();
         if (!text) errors[s.key] = "Enter a formula.";
@@ -257,7 +275,9 @@ class GameSettingsBridge {
   }
 
   private fieldOf(s: Setting): HTMLElement {
-    const field: Field = s.kind === "formula"
+    const field: Field = s.kind === "sheet"
+      ? { key: s.key, label: s.label, type: "sheet", slot: s.slot || "other", noIcons: true, hint: s.help }
+      : s.kind === "formula"
       ? { key: s.key, label: s.label, type: "text", maxLength: FORMULA_MAX, wide: true, hint: s.help }
       : { key: s.key, label: s.label, type: "number", min: s.min, max: s.key === "maxLevel" ? undefined : s.max, step: s.integer ? 1 : 0.01, hint: s.help };
     const wrap = this.fields.renderField({ ...field, path: s.key }, this.draft, () => this.touched(s, wrap), { error: this.fieldErrors[s.key], disabled: !!this.pending });
@@ -275,7 +295,7 @@ class GameSettingsBridge {
   /** "Default: X" and the button that puts the default back. */
   private metaLine(s: Setting): HTMLElement {
     const line = el("div", "tl-field-hint tl-inline gs-meta");
-    line.appendChild(el("span", "", `Default: ${s.default}`));
+    line.appendChild(el("span", "", `Default: ${s.kind === "sheet" && !s.default ? "none" : s.default}`));
     const reset = button("Reset", () => this.reset(s), { small: true, kind: "quiet", icon: "undo", tip: s.overridden ? "Put the default back" : "It already holds the default" });
     reset.disabled = !s.overridden || !!this.pending;
     line.appendChild(reset);
@@ -295,6 +315,8 @@ class GameSettingsBridge {
     const wrapOf = (key: string) => document.querySelector<HTMLElement>(`[data-field="${CSS.escape(key)}"]`);
     const wraps = [...keys, ...edited].map(wrapOf);
     if (wraps.some((w) => !w)) return false;
+    // A sprite sheet picker is not a plain input: the form is drawn again to show the new sheet.
+    if (keys.some((key) => this.find(key)?.kind === "sheet")) return false;
     for (const key of keys) {
       const s = this.find(key);
       const wrap = wrapOf(key);
@@ -441,7 +463,7 @@ class GameSettingsBridge {
     if (!key) return;
     const value = this.draft[key];
     const s = this.find(key);
-    this.beginRequest("save", SAVE, key, { key, value: s?.kind === "formula" ? String(value ?? "").trim() : Number(value) });
+    this.beginRequest("save", SAVE, key, { key, value: s?.kind === "formula" || s?.kind === "sheet" ? String(value ?? "").trim() : Number(value) });
   }
 
   private reset(s: Setting): void {

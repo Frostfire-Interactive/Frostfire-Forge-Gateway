@@ -20,6 +20,19 @@ import { NUMBER_FONT, TEXT_FONT } from "./fonts.js";
 import { inPartyOf } from "./partytarget.js";
 import { hasName } from "./names.js";
 
+// A ghost floats: lifted GHOST_FLOAT_BASE px off the ground, bobbing GHOST_FLOAT_BOB px more over GHOST_FLOAT_PERIOD_MS.
+const GHOST_FLOAT_BASE = 4;
+const GHOST_FLOAT_BOB = 4;
+const GHOST_FLOAT_PERIOD_MS = 2400;
+
+/** How high a ghost is drawn now, in px; each ghost bobs out of step with the others (its phase from its id). */
+function ghostLift(id: unknown): number {
+  let phase = 0;
+  for (const ch of String(id ?? "")) phase = (phase * 31 + ch.charCodeAt(0)) % 1000;
+  const t = (performance.now() / GHOST_FLOAT_PERIOD_MS + phase / 1000) * Math.PI * 2;
+  return GHOST_FLOAT_BASE + GHOST_FLOAT_BOB * (0.5 + 0.5 * Math.sin(t));
+}
+
 async function createPlayer(data: any) {
 
   if (data.id === cachedPlayerId) {
@@ -560,6 +573,8 @@ async function createPlayer(data: any) {
 
       const ghostPulse = this.isGhost ? 0.5 + 0.5 * Math.sin(performance.now() * 0.004) : 0;
       const ghostTint = !!this.isGhost;
+      // A ghost floats: drawn lifted off the ground, bobbing up and down (its shadow stays on the ground, show()).
+      const lift = this.isGhost ? ghostLift(this.id) : 0;
       if (this.isStealth || this.isVanished) {
         context.globalAlpha = 0.5;
       } else if (ghostTint) {
@@ -605,7 +620,7 @@ async function createPlayer(data: any) {
         context.drawImage(
           layerCanvas,
           Math.round(this.renderPosition.x - frame.width / 2 + offsetX),
-          Math.round(this.renderPosition.y - frame.height / 2 + offsetY)
+          Math.round(this.renderPosition.y - frame.height / 2 + offsetY - lift)
         );
       }
 
@@ -619,10 +634,12 @@ async function createPlayer(data: any) {
       const shadowsDisabled = getWeatherType() === "thunderstorm";
 
       if (!shadowsDisabled) {
+        // A floating ghost's shadow is smaller and fainter the higher it is.
+        const height = this.isGhost ? ghostLift(this.id) / (GHOST_FLOAT_BASE + GHOST_FLOAT_BOB) : 0;
         context.save();
         context.beginPath();
-        context.ellipse(this.renderPosition.x, this.renderPosition.y + 16, 15, 5, 0, 0, Math.PI * 2);
-        context.fillStyle = "rgba(0, 0, 0, 0.35)";
+        context.ellipse(this.renderPosition.x, this.renderPosition.y + 16, 15 * (1 - 0.3 * height), 5 * (1 - 0.3 * height), 0, 0, Math.PI * 2);
+        context.fillStyle = `rgba(0, 0, 0, ${0.35 * (1 - 0.5 * height)})`;
         context.fill();
         context.restore();
       }

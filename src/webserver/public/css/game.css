@@ -1613,7 +1613,8 @@ body:has(> #staff-toolbar) {
 #equipment-bottom-center .slot.legendary {
   position: relative;
   border: 2px solid transparent;
-  border-radius: 4px;
+  /* square, as the other qualities' slots */
+  border-radius: 0;
   background-clip: padding-box;
   overflow: visible;
 }
@@ -1625,7 +1626,7 @@ body:has(> #staff-toolbar) {
   content: '';
   position: absolute;
   inset: -2px;
-  border-radius: 6px;
+  border-radius: 0;
   padding: 2px;
   background: linear-gradient(135deg, #ff6b6b, #ffb347, #ffe66d, #51cf66, #45b7d1, #9b59b6, #ff6b6b);
   background-size: 300% 300%;
@@ -5326,7 +5327,8 @@ body.ios-device #auction-close {
   height: auto;
   bottom: 46%;
   transform: translateY(50%);
-  left: 25px;
+  /* in line with your own frame and the chat box above and below it */
+  left: 10px;
   max-height: 90vh;
   overflow-x: hidden;
   overflow-y: auto;
@@ -8185,7 +8187,8 @@ body.tiny-landscape #stats-container {
   position: fixed;
   z-index: 99;
   top: 25px;
-  left: 25px;
+  /* in line with the chat box's left edge (#chat-container) */
+  left: 10px;
   width: var(--tf-width);
   aspect-ratio: 240 / 80;
   background: url("../img/ui/ui-nameplate.png") no-repeat;
@@ -8270,6 +8273,9 @@ body.tiny-landscape #stats-container {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* room inside the clip for the outline's left edge and the first letter, the box's own size unchanged */
+  box-sizing: border-box;
+  padding-left: calc(var(--tf-width) * 0.012);
   text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.85), -1px -1px 0 rgba(0, 0, 0, 0.85), 1px -1px 0 rgba(0, 0, 0, 0.85), -1px 1px 0 rgba(0, 0, 0, 0.85);
 }
 
@@ -8361,7 +8367,7 @@ body.tiny-landscape #stats-container {
 
 /* Your frame at the top left, the target frame beside it. The frame images
    overlap slightly: 5px of the 240px image. */
-#target-frame { left: calc(25px + var(--tf-width) * 235 / 240); }
+#target-frame { left: calc(10px + var(--tf-width) * 235 / 240); }
 
 /* Touch devices: smaller frames, closer to the edge. */
 @media (hover: none) and (pointer: coarse) {

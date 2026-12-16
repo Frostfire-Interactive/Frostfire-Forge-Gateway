@@ -1,6 +1,7 @@
 import { sendRequest, sendViewSizeSoon, leaveForCharacterList, getIsLoaded, getMovementAllowed, cachedPlayerId, itemsByName, showNotification } from "./socket.js";
 import { teleportsHome } from "./consumables.js";
-import { isSelfDead, isSelfActionLocked } from "./death.js";
+import { isSelfDead, isSelfActionLocked, isSelfGhost, showGraveyardOfferPopup } from "./death.js";
+import { spiritHealerAt } from "./spirithealer.js";
 import Cache from "./cache.js";
 import "./renderer.js";
 const cache = Cache.getInstance();
@@ -305,6 +306,13 @@ window.addEventListener("keydown", async (e) => {
       tileEditor.saveMap();
     }
     return;
+  }
+
+  // Ctrl+W closes the tab: blocked wherever the browser lets the page see it (full screen, an installed app's window).
+  // In an ordinary tab the browser acts on it first; the "Leave site?" question asked while Ctrl is held stays for that
+  // (beforeunload below). W itself still goes on to the game.
+  if (e.ctrlKey && e.code === 'KeyW') {
+    e.preventDefault();
   }
 
   if (e.key === 'ContextMenu' || e.code === 'ContextMenu') {
@@ -935,17 +943,24 @@ canvas.addEventListener("touchend", (e) => {
   if (!window.matchMedia("(hover: none) and (pointer: coarse)").matches) return;
   if (npcTapOnUi) return;
   if (!getIsLoaded() || (window as any).tileEditor?.isActive) return;
-  if (isSelfActionLocked()) return;
   const touch = (e as any).changedTouches?.[0];
   if (!touch || (e as any).changedTouches?.length !== 1) return;
   if (Date.now() - npcTapStartAt > NPC_TAP_MAX_MS) return;
   if (Math.abs(touch.clientX - npcTapStartX) > NPC_TAP_MAX_MOVE_PX) return;
   if (Math.abs(touch.clientY - npcTapStartY) > NPC_TAP_MAX_MOVE_PX) return;
+  // The click that follows the tap does what a tap on a unit frame does (above).
+  if (unitFrameAt(touch.clientX, touch.clientY)) return;
 
   const rect = canvas.getBoundingClientRect();
   const screenX = touch.clientX - rect.left;
   const screenY = touch.clientY - rect.top;
   const { x: worldX, y: worldY } = screenToWorld(screenX, screenY);
+  // A ghost taps its Spirit Healer to be offered resurrection (spirithealer.ts).
+  if (isSelfGhost() && spiritHealerAt(worldX, worldY, TOUCH_TARGET_SLOP)) {
+    showGraveyardOfferPopup();
+    return;
+  }
+  if (isSelfActionLocked()) return;
   import("./quest.js").then((m) => {
     if ((window as any).mailboxEditorTap?.(worldX, worldY, TOUCH_TARGET_SLOP)) return;
     if (m.tryTapInteractNpcAt(worldX, worldY)) return;
@@ -1060,12 +1075,41 @@ canvas.addEventListener("mousemove", (event) => {
   }
 });
 
+/**
+ * Whether a screen point is over a shown unit frame (your own, the target's, the target's target). The frames let
+ * clicks through to the canvas (pointer-events: none), so the world must not take one there: a click on the target's
+ * portrait would land on the ground behind it and clear the target.
+ */
+function unitFrameAt(clientX: number, clientY: number): HTMLElement | null {
+  for (const frame of document.querySelectorAll<HTMLElement>(".unit-frame.visible")) {
+    const r = frame.getBoundingClientRect();
+    if (r.width && clientX >= r.left && clientX <= r.right && clientY >= r.top && clientY <= r.bottom) return frame;
+  }
+  return null;
+}
+
+/** A click or tap on a unit frame: your own targets you, as your party frame does; the others keep the target. */
+function clickUnitFrame(clientX: number, clientY: number): boolean {
+  const frame = unitFrameAt(clientX, clientY);
+  if (!frame) return false;
+  if (frame.id === "self-frame") {
+    const username = Array.from(cache.players).find((p) => p.id === cachedPlayerId)?.username;
+    if (username) {
+      cache.targetId = null;
+      setPartyTarget(username);
+      sendRequest({ type: "SELECTPLAYER", data: { username } });
+    }
+  }
+  return true;
+}
+
 document.addEventListener("click", (event) => {
 
   if (!getIsLoaded()) return;
 
   if ((window as any).tileEditor?.isActive) return;
   if ((event.target as HTMLElement)?.closest(".ui")) return;
+  if (clickUnitFrame(event.clientX, event.clientY)) return;
 
 
   const contextMenu = document.getElementById("context-menu");
@@ -1115,6 +1159,12 @@ document.addEventListener("click", (event) => {
         groundY: Math.floor(worldY),
       }
     });
+    return;
+  }
+
+  // A ghost clicks its Spirit Healer to be offered resurrection (spirithealer.ts).
+  if (isSelfGhost() && spiritHealerAt(worldX, worldY, slop)) {
+    showGraveyardOfferPopup();
     return;
   }
 

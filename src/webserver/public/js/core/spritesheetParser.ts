@@ -36,17 +36,22 @@ export async function extractFramesFromSpriteSheet(
     );
 
     const frameImage = new Image();
-    const dataUrl = canvas.toDataURL('image/png');
 
+    // toBlob, not toDataURL: the same PNG, encoded off the main thread. toDataURL encoded every frame of every sheet
+    // right here, and the sheets of everyone in view load as the world is entered: the world stalled for seconds after
+    // the loading screen lifted. (toBlob copies the canvas when it is called, so the canvas is drawn on again at once.)
     const loadPromise = new Promise<void>((resolve, reject) => {
       frameImage.onload = () => resolve();
       frameImage.onerror = () => {
         reject(new Error(`Failed to load extracted frame ${i}`));
       };
+      canvas.toBlob((blob) => {
+        if (blob) frameImage.src = URL.createObjectURL(blob);
+        else reject(new Error(`Failed to load extracted frame ${i}`));
+      }, 'image/png');
     });
 
     loadPromises.push(loadPromise);
-    frameImage.src = dataUrl;
     frames.set(i, frameImage);
   }
 

@@ -96,7 +96,8 @@ function resolveParticles(particles: any[]): any[] {
   });
 }
 import { createPlayer } from "./player.ts";
-import { setSelfDead, setSelfGhost, clearSelfDeath, showReviveOfferPopup, hideReviveOfferPopup, noteGhostDestination, setCorpseMarker, clearCorpseMarker, scheduleGraveyardOffer } from "./death.js";
+import { setSelfDead, setSelfGhost, clearSelfDeath, showReviveOfferPopup, hideReviveOfferPopup, noteGhostDestination, setCorpseMarker, clearCorpseMarker } from "./death.js";
+import { setSpiritHealer } from "./spirithealer.js";
 import { updateFriendsList, updateIgnoredList } from "./friends.ts";
 import { startStatPreview, noteSelfSpritesChanged } from "./preview.js";
 import { createInvitationPopup, createDungeonSizePopup } from "./invites.ts";
@@ -3260,10 +3261,11 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           setSelfDead(true);
         } else if (data.isGhost) {
           setSelfGhost(true);
-          scheduleGraveyardOffer();
         } else {
           clearCorpseMarker();
         }
+        // A ghost's own Spirit Healer, where it may be resurrected without its body (spirithealer.ts).
+        setSpiritHealer(data.isGhost ? data.spiritHealer : null);
         // Ghosts resume with their persisted corpse marker.
         if ((data.isDead || data.isGhost) && data.corpse && typeof data.corpse.x === "number") {
           setCorpseMarker(String(data.corpse.map || ""), data.corpse.x, data.corpse.y);
@@ -4187,6 +4189,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         if (loaded) {
           const arriving = Array.from(cache.players).find((p: any) => p.id === cachedPlayerId);
           if (arriving) {
+            const { setLoadingHint } = await import('./ui.js');
+            setLoadingHint("Characters");
             const { changeLayeredAnimation } = await import('./layeredAnimation.js');
             await faceArrival(arriving, data?.direction, changeLayeredAnimation);
           }
@@ -5194,9 +5198,20 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       if (String(data.id) === String(cachedPlayerId)) {
         if (data.ghost) {
           setSelfGhost(true);
+          if ((data as any).spiritHealer) setSpiritHealer((data as any).spiritHealer);
           noteGhostDestination(data);
         } else clearSelfDeath();
       }
+      break;
+    }
+    case "SPIRIT_HEALER": {
+      // The Spirit Healer's look was changed in the game settings: this ghost's own healer, worn anew.
+      setSpiritHealer(data as any);
+      break;
+    }
+    case "WARP_FADE": {
+      // A warp or portal to another spot on this map: no loading screen, so the screen fades to black (warpfade.ts).
+      import("./warpfade.js").then((m) => m.warpFade(Number((data as any)?.ms) || 0));
       break;
     }
     case "REVIVE_OFFER": {
@@ -6213,9 +6228,11 @@ function waitForNpcsFadedIn(timeoutMs: number): Promise<void> {
 }
 
 async function hideLoadingScreen() {
-  const { loadingScreen, progressBar, progressBarContainer } = await import('./ui.js');
+  const { loadingScreen, progressBar, progressBarContainer, setLoadingHint } = await import('./ui.js');
 
+  setLoadingHint("First frames");
   await waitForInitialFrames(5000);
+  setLoadingHint("NPCs");
   await waitForNpcsFadedIn(NPC_LONGEST_ARRIVAL_MS);
 
   const isMobile = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
