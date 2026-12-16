@@ -2,6 +2,7 @@ import { brandName, button, confirmDialog, el, empty, icon, iconButton, note, nu
 import { FieldRenderer } from "./toolfields.js";
 import { zoneArea, zoneAt, zoneLabelPoint, zonesList, type ClientZone } from "./zonelogic.js";
 import { edgeNear, makesCross, moveZone, outlineCrosses, pathCrosses, pointNear, zoneBox, ZONE_LIMITS } from "./tileeditorzones.js";
+import { goneRules, ruleChoices, ruleName, ruleWords, withoutGone, withZoneRule, zoneRule, type RuleData } from "./activitytiles.js";
 import { clampView, detailPieces, fitScale, toScreen, toTile, zoomAt, type View } from "./zonemapview.js";
 import { DETAIL_TILES } from "./bakedmap.js";
 
@@ -82,6 +83,8 @@ let bakeScale = 1;
 const pieces = new Map<string, { img: HTMLImageElement; ready: boolean }>();
 
 let audio: Array<{ value: string; label: string }> = [];
+/** The activities done on tiles or anywhere and the rule sets there are to pick from, once the server has said. */
+let tileRules: RuleData | null = null;
 let audioState: "idle" | "loading" | "loaded" | "failed" = "idle";
 
 const fields = new FieldRenderer({ rerender: () => renderDetails(true) });
@@ -126,6 +129,12 @@ function onMessage(e: MessageEvent): void {
         break;
       }
       takeZones(msg.zones, !!msg.unsaved);
+      break;
+    case "zoneMapRules":
+      // told again after every save of marks: drawn again only when there is something new to pick from
+      if (JSON.stringify(msg.rules) === JSON.stringify(tileRules)) break;
+      tileRules = msg.rules;
+      renderDetails(true);
       break;
     case "zoneMapPlayer":
       player = goodPoint(msg.player);
@@ -1085,7 +1094,7 @@ function rename(value: string, input: HTMLInputElement): void {
 function renderDetails(force = false): void {
   const zone = selected !== null ? zones[selected] : null;
   const crosses = zone ? shapeOf(zone).crosses : false;
-  const key = zone ? JSON.stringify([zone.name, zone.text ?? "", zone.music ?? "", zone.kind ?? "", crosses]) : "";
+  const key = zone ? JSON.stringify([zone.name, zone.text ?? "", zone.music ?? "", zone.kind ?? "", zone.rules ?? "", zone.fishing ?? "", crosses]) : "";
   const facts = detailsEl.querySelector<HTMLElement>(".zm-facts");
   if (!force && key === detailsKey && detailsEl.childElementCount) {
     if (zone && facts) facts.textContent = factsOf(zone);
@@ -1146,12 +1155,29 @@ function renderDetails(force = false): void {
   }
   kind.addEventListener("change", () => setField("kind", kind.value));
 
+  const ruleFields = (tileRules?.activities ?? []).map((activity) => {
+    const rules = tileRules!, held = zoneRule(zone, activity.id, rules), anywhere = activity.where === "anywhere";
+    const pick = el("select", "tl-input tl-select");
+    pick.dataset.key = `rule-${activity.id}`;
+    for (const choice of ruleChoices(rules, activity.id, held, anywhere ? "The usual one" : "As its tiles say")) {
+      const option = el("option", "", choice.label);
+      option.value = choice.value;
+      option.selected = String(held ?? "") === choice.value;
+      pick.appendChild(option);
+    }
+    pick.addEventListener("change", () => {
+      if (selected !== null && zones[selected]) commit(zones[selected].name, withZoneRule(zones[selected], activity.id, Number(pick.value) || null, rules));
+    });
+    return field(activity.name, pick, held === null ? (anywhere ? "It goes by the usual rule set of the activity, if it has one." : "Its marked tiles go by their own rule set.") : `${ruleWords(rules, held)}.${anywhere ? "" : " Tiles that zones can't override keep their own."}`);
+  });
+
   const form = el("div", "zm-form");
   form.append(
     field("Name", name),
     field("Text", text, "Shown when a player walks in. The name is shown when this is empty."),
     musicField,
     field("Kind", kind, "A desert has sandstorms, snow has blizzards."),
+    ...ruleFields,
   );
 
   const actions = el("div", "zm-details-actions");
@@ -1164,6 +1190,13 @@ function renderDetails(force = false): void {
     detailsEl.append(note(
       "This zone's border crosses itself, so part of what it goes round is left out of the zone. Drag its points until its red border no longer crosses.",
       "warning", "alert"));
+  }
+  const gone = tileRules ? goneRules(zone, tileRules) : [];
+  if (gone.length) {
+    detailsEl.append(
+      note(`It has a rule set that no longer exists: ${gone.map((id) => ruleName(tileRules!, id)).join(", ")}. It does nothing.`, "warning", "alert"),
+      button("Take it out", () => commit(zone.name, withoutGone(zone, tileRules!)), { small: true, kind: "quiet" }),
+    );
   }
   detailsEl.append(form, actions);
 }

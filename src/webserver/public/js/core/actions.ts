@@ -342,6 +342,55 @@ function createContextMenu(event: MouseEvent, id: string) {
   document.addEventListener("click", () => contextMenu.remove(), { once: true });
 }
 
+/** The menu of an NPC in the world, for those the server lets open the NPC editor (STAFF_TOOLS); it checks every save regardless. */
+function createNpcContextMenu(event: MouseEvent, id: number) {
+  if (!getIsLoaded()) return;
+  document.getElementById("context-menu")?.remove();
+  // Loaded while the menu is open, so the click itself opens the window: a browser blocks one opened much later.
+  const editor = import("./npceditor.js");
+
+  const contextMenu = document.createElement("div");
+  contextMenu.id = 'context-menu';
+  const ul = document.createElement("ul");
+  const li = document.createElement("li");
+  li.id = "context-edit-npc";
+  li.innerText = "Edit NPC";
+  li.onclick = (e) => {
+    e.stopPropagation();
+    void editor.then((module) => module.default.open(id));
+    contextMenu.remove();
+  };
+  ul.appendChild(li);
+  contextMenu.appendChild(ul);
+  overlay.appendChild(contextMenu);
+  placeMenu(contextMenu, event.clientX, event.clientY);
+  document.addEventListener("click", () => contextMenu.remove(), { once: true });
+}
+
+/** A menu at a point of the screen, one line for each thing there is to pick. */
+function createChoiceMenu(at: { x: number; y: number }, choices: Array<{ label: string; pick: () => void }>) {
+  if (!getIsLoaded()) return;
+  document.getElementById("context-menu")?.remove();
+
+  const contextMenu = document.createElement("div");
+  contextMenu.id = 'context-menu';
+  const ul = document.createElement("ul");
+  for (const { label, pick } of choices) {
+    const li = document.createElement("li");
+    li.innerText = label;
+    li.onclick = (e) => {
+      e.stopPropagation();
+      pick();
+      contextMenu.remove();
+    };
+    ul.appendChild(li);
+  }
+  contextMenu.appendChild(ul);
+  overlay.appendChild(contextMenu);
+  placeMenu(contextMenu, at.x, at.y);
+  document.addEventListener("click", () => contextMenu.remove(), { once: true });
+}
+
 function createFriendContextMenu(event: MouseEvent, username: string) {
   if (!getIsLoaded()) return;
   document.getElementById("context-menu")?.remove();
@@ -411,4 +460,4 @@ function createIgnoredContextMenu(event: MouseEvent, username: string) {
   document.addEventListener("click", () => contextMenu.remove(), { once: true });
 }
 
-export { partyContextActions, guildContextActions, contextActions, createPartyContextMenu, createGuildContextMenu, createFriendContextMenu, createIgnoredContextMenu, createContextMenu };
+export { partyContextActions, guildContextActions, contextActions, createPartyContextMenu, createGuildContextMenu, createFriendContextMenu, createIgnoredContextMenu, createNpcContextMenu, createChoiceMenu, createContextMenu };

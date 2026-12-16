@@ -265,7 +265,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `ADD_SKELETON` | To client | Death | A skeleton appeared |
 | `REMOVE_SKELETON` | To client | Death | A skeleton is gone |
 | `NPC_INTERACT` | To server | Quests | Talk to an NPC |
-| `NPC_GOSSIP` | To client | Quests | An NPC's dialogue and its list of quests. `vendor: true` when the NPC also sells things, `innkeeper: true` when it keeps an inn |
+| `NPC_GOSSIP` | To client | Quests | An NPC's dialogue and its list of quests. `vendor: true` when the NPC also sells things, `innkeeper: true` when it keeps an inn, `trainer: true` when it teaches a profession |
 | `USE_ITEM` | To server | Items | Use a consumable from the bags: `{ item }`. Answered with the player's bags and stats and an `ITEM_COOLDOWN`, or with a notification saying why not. The home item starts a cast instead (`CAST_SPELL` with the item's name) |
 | `ITEM_COOLDOWN` | To client | Items | `{ kind, remaining, total }` in milliseconds. `kind` is `consumable` (the cooldown all consumables share) or `home` (the home item's own). Sent when one starts, and what is left of each at login |
 | `COOLDOWNS_RESET` | To client | Items | Every cooldown of the player is over: spells, the spell lockout and both item cooldowns. No data. Sent by the `/cooldowns` admin command |
@@ -381,7 +381,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `CLUSTER_DEBUG` | To server | Cluster | Ask which node owns which block of the map (the F2 "Cluster Nodes" overlay). Any logged-in player may ask. See [Cluster Mode](#/engine/cluster/the-cluster-nodes-overlay) |
 | `CLUSTER_DEBUG_DATA` | To client | Cluster | The block grid: node ids, one owner index per block, blocks being moved, the block under the player. `{ cluster: false }` when the server is not in a cluster |
 | `CREATE_NPC` | Unused | NPCs | A builder exists (`packetManager.createNpc`) but nothing calls it. NPCs are sent with `LOAD_NPCS` |
-| `LOAD_NPCS` | To client | NPCs | A batch of NPCs to show |
+| `LOAD_NPCS` | To client | NPCs | A batch of NPCs to show. `subname` is the title under an NPC's name, or null |
 | `WEATHER` | To client | Weather | The weather of the world the player is in |
 | `CHANGE_WEATHER` | To client | Weather | The weather changed |
 | `LIGHTNING` | To client | Weather | A lightning flash |
@@ -409,7 +409,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `PARTICLE_UPDATED` | To client | Particle editor | A particle changed |
 | `TOGGLE_NPC_EDITOR` | To client | NPC editor | Open or close the NPC editor |
 | `LIST_NPCS` | To server | NPC editor | Ask for the NPCs on the current map |
-| `NPC_LIST` | To client | NPC editor | The NPCs on the current map |
+| `NPC_LIST` | To client | NPC editor | The NPCs on the current map, with the quests, sprites, items and professions (`[{ id, name, ranks }]`) to pick from |
 | `ADD_NPC` | To server | NPC editor | Create an NPC |
 | `SAVE_NPC` | To server | NPC editor | Save an NPC |
 | `DELETE_NPC` | To server | NPC editor | Delete an NPC |
@@ -528,27 +528,52 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `MAILBOX_EDITOR_DELETE` | To server | Mailbox editor | Give a map's mailboxes back to its inns |
 | `MAILBOX_EDITOR_RESULT` | To client | Mailbox editor | Whether a change worked |
 | `MAILBOX_EDITOR_UPDATED` | To client | Mailbox editor | Another admin changed a map's mailboxes |
-| `GATHER` | To server | Gathering | Gather a node: `{ nodeId }` |
-| `GATHER_NODE_SPAWN` | To client | Gathering | Nodes coming into view: `{ nodes: [{ id, x, y, item, icon, size }] }` |
+| `GATHER` | To server | Gathering | Do what a node is for: `{ nodeId }` |
+| `GATHER_NODE_SPAWN` | To client | Gathering | Nodes coming into view: `{ nodes: [{ id, x, y, item, icon, size, reach }] }` |
 | `GATHER_NODE_DESPAWN` | To client | Gathering | Nodes gone or out of view: `{ ids }` |
-| `TOGGLE_GATHERING_EDITOR` | To client | Gathering editor | Open or close the gathering editor |
-| `GATHERING_EDITOR_LIST` | To server | Gathering editor | Ask for the areas of the map you are on |
-| `GATHERING_EDITOR_SAVE` | To server | Gathering editor | Save an area (a new one without `id`) |
-| `GATHERING_EDITOR_DELETE` | To server | Gathering editor | Delete an area: `{ id }` |
-| `GATHERING_EDITOR_PREVIEW` | To server | Gathering editor | Where nodes of an area as typed would stand |
-| `GATHERING_EDITOR_DATA` | To client | Gathering editor | The areas, the items with their icons, the limits |
-| `GATHERING_EDITOR_PREVIEW_SPOTS` | To client | Gathering editor | The preview: `{ spots, wanted, note }` |
-| `GATHERING_EDITOR_RESULT` | To client | Gathering editor | Whether a save or delete was done |
-| `GATHERING_EDITOR_UPDATED` | To client | Gathering editor | Another admin changed the areas |
-| `FISH_CAST` | To server | Fishing | Cast a line at a fishable tile: `{ x, y }` in px |
-| `FISH_REEL` | To server | Fishing | The player began reeling in the fish that bit (no data). Without it soon after the bite the fish gets away |
-| `FISH_LAND` | To server | Fishing | The fish on the line has been reeled to the shore (no data) |
-| `FISH_CANCEL` | To server | Fishing | The line was reeled in with no fish on it: take it in (no data) |
-| `FISHING` | To client | Fishing | A player's line, for everyone on the map: `{ id, state, x?, y?, item?, icon? }`. `state` is `cast` (the bobber lands at `x`, `y`), `bite`, `reel` (the reel began), `escape` (the fish got away: the bobber comes up, the line stays out), `catch` (the fish is pulled out: `item`, `icon`, `quality`) or `end` |
-| `FISHING_TILES` | To client | Fishing | Which tiles are fishable: `{ tilesets: { "<tileset>": [<tile id>] } }`. Sent at login and to everyone online after a save |
-| `FISHING_EDITOR_LIST` | To server | Map editor | Ask for the Fishing tab's data. Needs `server.admin` or `server.*` |
-| `FISHING_EDITOR_SAVE` | To server | Map editor | Save catches of tiles: `{ changes: [{ tileset, ids, catches, tools }] }`, `catches` being `[{ item, chance }]` or `null` for not fishable, and `tools` the weapon names that fish them (at least one when `catches` is set). Needs `server.admin` or `server.*` |
-| `FISHING_EDITOR_DATA` | To client | Map editor | Every fishable tile with its catches and the weapons that fish it, the material items, and the weapons: `{ tiles, tools, items, weapons }` |
+| `CRAFT_STATIONS` | To client | Crafting | `{ map, stations: [{ x, y, station }], kinds: [{ id, label, spriteUrl, size }], range }`: where the crafting stations of the player's map stand, how each kind is drawn and how near (px) one has to be. Sent with `MAILBOXES`, and again when an admin changes them |
+| `CRAFT_OPEN` | To server | Crafting | Open a station: `{ station }`. The player has to be alive and near one of that kind |
+| `CRAFT_RECIPES` | To client | Crafting | `{ station, label, recipes, countMax }`: the recipes the player knows there, each with `materials` (all a craft takes, what its activity uses up too), `have` (held of each), `level` and `underLevel` (the character level its activity needs), `craft_ms` (all its bars together), `missingTools`, `canMake`, `color`, `profession`, and the `iconUrl` and `quality` of what it makes. Opens the crafting window, or brings it up to date |
+| `CRAFT_MAKE` | To server | Crafting | Make something: `{ recipeId, count, station }`. `station` is empty for a recipe made anywhere |
+| `CRAFT_STOP` | To server | Crafting | Stop what is being made (no data) |
+| `CRAFT_PROGRESS` | To client | Crafting | `{ recipeId, done, count, ms, active }`: how far it is. `active` is false once it has ended |
+| `CRAFT_RESULT` | To client | Crafting | How a craft went: `{ ok, message }` |
+| `PROFESSIONS_LIST` | To server | Professions | Ask for the player's professions (no data) |
+| `PROFESSIONS` | To client | Professions | `{ professions, recipes, teaches, starts, primaryMax, countMax }`: each profession with its `rank`, `skill`, `cap`, `nextRank` and `starts` (its activities done anywhere: `[{ id, name, wait }]`, `wait` in ms), `starts` beside them for those no profession has at all, every recipe the player knows, and what each recipe item asks for (`[{ recipe, profession, skill }]`). Sent at login and when any of it changes |
+| `PROFESSION_DROP` | To server | Professions | Give up a profession: `{ professionId }` |
+| `TRAINER_OPEN` | To server | Professions | Open a trainer's window: `{ npcId }`. The player has to be alive and near it |
+| `TRAINER_OFFERS` | To client | Professions | `{ npcId, name, profession, skill, cap, range, offers }`, each offer `{ kind, id, name, iconUrl, cost, state, reason, needs }`. `kind` is `rank` or `recipe`, `state` is `available`, `locked` (with the `reason`) or `known`. `needs` is all it asks for, met or not: `[{ text, met }]` |
+| `TRAINER_LEARN` | To server | Professions | Buy an offer: `{ npcId, kind, id }`. Answered with `TRAINER_OFFERS` |
+| `TOGGLE_PROFESSION_EDITOR` | To client | Profession editor | Open or close the [profession editor](#/tools/profession-editor) (no data) |
+| `PROFESSION_EDITOR_LIST` | To server | Profession editor | Ask for the editor's data |
+| `PROFESSION_EDITOR_DATA` | To client | Profession editor | The editor's data: every record of every part, the items with their icons, the creatures with their types and levels, the animations to pick from, the defaults and the limits |
+| `PROFESSION_EDITOR_SAVE_RECIPE`, `PROFESSION_EDITOR_SAVE_PROFESSION`, `PROFESSION_EDITOR_SAVE_STATION_KIND`, `PROFESSION_EDITOR_SAVE_RULE`, `PROFESSION_EDITOR_SAVE_AREA` | To server | Profession editor | Create or change a record. With no `id` it is a new one |
+| `PROFESSION_EDITOR_DELETE_RECIPE`, `PROFESSION_EDITOR_DELETE_PROFESSION`, `PROFESSION_EDITOR_DELETE_STATION_KIND`, `PROFESSION_EDITOR_DELETE_ACTIVITY`, `PROFESSION_EDITOR_DELETE_RULE`, `PROFESSION_EDITOR_DELETE_AREA` | To server | Profession editor | Delete a record: `{ id }`. Refused while something uses it, recipes excepted |
+| `PROFESSION_EDITOR_ADD_ACTIVITY` | To server | Profession editor | Give a profession an activity: `{ profession_id, from, activity_id, original }`. `from` is `existing`, `copy` (both with `activity_id`), `original` (with its name: `gathering`, `fishing` or `crafting`) or `blank`. With `profession_id: null` the new one is only made |
+| `PROFESSION_EDITOR_SAVE_ACTIVITY` | To server | Profession editor | Change an activity there is |
+| `PROFESSION_EDITOR_RESET_ACTIVITY` | To server | Profession editor | Put an original back to how it played at first: `{ id }` |
+| `PROFESSION_EDITOR_REMOVE_ACTIVITY` | To server | Profession editor | Take an activity out of a profession: `{ profession_id, activity_id }` |
+| `PROFESSION_EDITOR_SPLIT_ACTIVITY` | To server | Profession editor | Give a profession its own copy of an activity it shares, and move its rule sets and recipes to it: `{ profession_id, activity_id }` |
+| `PROFESSION_EDITOR_PREVIEW_AREA` | To server | Profession editor | Where nodes of an area as typed would stand |
+| `PROFESSION_EDITOR_PREVIEW_SPOTS` | To client | Profession editor | The preview: `{ spots, wanted, note }` |
+| `PROFESSION_EDITOR_SAVE_STATIONS` | To server | Profession editor | Save the stations of a map: `{ map, stations: [{ x, y, station }] }` |
+| `PROFESSION_EDITOR_RESULT` | To client | Profession editor | Whether a change worked: `{ ok, errors, fields, id, notes, action, data }`. `fields` says what is wrong by field, and `id` names the record that was made or changed |
+| `PROFESSION_EDITOR_UPDATED` | To client | Profession editor | Someone else saved: `{ by }` |
+| `TILE_USE` | To server | Activities | Use a marked tile: `{ x, y, activity? }` in px. `activity` is the id picked from `TILE_CHOICES` |
+| `TILE_CHOICES` | To client | Activities | The tile can be used for more than one activity the player can do: `{ x, y, options: [{ id, name }] }`. Answered with `TILE_USE`. For a dead creature it has `creature`, its id, in place of `x` and `y`, and is answered with `BODY_USE` |
+| `CREATURE_USES` | To client | Activities | What can be done on a dead creature: `{ id, uses: [{ activity, name, verb, reach, profession, barred? }] }`. `barred`: something about the body keeps this player from it now, and `BODY_USE` is answered with what. Sent when it changes; with no `uses` there is nothing |
+| `BODY_USE` | To server | Activities | Do something on a dead creature: `{ id, activity? }`. `activity` is the id picked from `TILE_CHOICES` |
+| `ACTIVITY_START` | To server | Activities | Begin an activity done anywhere: `{ activity }`, its id |
+| `TIMING_BAR` | To client | Activities | A timing bar as it goes, for the player alone. A round: `{ state: "round", text, round, at, size, cross, ms, hits, need, left, last }`, with the middle and width of the zone as shares of the bar. The end: `{ state: "end", ok, last }` |
+| `TIMING_PRESS` | To server | Activities | The player pressed: `{ round, ms }`, `ms` after the round was shown. One press counts for each round |
+| `LINE_REEL` | To server | Activities | The player began reeling in what bit (no data). Without it soon after the bite it gets away |
+| `LINE_LAND` | To server | Activities | What bit has been reeled to the shore (no data) |
+| `LINE_CANCEL` | To server | Activities | The line was reeled in with nothing on it: take it in (no data) |
+| `LINE` | To client | Activities | A player's line, for everyone who sees them: `{ id, state, x?, y?, staff?, reel?, item?, icon?, quality? }`. `state` is `cast` (the bobber lands at `x`, `y`; `staff`: the line hangs from a casting staff, `reel`: the shortest a reel takes in ms), `bite`, `reel` (the reel began), `escape` (it got away: the bobber comes up, the line stays out), `catch` (it is pulled out: `item`, `icon`, `quality`) or `end` |
+| `ACTIVITY_TILES` | To client | Activities | Which tiles are marked, and for what: `{ tilesets: { "<tileset>": { "<tile id>": [<activity id>] } }, activities: { "<id>": { name, verb, reach, line } } }`. Sent at login, and to everyone online after marks, activities or rule sets change |
+| `TILE_ACTIVITY_LIST` | To server | Map editor | Ask for the Activities tab's data (no data). Without `server.admin` or `server.*` there is no answer |
+| `TILE_ACTIVITY_SAVE` | To server | Map editor | Mark tiles: `{ changes: [{ tileset, ids, activity, mark }] }`, `mark` being `{ rule, zones }` (`rule: null`: only in zones) or `null` to unmark them. All of it is saved, or none. Needs `server.admin` or `server.*` |
+| `TILE_ACTIVITY_DATA` | To client | Map editor | Every mark, the activities done on tiles or anywhere and their rule sets in words: `{ marks: [{ tileset, id, activity, rule, zones }], activities: [{ id, name, where }], rules: [{ id, name, activity, profession, gives, tools }], grounds }`. `grounds` is the rule set each old fishing ground became |
 | `ACHIEVEMENT_EARNED` | To client | Achievements | The earner's popup: `{ id, name, description, icon, rewardItem, rewardQuantity, rewardMount, mailed }` |
 | `ACHIEVEMENTS_LIST` | To server | Achievements | Ask for your achievements (no data). Sent when the window opens, and after one is earned while it is open |
 | `ACHIEVEMENTS` | To client | Achievements | Every achievement that is on, with your progress: `{ achievements: [{ id, name, description, icon, type, count, progress, completedAt, rewardItem, rewardQuantity, rewardMount }] }` |

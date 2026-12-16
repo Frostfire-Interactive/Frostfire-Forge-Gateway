@@ -21,7 +21,7 @@ import { drawStanding, renderDungeonPortalGround, setPortalWalkers, standingDung
 import { stopAfterMapLoad } from "./mapstop.js";
 import { hotbarCover } from "./hotbarcover.js";
 import { heldThroughWarp, portalRects, steerWaitPose, steerWalkInPose, steerWalkOutPose, transit, type PortalRect } from "./portaltransit.js";
-import { renderCorpseLootHint, updateCreatureLootProximity } from "./creatureloot.js";
+import { renderBodyHint, renderCorpseLootHint, updateCreatureLootProximity } from "./creatureloot.js";
 let weatherType = null as string | null;
 let currentWeatherData = null as any; // Store full weather object for wind speed
 const cache = Cache.getInstance();
@@ -1343,6 +1343,8 @@ function animationLoop() {
   (window as any).updateVendorProximity?.(px, py);
   (window as any).updateAuctionProximity?.(px, py);
   (window as any).updateMailProximity?.(px, py);
+  (window as any).updateCraftProximity?.(px, py);
+  (window as any).updateTrainerProximity?.(px, py);
   updateCreatureLootProximity(px, py);
   // footsteps: the sound of the tile under the player's feet, a step at a time while walking
   updateTileSounds(currentPlayer);
@@ -1789,10 +1791,14 @@ function animationLoop() {
     for (const box of (window as any).mailboxesHere?.(String(window.mapData?.name ?? "")) ?? []) {
       standing.push({ feet: box.y, draw: (into = scene) => (window as any).drawMailbox?.(into, box) });
     }
+    // Crafting stations stand among them too, at their foot.
+    for (const spot of (window as any).craftStationsHere?.(String(window.mapData?.name ?? "")) ?? []) {
+      standing.push({ feet: spot.y, draw: (into = scene) => (window as any).drawCraftStation?.(into, spot) });
+    }
     // Summoning stones stand among them, at their foot; the shadows they cast lie on the ground, under everyone standing.
     drawStoneShadows(scene);
     for (const stone of standingStones()) standing.push({ feet: stone.feet, prop: true, draw: (into = scene) => stone.draw(into) });
-    // Gathering nodes stand among them too, with the gathering editor's preview spots.
+    // Gathering nodes stand among them too, with the profession editor's preview spots.
     for (const node of standingGatherNodes()) standing.push({ feet: node.feet, draw: (into = scene) => node.draw(into) });
     // Dungeon portals stand among them, at their foot.
     setPortalWalkers(through, transit.travellers());
@@ -2733,8 +2739,10 @@ function animationLoop() {
     const corpseNear = renderCorpseLootHint(ctx);
     const talkTo = corpseNear ? null : getNearestNpcId();
     (window as any).renderMailboxHint?.(ctx, corpseNear || (talkTo !== null && canInteractWith(talkTo)));
-    // and over the gathering node E would gather, when E does nothing else there
-    renderGatherHint(ctx, corpseNear || (talkTo !== null && canInteractWith(talkTo)));
+    (window as any).renderCraftStationHint?.(ctx, corpseNear || (talkTo !== null && canInteractWith(talkTo)));
+    // and over the corpse something can be done on, or the gathering node E would gather, when E does nothing else there
+    const taken = corpseNear || (talkTo !== null && canInteractWith(talkTo));
+    renderGatherHint(ctx, renderBodyHint(ctx, taken) || taken);
 
     renderNpcInteractBadge(ctx, cameraX, cameraY, canvas.width, canvas.height, talkTo);
   }

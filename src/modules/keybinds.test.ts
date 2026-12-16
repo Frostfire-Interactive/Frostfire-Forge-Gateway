@@ -37,17 +37,17 @@ test("no two actions share a default key", () => {
 test("an action is found by its key", () => {
   expect(actionForCode(DEFAULT_BINDINGS, "KeyB")).toBe("inventory");
   expect(actionForCode(DEFAULT_BINDINGS, "Digit0")).toBe("hotbar10");
-  expect(actionForCode(DEFAULT_BINDINGS, "KeyJ")).toBeNull();
+  expect(actionForCode(DEFAULT_BINDINGS, "KeyN")).toBeNull();
 });
 
 test("rebinding to a free key moves the action there", () => {
-  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyJ");
+  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyN");
   expect(r.ok).toBe(true);
   if (!r.ok) return;
-  expect(r.bindings.inventory).toBe("KeyJ");
+  expect(r.bindings.inventory).toBe("KeyN");
   expect(r.swapped).toBeNull();
   expect(actionForCode(r.bindings, "KeyB")).toBeNull();
-  expect(actionForCode(r.bindings, "KeyJ")).toBe("inventory");
+  expect(actionForCode(r.bindings, "KeyN")).toBe("inventory");
 });
 
 test("rebinding to a key another action holds swaps the two", () => {
@@ -97,9 +97,9 @@ test("an unknown action is refused", () => {
 
 test("only the changed keys are saved", () => {
   expect(JSON.parse(serializeBindings(DEFAULT_BINDINGS))).toEqual({});
-  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyJ");
+  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyN");
   if (!r.ok) throw new Error("rebind failed");
-  expect(JSON.parse(serializeBindings(r.bindings))).toEqual({ inventory: "KeyJ" });
+  expect(JSON.parse(serializeBindings(r.bindings))).toEqual({ inventory: "KeyN" });
 });
 
 test("saved keys load back, and a swap survives the round trip", () => {
@@ -117,8 +117,8 @@ test("nothing saved, or a broken save, loads the defaults", () => {
 });
 
 test("bad entries in a save are skipped, the good ones kept", () => {
-  const loaded = parseBindings(JSON.stringify({ inventory: "KeyJ", spellbook: 7, ghost: "KeyH", friends: "ControlLeft", pause: "KeyJ2" }));
-  expect(loaded.inventory).toBe("KeyJ");
+  const loaded = parseBindings(JSON.stringify({ inventory: "KeyN", spellbook: 7, ghost: "KeyH", friends: "ControlLeft", pause: "KeyJ2" }));
+  expect(loaded.inventory).toBe("KeyN");
   expect(loaded.spellbook).toBe("KeyP");
   expect(loaded.friends).toBe("KeyO");
   expect(loaded.pause).toBe("Escape");

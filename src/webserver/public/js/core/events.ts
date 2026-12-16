@@ -21,17 +21,21 @@ import { getUserHasInteracted, setUserHasInteracted, setControllerConnected, get
     setIsMoving} from "./input.js";
 import { friendsListSearch } from "./friends.js";
 import { heldThroughWarp } from "./portaltransit.js";
-import { createContextMenu, createPartyContextMenu, createGuildContextMenu, createFriendContextMenu, createIgnoredContextMenu } from "./actions.js";
+import { createContextMenu, createNpcContextMenu, createPartyContextMenu, createGuildContextMenu, createFriendContextMenu, createIgnoredContextMenu } from "./actions.js";
 import { isTrading, offerItem } from "./trade.js";
 import { isVendorOpen, sellItem } from "./vendor.js";
 import { touchStoneAt } from "./summonstones.js";
 import { setPartyTarget } from "./partytarget.js";
 import { pickablePlayer, shadowsStone, stoneAt } from "./stonelist.js";
+import { editableNpcAt, npcOver } from "./npcpick.js";
+import { canOpenStaffTool } from "./stafftools.js";
 import { isMailOpen, attachItem, openNearestMailbox, mailboxAt } from "./mail.js";
+import { craftStationAt, openNearestStation, openStationAt } from "./crafting.js";
 import { isAuctionOpen, sellAuctionItem } from "./auction.js";
 import { gather, gatherNearest, gatherNodeAt } from "./gathering.js";
-import { fishingClick, installFishingInput } from "./fishing.js";
-import { lootNearestCorpse } from "./creatureloot.js";
+import { installFishingInput, tileClick } from "./fishing.js";
+import { lootNearestCorpse, useNearestBody } from "./creatureloot.js";
+import { timingKeyDown, timingKeyUp } from "./timingbar.js";
 import { playerAt } from "./playerpick.js";
 import { closeRadialMenu } from "./mobileui.js";
 import "./creatureinput.js";
@@ -39,6 +43,7 @@ import "./skeletons.js";
 import { applyWorldTransform, installWorldZoom, screenToWorld } from "./worldzoom.js";
 import { actionFor, defaultCodeOf, type ActionId } from "./keybinds.js";
 import "./keybindsui.js";
+import { rowOf } from "./inventoryrows.js";
 
 const MOVE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>(["moveUp", "moveLeft", "moveDown", "moveRight"]);
 
@@ -338,7 +343,8 @@ window.addEventListener("keydown", async (e) => {
   }
 
   if (action === "interact") {
-    if (e.repeat) return;
+    // an open timing bar has the key for itself
+    if (e.repeat || timingKeyDown()) return;
     // Corpses and ghosts cannot pick up loot.
     if (isSelfActionLocked()) return;
     const cache = Cache.getInstance();
@@ -361,6 +367,8 @@ window.addEventListener("keydown", async (e) => {
 
   if (action === "openChest") {
     if (e.repeat) return;
+    // F is the fill tool while the map editor is open.
+    if ((window as any).tileEditor?.isActive) return;
     // Corpses and ghosts cannot open chests.
     if (isSelfActionLocked()) return;
     const cache = Cache.getInstance();
@@ -410,6 +418,7 @@ window.addEventListener("keyup", (e) => {  const activeElement = document.active
   if (isTypingInInput) return;
 
   const action = actionFor(e.code);
+  if (action === "interact" && timingKeyUp()) return;
 
   if (menuOpen() && (action === "interact" || action === "openChest")) {
     lootKeyDownTime = null;
@@ -437,7 +446,8 @@ window.addEventListener("keyup", (e) => {  const activeElement = document.active
     if (lootNearestCorpse()) return;
     import("./quest.js").then((m) => {
       // then the mailbox the player stands at, then the nearest gathering node in reach
-      if (!m.tryInteractNpc() && !openNearestMailbox()) gatherNearest();
+      // (and then a crafting station, and a dead creature something can be done on)
+      if (!m.tryInteractNpc() && !openNearestMailbox() && !openNearestStation() && !useNearestBody()) gatherNearest();
     });
     return;
   }
@@ -745,6 +755,17 @@ document.addEventListener("touchend", (event) => {
   else sellAuctionItem(name);
 }, { capture: true });
 
+/** Opens the menu of the player or the NPC under a point of the world. False when neither is there. */
+function openWorldMenu(event: MouseEvent, worldX: number, worldY: number): boolean {
+  const player = playerAt(worldX, worldY, pickablePlayer);
+  // An NPC has a menu only for those who may edit it.
+  const npc = canOpenStaffTool("npc_editor") ? editableNpcAt(cache.npcs, worldX, worldY, !!(window as any).npcEditor?.isActive) : null;
+  if (npc && (!player || npcOver(npc, player, cachedPlayerId, worldX, worldY))) createNpcContextMenu(event, npc.id);
+  else if (player) createContextMenu(event, player.id);
+  else return false;
+  return true;
+}
+
 document.addEventListener("contextmenu", (event) => {
   if (!getIsLoaded()) return;
 
@@ -839,14 +860,7 @@ document.addEventListener("contextmenu", (event) => {
   // the world under the cursor, at the world zoom (worldzoom.ts)
   const { x: worldX, y: worldY } = screenToWorld(screenX, screenY);
 
-  const clickedPlayer = playerAt(worldX, worldY, pickablePlayer);
-
-  if (clickedPlayer) {
-    const id = clickedPlayer.id;
-
-    createContextMenu(event, id);
-    return;
-  }
+  if (openWorldMenu(event, worldX, worldY)) return;
 
   const existingMenu = document.getElementById("context-menu");
   if (existingMenu) existingMenu.remove();
@@ -857,7 +871,7 @@ document.addEventListener("contextmenu", (event) => {
   });
 });
 
-// Long-press player on mobile to show context menu
+// Long-press a player (or an NPC, for those who may edit it) on mobile to show its menu
 let longPressTimer: ReturnType<typeof setTimeout> | null = null;
 let longPressStartX = 0;
 let longPressStartY = 0;
@@ -879,11 +893,7 @@ canvas.addEventListener("touchstart", (e) => {
 
     const { x: worldX, y: worldY } = screenToWorld(screenX, screenY);
 
-    const clickedPlayer = playerAt(worldX, worldY, pickablePlayer);
-
-    if (clickedPlayer) {
-      createContextMenu({ clientX: longPressStartX, clientY: longPressStartY } as MouseEvent, clickedPlayer.id);
-    }
+    openWorldMenu({ clientX: longPressStartX, clientY: longPressStartY } as MouseEvent, worldX, worldY);
 
     longPressTimer = null;
   }, 500);
@@ -943,11 +953,12 @@ canvas.addEventListener("touchend", (e) => {
     const node = gatherNodeAt(worldX, worldY, TOUCH_TARGET_SLOP);
     if (node) gather(node);
     else if (mailboxAt(worldX, worldY, TOUCH_TARGET_SLOP)) sendRequest({ type: "MAIL_OPEN", data: null });
+    else if (craftStationAt(worldX, worldY, TOUCH_TARGET_SLOP)) openStationAt(worldX, worldY, TOUCH_TARGET_SLOP);
     // a tap on a summoning stone touches it
     // (another player standing there is the click's: the stone takes it only when no such player is hit; your own character never is)
     else if (!playerAt(worldX, worldY, (player) => shadowsStone(player, cachedPlayerId)) && touchStoneAt(worldX, worldY, TOUCH_TARGET_SLOP)) return;
-    // a tap on water casts a line there (or, with a fish on, was the reel)
-    else fishingClick(worldX, worldY);
+    // a tap on a tile marked for an activity does it there (or, with a line out, was the reel)
+    else tileClick(worldX, worldY);
   });
 });
 
@@ -1157,7 +1168,13 @@ document.addEventListener("click", (event) => {
     return;
   }
 
-  if (!isTouch && !isSelfActionLocked() && fishingClick(worldX, worldY)) return;
+  // A click on a crafting station opens it, as a mailbox; the server says when it is too far.
+  if (!isTouch && craftStationAt(worldX, worldY, slop)) {
+    if (!isSelfActionLocked()) openStationAt(worldX, worldY, slop);
+    return;
+  }
+
+  if (!isTouch && !isSelfActionLocked() && tileClick(worldX, worldY)) return;
 
   // Players are picked server-side; `touch` asks for the wider touch area.
   sendRequest({
@@ -1260,13 +1277,16 @@ canvas.addEventListener("drop", (e: DragEvent) => {
   e.preventDefault();
   const from = e.dataTransfer?.getData("equipped-item-name") ? "equipment" : "inventory";
   const slot = e.dataTransfer?.getData("equipped-item-slot") || null;
+  // Which copy, for worn equipment, which does not stack: its row's id.
+  const itemId = from === "inventory" ? Number(e.dataTransfer?.getData("inventory-item-id")) || undefined : undefined;
 
   const existing = document.getElementById("delete-item-popup");
   if (existing) existing.remove();
 
   const cache = Cache.getInstance();
   const lowerName = itemName.toLowerCase();
-  const invItem = (cache.inventory || []).find((i: any) => i.name.toLowerCase() === lowerName);
+  const invItem = (itemId !== undefined ? rowOf(cache.inventory || [], itemId, itemName) : null)
+    ?? (cache.inventory || []).find((i: any) => i.name.toLowerCase() === lowerName);
   // The home item stays with its player: the server refuses too.
   if (teleportsHome(invItem)) {
     showNotification(`${invItem.name} cannot be destroyed.`, true, false);
@@ -1313,7 +1333,7 @@ canvas.addEventListener("drop", (e: DragEvent) => {
 
   confirmBtn?.addEventListener("click", () => {
     if (requiresTyping && input?.value.trim().toLowerCase() !== "delete") return;
-    (window as any).sendRequest({ type: "DELETE_ITEM", data: { item: itemName, from, slot } });
+    (window as any).sendRequest({ type: "DELETE_ITEM", data: { item: itemName, from, slot, id: itemId } });
     popup.remove();
   });
 

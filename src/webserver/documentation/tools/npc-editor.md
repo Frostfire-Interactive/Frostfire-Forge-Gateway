@@ -17,6 +17,8 @@ Stand on the map whose NPCs you want to edit and type:
 
 The editor opens in its own window at route `/npc-editor`. Typing the command again closes it.
 
+You can also right-click an NPC in the game and choose **Edit NPC**, which opens the editor on that NPC. On a touch screen, hold your finger on the NPC. The menu is shown to those who may open the editor (see [Permission](#permission)). NPCs placed in the map file have no such menu: they are edited in the [Map Editor](#/tools/map-editor). Hidden and sound NPCs have it while the editor is open, when the game window marks where they stand.
+
 ## Permission
 
 | Step | Needs | What happens without it |
@@ -63,6 +65,7 @@ The **At a glance** card beside the form shows the NPC as players find it.
 | Field | Notes |
 | --- | --- |
 | Name | Up to 64 characters. What players see the NPC called. Leave it empty for an NPC without a name. |
+| Title | Up to 64 characters. Shown under the name, like `<Innkeeper>`, where a player's guild is shown. It is only text: it does not join the NPC to a guild. Type it without the brackets, and leave it empty for none. Sound NPCs have none. |
 | Sound NPC | The NPC plays a sound around where it stands, and nothing else: it is not drawn and cannot be talked to. A sound NPC has only the General tab and no Facing, and saving it clears everything the other tabs hold. |
 
 ### Sound
@@ -168,6 +171,17 @@ An NPC that is both an innkeeper and a vendor gets both pins, side by side. On t
 
 Talking to an auctioneer opens the auction house straight away. Its quests, goods and inn are not shown, so do not give an auctioneer those roles too. The auction house is shared by the whole game server: every auctioneer shows the same listings. A hidden NPC is not an auctioneer, and a player must be alive and standing next to the NPC to use it. Staff can switch the auction house off for players without a subscription with the Auction House lock in the [Control Panel](#/tools/control-panel).
 
+### Trainer
+
+| Field | Notes |
+| --- | --- |
+| Trains | The profession players can learn here. "Nothing": not a trainer |
+| Up to rank | The highest rank it teaches. "Every rank" unless one is picked. Only shown with a profession |
+
+Professions and their ranks are made in the [Profession Editor](#/tools/profession-editor). Talking to a trainer lists a "Train me" line, under its quests, its goods and its inn. It opens the trainer window: the next rank, and the recipes learned from trainers that need no more skill than the ranks it teaches reach. Each shows its cost and everything it requires, the character level and the skill together, with a green check for what the player has and a red cross for what is missing. The player's own skill is a green bar at the top. Buying takes the coins and teaches in one transaction.
+
+A player must be alive and within the **Trainer reach** game setting (`trainerRange`, 120 px unless changed). An auctioneer opens the auction house straight away, so do not make it a trainer too. A hidden NPC and a sound NPC train nobody.
+
 ### Vendor
 
 What the NPC sells. An NPC with at least one item in stock is a vendor: players who talk to it get the vendor window, and it buys what they sell.
@@ -218,7 +232,7 @@ NPCs that exist only to carry particles placed in the map file are edited with t
 :::
 
 :::note NPCs placed by a map are not listed either
-A map file can place a whole NPC itself: a point of type `npc` on one of its object layers. The point is where the NPC stands, its name is the NPC's name, and its properties are `direction`, `dialog`, `gossip`, `hidden`, `sprite_type`, the `sprite_*` sheets, `innkeeper` and `auctioneer`. These NPCs are drawn and talked to like any other, and an innkeeper among them can be made a home, but they are changed in the map, not here. Each needs a name: its id is made from the map's name and its own, so renaming it or its map makes it a new NPC, and homes set at the old one fall back to the world's starting point.
+A map file can place a whole NPC itself: a point of type `npc` on one of its object layers. The point is where the NPC stands, its name is the NPC's name, and its properties are `subname` (its title), `direction`, `dialog`, `gossip`, `hidden`, `sprite_type`, the `sprite_*` sheets, `innkeeper` and `auctioneer`. These NPCs are drawn and talked to like any other, and an innkeeper among them can be made a home, but they are changed in the map, not here. Each needs a name: its id is made from the map's name and its own, so renaming it or its map makes it a new NPC, and homes set at the old one fall back to the world's starting point.
 :::
 
 ## Tips

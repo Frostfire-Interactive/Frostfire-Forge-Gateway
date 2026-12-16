@@ -118,6 +118,8 @@ Because both sides hold the other as a mirror, ordinary play works over a border
 | Invitations | Kept in Redis until answered, so the player who answers can be on another node (`src/cluster/invitations.ts`) |
 | Trade | The trade runs on the node of the player who asked, and the other node relays (`src/cluster/tradelink.ts`) |
 | Loot, corpses, chests and gathering nodes | The owner takes the items off and the player's node writes them. The hand-over is parked in Redis until someone writes it, so it is written once (`src/cluster/grants.ts`) |
+| Activities on dead creatures | The neighbor is sent what each body in view can be used for. A try on it is asked of the body's owner with `BODY_REQUEST`, when it begins and when it ends: the owner picks who was first, and what it gives is handed over as loot is (`src/systems/activities/bodyremote.ts`) |
+| Waits between tries | A wait an activity starts is told to the region's other nodes, so it holds wherever the player goes (`src/systems/activities/waits.ts`). It is kept in memory |
 | Creatures | A creature that walks into another node's block moves to that node and keeps its id (`src/cluster/creaturehandoff.ts`) |
 
 Writes to one player's rows are serialised across the cluster by a lock per player in Redis (`src/cluster/playerlock.ts`), and a save only changes a row while the node holds the player's owner epoch.

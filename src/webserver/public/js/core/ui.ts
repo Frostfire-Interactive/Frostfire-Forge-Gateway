@@ -1,8 +1,11 @@
 import { sendRequest, cachedPlayerId } from "./socket.js";
+import { BIND_CONFIRM, equipData, needsBindConfirm, rowOf, slotEntries } from "./inventoryrows.js";
+import { confirmDialog } from "./toolkit.js";
 import Cache from "./cache.js";
 import { stopStatPreview } from "./preview.js";
 const cache = Cache.getInstance();
 import { cast } from "./input.js";
+import { castName } from "./castname.js";
 import { hideItemTooltip, setupItemTooltip, removeItemTooltip, setupSpellTooltip, formatDuration } from "./tooltip.js";
 import { config } from "../web/global.js";
 import { itemForSlot, placeItemOnHotbar, refreshHotbarItems, useItem } from "./consumables.js";
@@ -1704,6 +1707,7 @@ function updateAbsorptionBar(absorbtion: number, totalMaxHealth: number) {
 }
 
 function castSpell(id: string, spell: string, time: number) {
+  const shownName = castName(spell);
   spell = spell.toLowerCase();
 
   if (id !== cachedPlayerId) {
@@ -1732,11 +1736,7 @@ function castSpell(id: string, spell: string, time: number) {
         player.castingDuration = 1500;
       } else {
 
-        const formattedSpell = spell.split('_').map(word =>
-          word.charAt(0).toUpperCase() + word.slice(1)
-        ).join(' ');
-
-        player.castingSpell = formattedSpell;
+        player.castingSpell = shownName;
         player.castingStartTime = performance.now();
         player.castingDuration = time * 1000;
         player.castingInterrupted = false;
@@ -1863,8 +1863,7 @@ function castSpell(id: string, spell: string, time: number) {
     clonedProgress.style.transformOrigin = 'left';
     clonedProgress.style.background = '';
 
-    const formattedSpell = spell.split('_').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
-    clonedText.innerText = formattedSpell;
+    clonedText.innerText = shownName;
 
     const timeMs = time * 1000;
 
@@ -1898,23 +1897,27 @@ function saveInventorySlots() {
   inventorySlots.forEach((s, idx) => {
     const el = s as HTMLElement;
     if (el.dataset.itemName) {
-      const invItem = (cache.inventory || []).find((i: any) => i.name === el.dataset.itemName);
+      const invItem = rowOf(cache.inventory || [], el.dataset.itemId, el.dataset.itemName);
       if (invItem) invItem.slot = idx;
     }
   });
 }
 
+/** Equips a copy from the bags, once its player agrees when it binds on equip. False when they did not. */
+async function equipWithConfirm(row: any, name: string, slotIndex: number): Promise<boolean> {
+  if (needsBindConfirm(row) && !(await confirmDialog({ title: `Equip ${name}?`, body: BIND_CONFIRM, okLabel: "Equip" }))) return false;
+  sendRequest({ type: "EQUIP_ITEM", data: equipData(row, name, slotIndex) });
+  return true;
+}
+
 function flushInventorySlots() {
   const cache = Cache.getInstance();
-  const slots: Array<{ item: string; slot: number; bag_slot: number }> = [];
-  const inventorySlots = inventoryGrid.querySelectorAll(".slot");
-  inventorySlots.forEach((s, idx) => {
+  const held = Array.from(inventoryGrid.querySelectorAll(".slot")).map((s) => {
     const el = s as HTMLElement;
-    if (el.dataset.itemName) {
-      const invItem = (cache.inventory || []).find((i: any) => i.name === el.dataset.itemName);
-      slots.push({ item: el.dataset.itemName, slot: idx, bag_slot: invItem?.bag_slot || 0 });
-    }
+    return { name: el.dataset.itemName, id: el.dataset.itemId };
   });
+  // Each copy of worn equipment is its own row: its id says which one stands in which slot.
+  const slots = slotEntries(held, cache.inventory || []);
   if (slots.length > 0) {
     sendRequest({ type: "SAVE_INVENTORY_SLOTS", data: { slots } });
   }
@@ -2255,7 +2258,7 @@ function setupInventorySlotHandlers() {
 
   inventorySlots.forEach((slot, index) => {
 
-    slot.addEventListener("dblclick", () => {
+    slot.addEventListener("dblclick", async () => {
       // A consumable is used: the server answers with the bags and stats as they then are.
       if (slot.dataset.itemType === "consumable" && slot.dataset.itemName) {
         useItem(slot.dataset.itemName);
@@ -2274,11 +2277,8 @@ function setupInventorySlotHandlers() {
             data: { item: slot.dataset.itemName, slot: chosen || "slot_1" },
           });
         } else {
-          sendRequest({
-            type: "EQUIP_ITEM",
-            data: { item: slot.dataset.itemName, slotIndex: index },
-          });
-          const invItem = (cache.inventory || []).find((i: any) => i.name === slot.dataset.itemName);
+          const invItem = rowOf(cache.inventory || [], slot.dataset.itemId, slot.dataset.itemName);
+          if (!(await equipWithConfirm(invItem, slot.dataset.itemName, index))) return;
           if (invItem && invItem.quantity > 1) {
             invItem.quantity -= 1;
             const ql = slot.querySelector('.quantity-label');
@@ -2297,7 +2297,7 @@ function setupInventorySlotHandlers() {
 
     // Touch double-tap for mobile (dblclick unreliable on touch devices)
     let lastTapTime = 0;
-    slot.addEventListener("touchend", (e) => {
+    slot.addEventListener("touchend", async (e) => {
       const now = Date.now();
       if (now - lastTapTime < 300) {
         e.preventDefault();
@@ -2319,11 +2319,8 @@ function setupInventorySlotHandlers() {
               data: { item: slot.dataset.itemName, slot: chosen || "slot_1" },
             });
           } else {
-            sendRequest({
-              type: "EQUIP_ITEM",
-              data: { item: slot.dataset.itemName, slotIndex: index },
-            });
-            const invItem = (cache.inventory || []).find((i: any) => i.name === slot.dataset.itemName);
+            const invItem = rowOf(cache.inventory || [], slot.dataset.itemId, slot.dataset.itemName);
+            if (!(await equipWithConfirm(invItem, slot.dataset.itemName, index))) return;
             if (invItem && invItem.quantity > 1) {
               invItem.quantity -= 1;
               const ql = slot.querySelector('.quantity-label');
@@ -2356,6 +2353,7 @@ function setupInventorySlotHandlers() {
         const itemName = slot.dataset.itemName;
         if (itemName) {
           event.dataTransfer.setData("inventory-item-name", itemName);
+          if (slot.dataset.itemId) event.dataTransfer.setData("inventory-item-id", slot.dataset.itemId);
         }
 
         if (slot.dataset.itemType === "equipment" && slot.dataset.equipmentSlot) {
@@ -2416,6 +2414,7 @@ function setupInventorySlotHandlers() {
           const sourceSlot = inventorySlots[parseInt(sourceIndex)];
 
           const targetItemName = slot.dataset.itemName;
+          const targetItemId = slot.dataset.itemId;
           const targetItemType = slot.dataset.itemType;
           const targetEquipmentSlot = slot.dataset.equipmentSlot;
           const targetImg = slot.querySelector("img") as HTMLImageElement;
@@ -2445,6 +2444,8 @@ function setupInventorySlotHandlers() {
           }
 
           if (sourceSlot.dataset.itemName) slot.dataset.itemName = sourceSlot.dataset.itemName;
+          if (sourceSlot.dataset.itemId) slot.dataset.itemId = sourceSlot.dataset.itemId;
+          else delete slot.dataset.itemId;
           if (sourceSlot.dataset.itemType) slot.dataset.itemType = sourceSlot.dataset.itemType;
           if (sourceSlot.dataset.equipmentSlot) slot.dataset.equipmentSlot = sourceSlot.dataset.equipmentSlot;
 
@@ -2459,7 +2460,7 @@ function setupInventorySlotHandlers() {
           setupItemTooltip(slot, () => {
             const itemName = slot.dataset.itemName;
             if (!itemName || !cache.inventory) return null;
-            return cache.inventory.find((invItem: any) => invItem.name === itemName);
+            return rowOf(cache.inventory, slot.dataset.itemId, itemName);
           });
 
           sourceSlot.innerHTML = "";
@@ -2487,6 +2488,8 @@ function setupInventorySlotHandlers() {
             }
 
             if (targetItemName) sourceSlot.dataset.itemName = targetItemName;
+            if (targetItemId) sourceSlot.dataset.itemId = targetItemId;
+            else delete sourceSlot.dataset.itemId;
             if (targetItemType) sourceSlot.dataset.itemType = targetItemType;
             if (targetEquipmentSlot) sourceSlot.dataset.equipmentSlot = targetEquipmentSlot;
 
@@ -2497,11 +2500,12 @@ function setupInventorySlotHandlers() {
             setupItemTooltip(sourceSlot, () => {
               const itemName = sourceSlot.dataset.itemName;
               if (!itemName || !cache.inventory) return null;
-              return cache.inventory.find((invItem: any) => invItem.name === itemName);
+              return rowOf(cache.inventory, sourceSlot.dataset.itemId, itemName);
             });
           } else {
 
             delete sourceSlot.dataset.itemName;
+            delete sourceSlot.dataset.itemId;
             delete sourceSlot.dataset.itemType;
             delete sourceSlot.dataset.equipmentSlot;
             sourceSlot.classList.add("empty");

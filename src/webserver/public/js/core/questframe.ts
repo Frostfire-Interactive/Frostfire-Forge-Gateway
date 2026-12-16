@@ -254,7 +254,7 @@ export function openTurnIn(npcId: number | null, quest: QuestDef): void {
   showFrame();
 }
 
-export function openGossip(npcId: number, name: string | null, gossipText: string | null, quests: any[], vendor = false, innkeeper = false): void {
+export function openGossip(npcId: number, name: string | null, gossipText: string | null, quests: any[], vendor = false, innkeeper = false, trainer = false): void {
   frameState.mode = "gossip";
   frameState.npcId = npcId;
   frameState.questId = null;
@@ -284,6 +284,8 @@ export function openGossip(npcId: number, name: string | null, gossipText: strin
   ) + (
     // An innkeeper's inn can be made the player's home, where their home item takes them.
     innkeeper ? `<div class="quest-gossip-row quest-gossip-inn ui">Make this inn your home</div>` : ""
+  ) + (
+    trainer ? `<div class="quest-gossip-row quest-gossip-trainer ui">Train me</div>` : ""
   ) + `</div>` + footHtml("", [{ id: "quest-gossip-close-btn", label: "Goodbye" }]);
   right.innerHTML = "";
   right.style.display = "none";
@@ -296,6 +298,11 @@ export function openGossip(npcId: number, name: string | null, gossipText: strin
       }
       if (row.classList.contains("quest-gossip-inn")) {
         confirmHome(npcId);
+        return;
+      }
+      if (row.classList.contains("quest-gossip-trainer")) {
+        hideFrame();
+        sendRequest({ type: "TRAINER_OPEN", data: { npcId } });
         return;
       }
       const questId = Number((row as HTMLElement).dataset.questId);
@@ -401,8 +408,8 @@ export function onTurnInOffer(data: any): void {
 
 export function onGossip(data: any): void {
   const quests = data?.quests || [];
-  if (quests.length === 0 && data?.innkeeper !== true) return;
-  openGossip(Number(data?.npcId), data?.name ?? null, data?.gossipText ?? null, quests, data?.vendor === true, data?.innkeeper === true);
+  if (quests.length === 0 && data?.innkeeper !== true && data?.trainer !== true) return;
+  openGossip(Number(data?.npcId), data?.name ?? null, data?.gossipText ?? null, quests, data?.vendor === true, data?.innkeeper === true, data?.trainer === true);
 }
 
 export function onCompleted(data: any): void {

@@ -55,7 +55,8 @@ The **At a glance** card beside the form shows the item as its fields describe i
 | Level requirement | Shown here for items that are not equipment. At least 1 when set. |
 | Sell price | What any vendor pays a player for one, as gold, silver and copper. A new item starts at 1 copper. Nothing at all means vendors will not buy it. Quest items are never bought, whatever is set. |
 | Buy price | What a vendor charges for one, as gold, silver and copper, when the NPC sets no price of its own. A new item starts at 4 copper. It cannot be below the sell price, except on quest items. |
-| Soulbound | The item cannot be traded or mailed |
+| Binding | Does not bind, Soulbound, or Binds when equipped. A soulbound item, or a copy bound to its player, cannot be traded, mailed or listed at the auction house. A copy of an item that binds when equipped is bound the first time it is worn, once its player agrees. |
+| Vendors buy it | Off: vendors will not buy it, whatever its sell price, and its tooltip shows no price. |
 | Description | Shown in the item's tooltip. Up to 255 characters. |
 
 Players see the sell price at the bottom of the item's tooltip. Which NPCs sell an item is set on the NPC, and an NPC can set its own price for it: see the Vendor & Inn tab of the [NPC Editor](#/tools/npc-editor).

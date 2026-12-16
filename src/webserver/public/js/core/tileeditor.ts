@@ -1,4 +1,5 @@
 import { cachedPlayerId, sendRequest } from "./socket.js";
+import { canOpenStaffTool } from "./stafftools.js";
 import Cache from "./cache.js";
 import { canvas, ctx, collisionTilesDebugCheckbox, noPvpDebugCheckbox, shadowsDebugCheckbox } from "./ui.js";
 import { ensureChunkForTile, parseChunkKey, clearChunkFromCache } from "./map.js";
@@ -12,6 +13,7 @@ import { getTileFootprints, onTileFootprints } from "./footprints.js";
 import { getTileWaves, onTileWaves } from "./tilewaves.js";
 import { getSnowFootstep, getTileSnow, onTileSnow } from "./snowcover.js";
 import { getTileReflect, onTileReflect } from "./reflection.js";
+import { fillChanges, inBatches } from "./tileeditorfill.js";
 import type { ClientZone } from "./zonelogic.js";
 import { buildSaveZones, checkZoneEdit, fillHoles, fitZoneEdit, shiftZones, zoneBox, zoneProblems } from "./tileeditorzones.js";
 import { applyObjectMutation as applyMutationToStore, hitTestOrder, keyLoadedObjects, labelKey, recordPropertyEdit, UnsavedMarks, type ObjectKind, type ObjectMutation as MapObjectMutation } from "./tileeditorobjects.js";
@@ -73,6 +75,9 @@ interface TileChangeGroup {
   changes: TileChange[];
 }
 
+// Tile edits sent in one packet at most: a fill can change many thousands, and the server refuses a packet that is too large
+const EDITS_PER_PACKET = 5000;
+
 // The object layers: where each keeps its objects in mapData, and whether they are rectangles (warps) or points (graveyards)
 const OBJECT_LAYERS: Record<string, { key: string; kind: ObjectKind; rect: boolean; prefix: string; noun: string }> = {
   Graveyards: { key: 'graveyards', kind: 'graveyard', rect: false, prefix: 'Graveyard', noun: 'graveyard' },
@@ -107,7 +112,7 @@ type ObjectMutation = MapObjectMutation | {
 
 class TileEditor {
   public isActive: boolean = false;
-  private currentTool: 'paint' | 'erase' | 'copy' | 'paste' = 'paint';
+  private currentTool: 'paint' | 'fill' | 'erase' | 'copy' | 'paste' = 'paint';
   private selectedTile: number | null = null;
   public selectedLayer: string | null = null;
   private selectedObject: string | null = null;
@@ -416,10 +421,15 @@ class TileEditor {
     if (this.bridgeReady && this.editorWindow) this.editorWindow.postMessage({ type: 'createMapFailed', message }, '*');
   }
 
-  public fishingData(data: any) {
-    if (this.bridgeReady && this.editorWindow) {
-      this.editorWindow.postMessage({ type: 'fishingUpdate', tiles: data?.tiles ?? {}, tools: data?.tools ?? {}, items: data?.items ?? [], weapons: data?.weapons ?? [] }, '*');
-    }
+  /** The marked tiles and the rule sets (TILE_ACTIVITY_DATA): for the Activities tab, and the rule sets for the zone map. */
+  public activityData(data: any) {
+    if (this.bridgeReady && this.editorWindow) this.editorWindow.postMessage({ type: 'activityUpdate', data, canMake: canOpenStaffTool('profession_editor') }, '*');
+    if (this.zoneMapWindow) this.postZoneMap({ type: 'zoneMapRules', rules: { activities: data?.activities ?? [], rules: data?.rules ?? [], grounds: data?.grounds ?? {} } });
+  }
+
+  /** Activities, rule sets or marks changed (ACTIVITY_TILES): asked for again by the windows that show them. */
+  public activitiesChanged() {
+    if ((this.bridgeReady && this.editorWindow) || this.zoneMapWindow) sendRequest({ type: 'TILE_ACTIVITY_LIST', data: null });
   }
 
   private sendToEditor(msg: any) {
@@ -520,13 +530,16 @@ class TileEditor {
           // The Footprints tab: tiles given prints, saved for every map at once (the server answers with TILE_FOOTPRINTS)
           sendRequest({ type: 'SAVE_TILE_FOOTPRINTS', data: { changes: msg.changes } });
           break;
-        case 'fishingList':
-          // The Fishing tab: what can be caught on which tiles (the server answers with FISHING_EDITOR_DATA)
-          sendRequest({ type: 'FISHING_EDITOR_LIST', data: null });
+        case 'activityList':
+          // The Activities tab: which tiles are marked for what (the server answers with TILE_ACTIVITY_DATA)
+          sendRequest({ type: 'TILE_ACTIVITY_LIST', data: null });
           break;
-        case 'fishingSave':
-          // tiles given catches, or made not fishable, for every map at once (answered with FISHING_EDITOR_DATA too)
-          sendRequest({ type: 'FISHING_EDITOR_SAVE', data: { changes: msg.changes } });
+        case 'activitySave':
+          // tiles marked for an activity, or no longer, for every map at once (answered with TILE_ACTIVITY_DATA too)
+          sendRequest({ type: 'TILE_ACTIVITY_SAVE', data: { changes: msg.changes } });
+          break;
+        case 'openProfessionEditor':
+          void import('./professioneditor.js').then((m) => m.default.show());
           break;
         case 'command':
           switch (msg.name) {
@@ -1442,6 +1455,12 @@ class TileEditor {
         return;
       }
 
+      // One click, one fill: dragging on does not fill again
+      if (this.currentTool === 'fill') {
+        this.fillTiles(tileX, tileY);
+        return;
+      }
+
       if ((this.isShiftHeld || e.shiftKey) && this.lastPlacedTilePos) {
         if (this.currentTool === 'paint') {
           this.placeLineTiles(this.lastPlacedTilePos.x, this.lastPlacedTilePos.y, tileX, tileY);
@@ -1646,6 +1665,8 @@ class TileEditor {
         player: this.zoneMapPlayer()
       });
       this.startZoneMapTimer();
+      // the rule sets a zone can be given (answered with TILE_ACTIVITY_DATA)
+      sendRequest({ type: 'TILE_ACTIVITY_LIST', data: null });
       return;
     }
     if (!this.zoneMapWindow || source !== this.zoneMapWindow) return;
@@ -2160,6 +2181,43 @@ class TileEditor {
     this.lastPlacedTilePos = { x: startTileX, y: startTileY };
   }
 
+  /** Fills the tiles alike that touch the one clicked with the picked tiles, as one undo step. */
+  private fillTiles(tileX: number, tileY: number) {
+    if (!this.selectedLayer || !window.mapData) return;
+    if (this.isLayerLocked(this.selectedLayer)) return;
+
+    const pattern = this.selectedTiles.length > 0 ? this.selectedTiles : this.selectedTile ? [[this.selectedTile]] : [];
+    if (pattern.length === 0) {
+      this.showNotification('Pick a tile to fill with first', 'info');
+      return;
+    }
+
+    const { changes, cut } = fillChanges(window.mapData, this.selectedLayer, tileX, tileY, pattern);
+    if (changes.length === 0) return;
+
+    const cellsByChunk = new Map<string, Array<{ x: number; y: number }>>();
+    for (const change of changes) {
+      const chunkKey = `${change.chunkX}-${change.chunkY}`;
+      const chunk = window.mapData.loadedChunks.get(chunkKey);
+      chunk.layers.find((l: any) => l.name === change.layerName).data[change.tileY * chunk.width + change.tileX] = change.newTileId;
+      let cells = cellsByChunk.get(chunkKey);
+      if (!cells) { cells = []; cellsByChunk.set(chunkKey, cells); }
+      cells.push({ x: change.tileX, y: change.tileY });
+    }
+
+    this.undoStack.push({ changes });
+    this.redoStack = [];
+    this.unsavedLayers.add(this.selectedLayer);
+    this.updateLayerList();
+
+    cellsByChunk.forEach((cells, chunkKey) => {
+      const [chunkX, chunkY] = parseChunkKey(chunkKey);
+      this.redrawCells(chunkX, chunkY, cells);
+    });
+    this.sendTileEdits(changes.map(ch => ({ chunkX: ch.chunkX, chunkY: ch.chunkY, layerName: ch.layerName, x: ch.tileX, y: ch.tileY, tileId: ch.newTileId })));
+    if (cut) this.showNotification('Filled up to the edge of the map that is loaded. Move there and fill again to go on.', 'info', 5000);
+  }
+
   private eraseTile(tileX: number, tileY: number) {
     if (!this.selectedLayer || !window.mapData) return;
 
@@ -2598,7 +2656,9 @@ class TileEditor {
 
   private sendTileEdits(edits: Array<{ chunkX: number; chunkY: number; layerName: string; x: number; y: number; tileId: number }>) {
     if (!this.isActive || !window.mapData || edits.length === 0) return;
-    sendRequest({ type: 'EDITOR_TILE_EDIT', data: { mapName: window.mapData.name, edits } });
+    for (const part of inBatches(edits, EDITS_PER_PACKET)) {
+      sendRequest({ type: 'EDITOR_TILE_EDIT', data: { mapName: window.mapData.name, edits: part } });
+    }
   }
 
   public applyRemoteEdits(data: { mapName: string; edits: Array<{ chunkX: number; chunkY: number; layerName: string; x: number; y: number; tileId: number }> }) {
@@ -3368,7 +3428,7 @@ class TileEditor {
     this.notifyZoneMap();
   }
 
-  private setTool(tool: 'paint' | 'erase' | 'copy' | 'paste') {
+  private setTool(tool: 'paint' | 'fill' | 'erase' | 'copy' | 'paste') {
     // Prevent switching to editing tools when the selected layer is locked
     if (tool !== 'copy' && this.selectedLayer && this.isLayerLocked(this.selectedLayer)) {
       return;
@@ -3404,17 +3464,18 @@ class TileEditor {
     }
 
     // Don't allow mode changes when an object layer is selected
-    if (this.selectedObject && ['p', 'e', 'c', 'v'].includes(e.key)) {
+    if (this.selectedObject && ['p', 'f', 'e', 'c', 'v'].includes(e.key)) {
       return;
     }
 
     // Don't allow editing tools when the selected layer is locked
     const isLayerLocked = this.selectedLayer ? this.isLayerLocked(this.selectedLayer) : false;
-    if (isLayerLocked && ['p', 'e', 'v'].includes(e.key)) {
+    if (isLayerLocked && ['p', 'f', 'e', 'v'].includes(e.key)) {
       return;
     }
 
     if (e.key === 'p') this.setTool('paint');
+    if (e.key === 'f' && !e.ctrlKey && !e.metaKey) this.setTool('fill');
     if (e.key === 'e') this.setTool('erase');
     if (e.key === 'c') this.setTool('copy');
     if (e.key === 'v') {
@@ -4496,7 +4557,7 @@ class TileEditor {
       return;
     }
 
-    if (this.isShiftHeld && this.lastPlacedTilePos && this.currentTool !== 'erase') {
+    if (this.isShiftHeld && this.lastPlacedTilePos && this.currentTool !== 'erase' && this.currentTool !== 'fill') {
       const lineTiles = this.getLineTiles(this.lastPlacedTilePos.x, this.lastPlacedTilePos.y, this.previewTilePos.x, this.previewTilePos.y);
 
       const tileToUse = this.currentTool === 'paste' ? this.copiedTile : this.selectedTile;
@@ -4538,7 +4599,8 @@ class TileEditor {
     ctx.globalAlpha = 0.75;
     ctx.imageSmoothingEnabled = false;
 
-    if (this.currentTool === 'paint' && this.selectedTiles.length > 0) {
+    const puts = this.currentTool === 'paint' || this.currentTool === 'fill';
+    if (puts && this.selectedTiles.length > 0) {
       try {
         this.selectedTilesPreview.draw(
           ctx,
@@ -4584,7 +4646,7 @@ class TileEditor {
     }
 
     let tileToPreview: number | null = null;
-    if (this.currentTool === 'paint' && this.selectedTile) {
+    if (puts && this.selectedTile) {
       tileToPreview = this.selectedTile;
     } else if (this.currentTool === 'paste' && this.copiedTile !== null) {
       tileToPreview = this.copiedTile;
@@ -4614,7 +4676,7 @@ class TileEditor {
       return;
     }
 
-    if ((this.currentTool === 'paint' && !this.selectedTile) ||
+    if ((puts && !this.selectedTile) ||
         (this.currentTool === 'paste' && this.copiedTile === 0)) {
       const worldX = this.previewTilePos.x * window.mapData.tilewidth;
       const worldY = this.previewTilePos.y * window.mapData.tileheight;

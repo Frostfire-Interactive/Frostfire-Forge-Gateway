@@ -343,9 +343,15 @@ export function isAuctioneer(npcId: number): boolean {
   return (npc as any)?.auctioneer === true;
 }
 
-/** Interactable when the NPC has gossip to share, quest business, things to sell, an inn, or an auction house. */
+/** Whether the NPC teaches a profession (the server says so when it sends the NPC). */
+export function isTrainer(npcId: number): boolean {
+  const npc = (Cache.getInstance().npcs || []).find((n: any) => Number(n.id) === Number(npcId));
+  return (npc as any)?.trainer === true;
+}
+
+/** Interactable when the NPC has gossip to share, quest business, things to sell, an inn, an auction house, or a profession to teach. */
 export function canInteractWith(npcId: number): boolean {
-  return hasGossip(npcId) || hasQuestBusiness(npcId) || isVendor(npcId) || isInnkeeper(npcId) || isAuctioneer(npcId);
+  return hasGossip(npcId) || hasQuestBusiness(npcId) || isVendor(npcId) || isInnkeeper(npcId) || isAuctioneer(npcId) || isTrainer(npcId);
 }
 
 /** Talks to the nearest NPC in reach. True when there was one to talk to. */

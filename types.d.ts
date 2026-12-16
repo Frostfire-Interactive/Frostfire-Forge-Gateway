@@ -47,6 +47,8 @@ declare interface TilesetData {
 declare interface NPC {
   id: string;
   name?: string;
+  /** The title under its name, such as Innkeeper (npcplate.ts). */
+  subname?: string;
   position: { x: number; y: number };
   dialog: string;
   gossip?: string | null;
@@ -56,6 +58,8 @@ declare interface NPC {
   innkeeper?: boolean;
   /** Whether it runs an auction house: a reason to talk to it too. */
   auctioneer?: boolean;
+  /** Teaches a profession. */
+  trainer?: boolean;
   /** A sound NPC: not drawn and not talked to, it plays `sound` to a player within `sound_radius` px (npcsounds.ts). */
   sound_npc?: boolean;
   sound?: string | null;

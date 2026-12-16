@@ -1,9 +1,12 @@
+import { bindingOf } from "./inventoryrows.js";
 import { qualityOf } from "./itemframe.js";
 import { EditorShell, type ListRow, type RecordState } from "./tooleditor.js";
 import { FieldRenderer, coinWords, setFieldError, sheetOptions, type AssetOption, type Field } from "./toolfields.js";
 import { button, card, count, el, noticeDialog, shown, tag, thumb, toast, words } from "./toolkit.js";
 
 const DEFAULT_TYPES = ["consumable", "equipment", "material", "quest", "miscellaneous"];
+// How an item binds, as the server names it.
+const BINDING_CHOICES = [{ value: "none", label: "Does not bind" }, { value: "soulbound", label: "Soulbound" }, { value: "equip", label: "Binds when equipped" }];
 const DEFAULT_QUALITIES = ["common", "uncommon", "rare", "epic", "legendary"];
 const DEFAULT_SLOTS = [
   "helmet", "necklace", "shoulderguards", "cape", "chestplate", "wristguards", "gloves",
@@ -267,7 +270,8 @@ class ItemEditorBridge {
           ...(isEquipment ? [] : ([{ key: "level_requirement", label: "Level requirement", type: "number" }] as Field[])),
           { key: "sell_price", label: "Sell price", type: "money", hint: "What a vendor pays for one. Nothing means vendors will not buy it. Quest items are never bought." },
           { key: "buy_price", label: "Buy price", type: "money", hint: "What a vendor charges for one. An NPC can set its own price in the NPC editor." },
-          { key: "soulbound", label: "Soulbound", type: "switch", hint: "Cannot be traded or mailed." },
+          { key: "binding", label: "Binding", type: "select", options: () => BINDING_CHOICES, rerender: true, hint: "A bound item cannot be traded, mailed or sold at the auction house. One that binds when equipped is bound the first time it is worn." },
+          { key: "sellable", label: "Vendors buy it", type: "switch", rerender: true, hint: "Off: vendors will not buy it, whatever its sell price." },
           { key: "description", label: "Description", type: "textarea", hint: "Shown in the item's tooltip." },
         ];
     }
@@ -313,7 +317,7 @@ class ItemEditorBridge {
       buy_price: 4,
       // What using it does, when it is a consumable.
       restore_health: null, restore_stamina: null, no_combat: false, teleports_home: false,
-      soulbound: false,
+      soulbound: false, binding: "none", sellable: true,
       // The sheet it is drawn with when worn; nothing is the sheet named after it.
       sprite_sheet: null,
     };
@@ -515,7 +519,7 @@ class ItemEditorBridge {
     }
     line(
       isHome ? "Stays with its player: it cannot be sold, traded or deleted"
-        : d.type === "quest" ? "Quest item: vendors do not buy it" : price > 0 ? `Sells to a vendor for ${coinWords(price)}` : "Vendors do not buy it",
+        : d.type === "quest" ? "Quest item: vendors do not buy it" : d.sellable === false ? "Vendors do not buy it" : price > 0 ? `Sells to a vendor for ${coinWords(price)}` : "Vendors do not buy it",
       "faint",
     );
     // What a vendor charges, where the NPC sets no price of its own: never less than a vendor pays.
@@ -536,6 +540,10 @@ class ItemEditorBridge {
     this.originalName = originalName;
     // The table keeps these as 0 or 1: a switch is on or off.
     for (const flag of ["no_combat", "teleports_home", "soulbound"]) draft[flag] = draft[flag] === true || Number(draft[flag]) === 1;
+    // How it binds, as it does in play: an item saved before binding was a choice is soulbound or not.
+    draft.binding = bindingOf(draft);
+    // Vendors buy it unless it was said they do not.
+    draft.sellable = !(draft.sellable === false || Number(draft.sellable) === 0);
     this.draft = draft;
     this.dirty = dirty;
     this.refused = false;
@@ -574,7 +582,8 @@ class ItemEditorBridge {
 
   private save(): void {
     if (!this.draft || this.pending) return;
-    this.beginRequest("save", "ITEM_EDITOR_SAVE", { ...this.draft, originalName: this.originalName }, String(this.draft.name ?? ""));
+    // Soulbound follows the binding picked: the server reads an item still marked soulbound as soulbound.
+    this.beginRequest("save", "ITEM_EDITOR_SAVE", { ...this.draft, soulbound: this.draft.binding === "soulbound", originalName: this.originalName }, String(this.draft.name ?? ""));
   }
 
   /** Delete an item, from its list row or the top bar. Closes it if it is the open one. */

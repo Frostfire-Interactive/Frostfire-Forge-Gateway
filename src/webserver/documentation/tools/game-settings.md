@@ -87,6 +87,26 @@ All are whole numbers.
 | Trade reach (px) | 120 | 1 to 1200 |
 | Items per trade side | 8 | 1 to 80 |
 | Trade accept delay (ms) | 2000 | 0 to 20000 |
+| Crafting station reach (px) | 120 | 1 to 1200 |
+
+### Professions
+
+All are whole numbers.
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Primary professions | 2 | 0 to 20 |
+| Trainer reach (px) | 120 | 1 to 1200 |
+
+### Activities
+
+| Setting | Default | Range |
+| --- | --- | --- |
+| Timing bar: slowest connection (ms) | 1000 | 100 to 5000, a whole number |
+
+How late a press of a [timing bar](#/tools/profession-editor/timing-bar) may come in and still count for when the player made it (`timingBarLagMs`). Higher is kinder to slow connections. It applies from the next timing bar.
+
+Primary professions is how many a player can have at once. It applies to the next one learned: lowering it takes none away. Secondary professions do not count. Everything else about a profession is set on it, in the [Profession Editor](#/tools/profession-editor).
 
 ### Auction house
 

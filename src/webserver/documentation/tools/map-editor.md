@@ -79,6 +79,7 @@ The object layers are **Graveyards**, **Warps** and **Chests**. Portals and summ
 | Tool | Key | What it does |
 | --- | --- | --- |
 | Paint | `P` | Paints the picked tiles onto the selected layer |
+| Fill | `F` | Fills an area with the picked tiles. See [Filling an area](#/tools/map-editor/filling-an-area) |
 | Erase | `E` | Erases tiles from the selected layer |
 | Copy | `C` | Picks tiles up from the map, in the game window |
 | Paste | `V` | Puts the picked tiles down as they were copied |
@@ -87,7 +88,7 @@ The object layers are **Graveyards**, **Warps** and **Chests**. Portals and summ
 | Clear edits | none | Takes back every edit of yours that is not saved |
 | Zoom | Ctrl + wheel | Size of the tiles in the palette, from 1x to 4x |
 
-Paint, Erase and Paste are off while the selected layer is locked. All four tile tools are off while an object layer is selected.
+Paint, Fill, Erase and Paste are off while the selected layer is locked. All five tile tools are off while an object layer is selected.
 
 ### Tile palette
 
@@ -136,35 +137,35 @@ The **Reflect** tab chooses the tiles that mirror whoever stands over them, like
 
 Players, NPCs and creatures are mirrored upside down from their feet into water below them, or, into water that lies only above them (on a south shore), from the water's edge behind them, tinted blue, faint, and rippling a little. Ghosts and players in stealth cast no reflection. A cell reflects only when its top tile on the layers under the characters is a reflective one, so a lily pad, bridge or shore tile laid over the water hides the reflection there. Shore tiles may be marked too: only their water reflects. The water's colours are taken from the reflective tiles in open water, and the reflection fades out toward the bank instead of stopping at a line. Saving needs `server.admin` or `server.*`, and a save reaches every player online at once. The tiles are rows of `tile_reflect`.
 
-### Fishing tab
+### Activities tab
 
-The **Fishing** tab chooses what can be caught from tiles. A tile that gives catches is water: players can cast a line into it. The setting belongs to the tile of the tileset, so it holds on every map that draws that tile.
+The **Activities** tab marks tiles for what is done on them, such as fishing. Which activities there are and what they give is made in the [Profession Editor](#/tools/profession-editor). The tab is shown while at least one activity is done on tiles, and lists only those. A mark belongs to the tile of the tileset, so it holds on every map that draws that tile, and a tile can be marked for several activities.
 
 - Click a tile to pick it. Drag across several to pick a block. Shift or Ctrl adds tiles, Alt takes them away, Ctrl + A picks the whole tileset and Esc picks none.
-- **Choose catches** opens the Catches list, in two parts:
-  - **Catches**: the material items a fish can turn out to be, each with a chance in percent. Only items of type `material` can be picked: make them in the [Item Editor](#/tools/item-editor) first.
-  - **Fishing items**: the weapons that fish the picked tiles. A player must have one of them equipped to cast a line there. Only equipable items in the weapon slot can be picked. At least one is needed.
-- **Apply to N tiles** (or Enter) gives the picked tiles those catches and fishing items. **Not fishable** takes them away.
-- **Take from picked** starts the list from what the picked tiles have now. **Pick all with them** picks every tile of the tileset with the same catches and fishing items.
-- Fishable tiles are tinted in the colour of their catches and fishing items together, with a wave in the corner. The footer names the tileset's combinations and how many tiles have each.
+- The first list picks the **activity**. The tab shows the tiles marked for that one.
+- The second list picks the **rule set** the tiles go by: what they ask for and give. **Only in zones** gives them none of their own, so they work only in a zone that has a rule set for the activity.
+- **Zones can override**: on, a zone's rule set for the activity comes before the tile's own. Off, the tile goes by its own everywhere, for water that is special wherever it is drawn, such as lava.
+- **Apply to N tiles** (or Enter) marks the picked tiles so. **Unmark** takes the activity off them. Their marks for other activities stay.
+- **Take from picked** fills the bar in from what the picked tiles are marked with now. **Pick the same** picks every tile of the tileset that is marked with what is on the bar.
+- Marked tiles are tinted in the color of their rule set, with a spot in the corner. A hollow spot is a tile that works only in zones. The footer names the tileset's rule sets with what each gives and what is used, and how many tiles have it.
 
-A tile gives several catches, each with a chance from 0.01 to 100 %, and names the fishing items. The chances do not need to add up to 100 %: each counts as its share of their sum, which the Catches list shows after the `=`.
+An activity with no rule set yet says so in the bar, with a button that opens the Profession Editor for those who may use it.
 
-:::note Tiles made before fishing items
-Tiles given catches before fishing items existed name none, so nobody can fish them. The footer shows them as "no item fishes them". Pick them, choose their fishing items and apply again.
-:::
+Saving needs `server.admin` or `server.*`, and is sent to every player online at once. The marks are rows of `activity_tiles`.
 
-Saving needs `server.admin` or `server.*`. A save is sent to every player online at once. The catches and fishing items are rows of `fishing_tiles` (columns `catches` and `tools`).
+What happens when a player clicks a marked tile is described in [On tiles, in the game](#/tools/profession-editor/on-tiles-in-the-game).
 
 ## Fishing
 
-Players click or tap a fishable tile within 256 px to cast, with one of the tile's fishing items equipped. Without one they are told which to equip. They face the water and hold that item, drawn with its own sprite sheet, while the bobber floats. A fish bites after 3 to 10 seconds and the bobber goes under. Holding the mouse button or a finger down reels the fish in; it pulls back now and then, but never off the water. When the bobber reaches the shore near the player, the fish is pulled out and goes into the bags, and a notice names it in its quality's colour, as loot does. A fish not reeled within 5 seconds of its bite gets away: the bobber comes up again, the line stays out, and another fish may bite. One not landed within a minute of the reel starting gets away too.
+This is fishing as it is at first. Its tool, reach, times, distances, animation and texts can all be changed: it is an activity with a [line and reel](#/tools/profession-editor/line-and-reel) step.
+
+Players click or tap a marked tile within 256 px to cast, with one of the rule set's tools in hand. Without one they are told which to equip. They face the water and hold that item, drawn with its own sprite sheet, while the bobber floats. A fish bites after 3 to 10 seconds and the bobber goes under. Holding the mouse button or a finger down reels the fish in; it pulls back now and then, but never off the water. When the bobber reaches the shore near the player, the fish is pulled out and goes into the bags, and a notice names it in its quality's color, as loot does. A fish not reeled within 5 seconds of its bite gets away: the bobber comes up again, the line stays out, and another fish may bite. One not landed within a minute of the reel starting is lost, and the line comes in.
 
 Holding the button down with no fish on the line reels the bobber in across the water; when it reaches the shore it comes up out of the water to the staff and the line is in. While a line is out, a click only reels: to cast somewhere else, reel the line in first.
 
 Players may walk up to 64 px from where they cast while fishing, still turned to the water. The line leaves the tip of the staff.
 
-The catch is picked when the line is cast, from the tile the bobber lands on. A cast is refused in combat, while stunned or casting, without one of the tile's fishing items equipped, on a tile that names no fishing item, and when the bags have no room for the catch. Walking further than 64 px from where the line was cast, unequipping the item it was cast with, any damage, a stun, dying or leaving the map takes the line in.
+A cast is refused in combat, while stunned or casting, without the tool, the profession, the skill or the level the rule set and the activity ask for, and when the bags have no room for the catch. Walking further than 64 px from where the line was cast, putting the tool away, any damage, a stun, dying or leaving the map takes the line in.
 
 ## Painting in the game window
 
@@ -173,9 +174,19 @@ With a tile layer selected:
 | Action | Result |
 | --- | --- |
 | Left click or drag | Uses the current tool: paint, erase, paste, or copy the tile under the pointer |
+| Left click with Fill | Fills the area under the pointer, once for each click |
 | Shift + left click | With Paint or Paste, draws a straight line from the last tile you placed |
 | Right drag | Picks up a block of tiles from the map |
 | Middle drag | Pans the editor camera |
+
+### Filling an area
+
+Fill changes the tile you click and every tile of the same kind that touches it side by side, on the selected layer only. Empty tiles count as a kind, so it fills empty ground too. Tiles that only meet at a corner are not filled.
+
+- With a block of tiles picked, the block repeats over the area, starting at the tile you click.
+- Picking other tiles in the palette keeps Fill selected.
+- A fill is one step for Undo, however large it is.
+- It stays inside the map and the part of it that is loaded. When it stops at a part that is not, a message says so: move there and fill again.
 
 ## Graveyards and warps
 
@@ -233,7 +244,7 @@ Chests can be made in Tiled as `chest` objects (properties `loot_table` and `res
 
 A zone is a named area drawn as an outline on the map. When a player walks into it, its text shows at the top of the screen and its music fades in. How the game uses zones is described in [Zones](#/engine/zones).
 
-Zones are drawn and edited in the zone map, a window of its own. **Zones**, at the end of the row of views at the top of the map editor (Tiles, Sounds, Fishing, Footprints, Wave, Snow, Reflect), opens it. A dot on **Zones** marks zone edits that are not saved yet.
+Zones are drawn and edited in the zone map, a window of its own. **Zones**, at the end of the row of views at the top of the map editor (Tiles, Sounds, Activities, Footprints, Wave, Snow, Reflect), opens it. A dot on **Zones** marks zone edits that are not saved yet.
 
 ### Zone map
 
@@ -277,6 +288,8 @@ The panel on the right holds the selected zone's fields:
 | Text | What is shown on entering the zone. When empty, the zone's name is shown. |
 | Music | A track from the asset server's audio files, picked from a searchable list. "No music" clears it. A zone without music keeps the music of the zone around it. |
 | Kind | `none`, `desert` (sandstorms are drawn here) or `snow` (blizzards are drawn here) |
+| One for each activity done on tiles, such as Fishing | The rule set its marked tiles go by in the zone, unless the tile is marked to keep its own. Made in the [Profession Editor](#/tools/profession-editor). "As its tiles say" gives the zone none: the tiles go by that of the zone around it, or by their own. A rule set that is no longer there is named in a note, with a button that takes it out. |
+| One for each activity done anywhere | The rule set it goes by for a player who stands in the zone. "The usual one" gives the zone none: it goes by that of the zone around it, or by the usual rule set of the activity, if it has one. |
 
 The zone map does not hold zones of its own. The game window holds them, and each edit made in the zone map is sent there: it is one undo step of the map editor and marks the zones unsaved. Undo, Redo and Save in the zone map (and `Ctrl+Z`, `Ctrl+Y`, `Ctrl+S`) do the same as the map editor's. When the map grows to the left or up, the zones move with the tiles when the map is saved. The zone map closes when the map editor closes, and shows the new map when the game changes maps.
 
@@ -287,6 +300,7 @@ These work in both the tool window and the game window.
 | Key | Action |
 | --- | --- |
 | `P` | Paint |
+| `F` | Fill |
 | `E` | Erase |
 | `C` | Copy |
 | `V` | Paste |

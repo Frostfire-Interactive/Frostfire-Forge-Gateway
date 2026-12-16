@@ -3,6 +3,7 @@ import Cache from "./cache.js";
 import { createNPC, deleteNPC } from "./npc.js";
 import { config } from "../web/global.js";
 import { eventToWorld } from "./worldzoom.js";
+import { showNotification } from "./notifications.js";
 
 const cache = Cache.getInstance();
 
@@ -31,6 +32,8 @@ class NpcEditor {
   private availableSprites: { spriteSheets: Record<string, any>; icons: any[] } = { spriteSheets: {}, icons: [] };
   /** The items there are (name, icon, quality, sell price), for picking what a vendor stocks. */
   private availableItems: any[] = [];
+  /** The professions an NPC can train, with the names of their ranks. */
+  private availableProfessions: any[] = [];
   /** The audio files of the asset server (its /audios list), for picking what a sound NPC plays. */
   private availableSounds: string[] = [];
   private selectedParticles: string[] = [];
@@ -82,6 +85,19 @@ class NpcEditor {
     }
   }
 
+  /** Opens the editor on an NPC, or shows that NPC in the editor when it is open already. */
+  public open(id: number) {
+    if (this.isActive) {
+      this.selectLiveNpc(id);
+      this.editorWindow?.focus();
+      return;
+    }
+    this.openEditor();
+    if (!this.isActive) showNotification("Your browser blocked the NPC Editor. Allow pop-ups for this site, then try again.", true, false);
+    // shown once the map's NPCs, asked for as the editor opened, are here
+    else this.pendingSelectId = id;
+  }
+
   public refresh() {
     if (!this.isActive) return;
     this.npcs = [];
@@ -123,6 +139,9 @@ class NpcEditor {
 
     this.selectedNpc = null;
     this.isDirty = false;
+    // The list of the last time may be another map's. One placed and never saved is kept.
+    this.npcs = this.npcs.filter((npc) => npc.id === null);
+    this.pendingSelectId = null;
 
     this.loadNpcs();
     this.loadParticleOptions();
@@ -221,6 +240,7 @@ class NpcEditor {
       spriteSheets: this.withAssetUrls(this.availableSprites.spriteSheets),
       icons: this.withAssetUrls(this.availableSprites.icons),
       items: this.availableItems,
+      professions: this.availableProfessions,
       sounds: this.availableSounds,
       selectedParticles: this.selectedParticles,
       selectedNpc: this.selectedNpc,
@@ -619,6 +639,8 @@ class NpcEditor {
       vendor_items: [],
       innkeeper: false,
       auctioneer: false,
+      trainer_profession: null,
+      trainer_ranks: null,
       sound_npc: false,
       sound: null,
       sound_radius: 0,
@@ -627,6 +649,7 @@ class NpcEditor {
       sprite_shoulderguards: null, sprite_neck: null, sprite_hands: null,
       sprite_chest: null, sprite_feet: null, sprite_legs: null, sprite_weapon: null,
       name: null,
+      subname: null,
     };
 
     this.hasPendingNew = true;
@@ -678,6 +701,9 @@ class NpcEditor {
       if (Array.isArray(assets.items)) {
         this.availableItems = assets.items;
       }
+      if (Array.isArray(assets.professions)) {
+        this.availableProfessions = assets.professions;
+      }
     }
     // Merge with existing to preserve unsaved edits
     for (const newNpc of npcs) {
@@ -707,6 +733,7 @@ class NpcEditor {
       spriteSheets: this.withAssetUrls(this.availableSprites.spriteSheets),
       icons: this.withAssetUrls(this.availableSprites.icons),
       items: this.availableItems,
+      professions: this.availableProfessions,
       sounds: this.availableSounds,
     });
 

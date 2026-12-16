@@ -37,12 +37,13 @@ Your target's name, level, health and mana appear in the target frame. A target 
 | Tab | Target the nearest player or creature in front of you, press again to cycle |
 | 1 to 9, 0 | Cast the spell, or use the consumable, in hotbar slot 1 to 10 |
 | Q | Mount or dismount |
-| E | Talk to a nearby character. Next to loot you can take: tap to pick up the nearest item, hold to pick up everything nearby. Beside a defeated creature with loot for you, a mailbox or a resource node: loot it, open your mail, or gather it |
+| E | Talk to a nearby character. Next to loot you can take: tap to pick up the nearest item, hold to pick up everything nearby. Beside a defeated creature with loot for you, a mailbox, a crafting station or a resource node: loot it, open your mail, see what you can make, or gather it. Beside a body that says so, such as "Skin": do that. While a timing bar is shown: press it when the marker is in the zone |
 | F | Open a nearby loot chest |
 | B | Open or close the inventory |
 | C | Open or close the character window (stats and equipment) |
 | P | Open or close the spellbook |
 | L | Open or close the quest log |
+| J | Open or close the professions window: your professions with their skill, the recipes you know, and buttons for what can be done anywhere |
 | M | Open or close the world map |
 | O | Open or close the friends list |
 | G | Open or close the guild window |
@@ -65,7 +66,7 @@ While the menu or Settings is open, keys do nothing in the game, so choosing a n
 
 ### Key badges
 
-When you stand next to something a key acts on, a small badge over it shows that key: the **Interact / Loot** key over a character to talk to, loot, a defeated creature, a mailbox or a resource node, and the **Open Chest** key over a loot chest. The badge shows the key you set, and grows and shrinks with the world as you zoom. Holding the key to pick up all loot or open a chest fills a gold ring round the badge.
+When you stand next to something a key acts on, a small badge over it shows that key: the **Interact / Loot** key over a character to talk to, loot, a defeated creature, a mailbox, a crafting station or a resource node, and the **Open Chest** key over a loot chest. The badge shows the key you set, and grows and shrinks with the world as you zoom. Holding the key to pick up all loot or open a chest fills a gold ring round the badge.
 
 ### What Esc does
 
@@ -85,9 +86,12 @@ When you stand next to something a key acts on, a small badge over it shows that
 | Left-click a party member's frame | Target them |
 | Left-click empty ground | Clear your target |
 | Left-click a defeated creature that has loot for you | Open its loot window |
+| Left-click a defeated creature that says what can be done on it | Do it, for example skin it, once its loot is yours or gone |
+| Left-click the timing bar | Press it, when the marker is in the zone |
 | Left-click a resource node | Gather it |
-| Left-click fishable water | Cast a fishing line there |
-| Hold the left mouse button with a line out | Reel it in, with a fish or without |
+| Left-click water you can fish, or other ground that can be worked | Cast a line there, or do what is done there |
+| Left-click a crafting station | See what you can make there |
+| Hold the left mouse button with a line out | Reel it in, with a catch or without |
 | Left-click a mailbox | Open your mail |
 | Right-click a player | Open the player menu |
 | Right-click a creature | Target it |
@@ -136,10 +140,13 @@ On phones and tablets the game adds on-screen controls. Hold your device sideway
 | Tap a player or creature | Target it |
 | Tap a defeated creature that has loot for you | Open its loot window |
 | Tap a character | Talk to them |
+| Tap a defeated creature that says what can be done on it | Do it, for example skin it, once its loot is yours or gone |
+| Tap the timing bar | Press it, when the marker is in the zone |
 | Tap a resource node | Gather it |
-| Tap fishable water | Cast a fishing line there |
-| Hold your finger down with a line out | Reel it in, with a fish or without |
+| Tap water you can fish, or other ground that can be worked | Cast a line there, or do what is done there |
+| Hold your finger down with a line out | Reel it in, with a catch or without |
 | Tap a mailbox | Open your mail |
+| Tap a crafting station | See what you can make there |
 | Hold your finger on a player | Open the player menu |
 | Tap a hotbar slot | Cast that spell |
 | Drag a spell from the spellbook to the hotbar | Put the spell in that slot |

@@ -4,6 +4,11 @@ import Cache from "./cache.js";
 import { creatures, type CreatureView } from "./creature.js";
 import { canvasDpr, worldToScreen, worldZoom } from "./worldzoom.js";
 import { drawKeyBadge, PLAIN_BADGE } from "./keybadge.js";
+import { nearestBody, useWords } from "./bodies.js";
+import { nearer } from "./gatherreach.js";
+import { nearestNode } from "./gathering.js";
+import { nearMailbox } from "./mail.js";
+import { nearStation } from "./crafting.js";
 import { autoLootCheckbox } from "./ui.js";
 import { showNotification } from "./notifications.js";
 import { setupItemTooltip, hideItemTooltip } from "./tooltip.js";
@@ -60,6 +65,33 @@ export function lootNearestCorpse(): boolean {
   return true;
 }
 
+/** A click or a tap on a corpse: its loot first, then what can be done on it. The server says why not, when the player cannot. */
+export function clickCorpse(corpse: CreatureView): void {
+  if (corpse.lootable) lootCorpse(corpse.id);
+  else if (corpse.uses?.length) sendRequest({ type: "BODY_USE", data: { id: corpse.id } });
+}
+
+/** The nearest corpse the player can do something on from where they are, and what. */
+function usableBody(): { body: CreatureView; words: string } | null {
+  const p = me();
+  const x = Number(p?.position?.x);
+  const y = Number(p?.position?.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const professions = (Cache.getInstance().professions?.professions ?? []).map(({ id }) => id);
+  const body = nearestBody(creatures.values(), x, y, professions);
+  // a gathering node nearer than the body is what E uses, and its hint is the one shown
+  if (!body || nearer(body, nearestNode(), x, y) !== body) return null;
+  return { body, words: useWords(body, x, y, professions) };
+}
+
+/** E: does what can be done on the nearest corpse in reach. False when there is none, or a gathering node is nearer. */
+export function useNearestBody(): boolean {
+  const found = usableBody();
+  if (!found) return false;
+  clickCorpse(found.body);
+  return true;
+}
+
 const TOUCH = window.matchMedia?.("(hover: none) and (pointer: coarse)").matches ?? false;
 
 export function renderCorpseLootHint(ctx: CanvasRenderingContext2D): boolean {
@@ -69,6 +101,33 @@ export function renderCorpseLootHint(ctx: CanvasRenderingContext2D): boolean {
   const dpr = canvasDpr();
   const spot = worldToScreen(corpse.renderX, corpse.renderY - 52);
   drawKeyBadge(ctx, spot.x * dpr, spot.y * dpr, "interact", dpr * worldZoom(), PLAIN_BADGE);
+  return true;
+}
+
+/** The key and what it does over a corpse, as "E Skin", when E does nothing else there. On a touch screen only what it does. */
+export function renderBodyHint(ctx: CanvasRenderingContext2D, npcNear: boolean): boolean {
+  if (npcNear || nearMailbox() || nearStation()) return false;
+  const found = usableBody();
+  if (!found) return false;
+  const dpr = canvasDpr(), scale = dpr * worldZoom();
+  const spot = worldToScreen(found.body.renderX, found.body.renderY - 52);
+  const x = spot.x * dpr, y = spot.y * dpr;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.font = `bold ${13 * scale}px 'Comic Relief', sans-serif`;
+  // the two stand side by side with their middle over the corpse
+  const gap = 6 * scale, badge = TOUCH ? 0 : 2 * PLAIN_BADGE.radius * scale + gap;
+  const left = x - (badge + ctx.measureText(found.words).width) / 2;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 3 * scale;
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.85)";
+  ctx.fillStyle = "#FFFFFF";
+  ctx.strokeText(found.words, left + badge, y);
+  ctx.fillText(found.words, left + badge, y);
+  ctx.restore();
+  if (!TOUCH) drawKeyBadge(ctx, left + PLAIN_BADGE.radius * scale, y, "interact", scale, PLAIN_BADGE);
   return true;
 }
 

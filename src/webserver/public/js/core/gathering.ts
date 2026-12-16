@@ -3,13 +3,14 @@ import Cache from "./cache.js";
 import { canvasDpr, worldToScreen, worldZoom } from "./worldzoom.js";
 import { drawKeyBadge, PLAIN_BADGE } from "./keybadge.js";
 import { nearMailbox } from "./mail.js";
+import { nearStation } from "./crafting.js";
+import { nearestInReach } from "./gatherreach.js";
 
-// `size`: how big the node is drawn, px: its picture's longest side, set per area in the gathering editor.
-export interface GatherNode { id: number; x: number; y: number; item: string; icon: string | null; size: number }
+// `size`: how big the node is drawn, px: its picture's longest side, set per area in the profession editor.
+// `reach`: px, how far from it the player may stand: its activity's.
+export interface GatherNode { id: number; x: number; y: number; item: string; icon: string | null; size: number; reach: number }
 export interface GatherPreview { map: string; x: number; y: number; radius: number; icon: string | null; size: number; spots: Array<{ x: number; y: number }> }
 
-/** px: the engine's GATHER_RANGE. */
-export const GATHER_RANGE = 100;
 /** Drawn size of a node, px, when the server sends none (the engine's DEFAULT_SIZE). */
 const DEFAULT_SIZE = 32;
 /** A node's position is its anchor, half a footprint above the tile's centre (engine creatures/navgrid FOOT_H / 2). */
@@ -39,7 +40,7 @@ export function applyGatherSpawn(data: any): void {
   for (const n of Array.isArray(data?.nodes) ? data.nodes : []) {
     const id = Number(n?.id);
     if (!Number.isFinite(id)) continue;
-    nodes.set(id, { id, x: Number(n.x), y: Number(n.y), item: String(n.item ?? ""), icon: n.icon ?? null, size: Number(n.size) > 0 ? Number(n.size) : DEFAULT_SIZE });
+    nodes.set(id, { id, x: Number(n.x), y: Number(n.y), item: String(n.item ?? ""), icon: n.icon ?? null, size: Number(n.size) > 0 ? Number(n.size) : DEFAULT_SIZE, reach: Number(n.reach) || 0 });
   }
 }
 
@@ -63,7 +64,7 @@ export function dropGatherNodesNotResent(held: Map<number, GatherNode>): void {
   }
 }
 
-/** The gathering editor's preview, or null to stop drawing it. */
+/** The nodes a gathering area open in the profession editor would have, or null to stop drawing them. */
 export function setGatherPreview(next: GatherPreview | null): void {
   preview = next;
 }
@@ -94,21 +95,12 @@ function me(): any {
 }
 
 /** The nearest node in reach of the player, if any: the one E gathers. */
-function nearestNode(): GatherNode | null {
+export function nearestNode(): GatherNode | null {
   const p = me();
   const x = Number(p?.position?.x ?? p?.renderPosition?.x);
   const y = Number(p?.position?.y ?? p?.renderPosition?.y);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-  let best: GatherNode | null = null;
-  let bestDistance = GATHER_RANGE;
-  for (const n of nodes.values()) {
-    const d = Math.hypot(n.x - x, n.y - y);
-    if (d <= bestDistance) {
-      best = n;
-      bestDistance = d;
-    }
-  }
-  return best;
+  return nearestInReach(nodes.values(), x, y);
 }
 
 /** E: gathers the nearest node in reach. False when there is none. */
@@ -123,7 +115,7 @@ const TOUCH = window.matchMedia?.("(hover: none) and (pointer: coarse)").matches
 
 export function renderGatherHint(ctx: CanvasRenderingContext2D, npcNear: boolean): void {
   hintedId = null;
-  if (npcNear || TOUCH || nearMailbox()) return;
+  if (npcNear || TOUCH || nearMailbox() || nearStation()) return;
   const node = nearestNode();
   if (!node) return;
   hintedId = node.id;
@@ -176,7 +168,7 @@ export function standingGatherNodes(): Array<{ feet: number; draw(ctx: CanvasRen
   return out;
 }
 
-/** The preview's circle, over the world, while the gathering editor shows one on this map. */
+/** The preview's circle, over the world, while the profession editor shows one on this map. */
 export function renderGatherPreviewArea(ctx: CanvasRenderingContext2D): void {
   if (!preview || preview.map.toLowerCase() !== mapName()) return;
   ctx.save();

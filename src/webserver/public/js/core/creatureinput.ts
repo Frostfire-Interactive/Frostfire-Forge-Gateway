@@ -5,7 +5,7 @@ import "./renderer.js";
 import { canvas } from "./ui.js";
 import { creatures, creatureAt, creatureTargetKey, parseCreatureTarget } from "./creature.js";
 import creatureEditor from "./creatureeditor.js";
-import { lootCorpse } from "./creatureloot.js";
+import { clickCorpse } from "./creatureloot.js";
 import "./skeletons.js";
 import { screenToWorld } from "./worldzoom.js";
 import { inPartyOf, setPartyTarget } from "./partytarget.js";
@@ -86,8 +86,8 @@ document.addEventListener(
     event.stopPropagation();
     clearPlayerTargets();
     cache.targetId = creatureTargetKey(creature.id);
-    // A left click on a corpse with loot for this player loots it too.
-    if (creature.state === "dead" && creature.lootable) lootCorpse(creature.id);
+    // A left click on a corpse loots it too, or does what can be done on it.
+    if (creature.state === "dead") clickCorpse(creature);
   },
   true
 );
@@ -167,13 +167,13 @@ document.addEventListener(
       return;
     }
 
-    // A tapped corpse is targeted, and looted when there is loot on it for this player.
+    // A tapped corpse is targeted, and looted or used as a clicked one is.
     const corpse = creatureAt(world.x, world.y, true, TOUCH_SLOP);
     if (corpse) {
       lastTouchTapAt = Date.now();
       clearPlayerTargets();
       cache.targetId = creatureTargetKey(corpse.id);
-      if (corpse.lootable) lootCorpse(corpse.id);
+      clickCorpse(corpse);
     }
     // Empty ground: left to the normal click, which clears the target.
   },

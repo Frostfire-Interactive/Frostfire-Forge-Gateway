@@ -1,5 +1,6 @@
 import { config } from "../web/global.js";
 import Cache from "./cache.js";
+import { teachesRecipe } from "./inventoryrows.js";
 
 const cache = Cache.getInstance();
 
@@ -36,13 +37,14 @@ export function teleportsHome(item: any): boolean {
 /** Whether using an item does anything. */
 export function isUsable(item: any): boolean {
   if (!item || item.type !== "consumable") return false;
-  return teleportsHome(item) || amount(item.restore_health) > 0 || amount(item.restore_stamina) > 0;
+  return teleportsHome(item) || teachesRecipe(item) || amount(item.restore_health) > 0 || amount(item.restore_stamina) > 0;
 }
 
 /** What using an item does, in the words of its tooltip. Nothing for an item with no use. */
 export function useText(item: any): string | null {
   if (!isUsable(item)) return null;
   if (teleportsHome(item)) return "Use: Returns you to your home inn.";
+  if (teachesRecipe(item)) return "Use: Teaches a crafting recipe.";
   const parts = [
     amount(item.restore_health) > 0 ? `${amount(item.restore_health)} health` : "",
     amount(item.restore_stamina) > 0 ? `${amount(item.restore_stamina)} stamina` : "",

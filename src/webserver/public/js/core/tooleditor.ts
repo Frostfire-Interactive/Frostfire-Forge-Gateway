@@ -37,6 +37,8 @@
 // They are listed above the list, each button carrying data-kind; the list,
 // the search field, New and the tabs then speak of the kind in view.
 //   shell.setKind("paths")                       the kind in view
+//   shell.setKind("professions", "recipes")      a record of one kind open from inside another, whose list stays. The kind
+//                                                it is of has `inside`, and is not in the list of kinds
 //   shell.setCounts({ templates: 34, ... })      how many records each kind has (null hides them)
 //   await shell.leave("Frost Wolf")              -> "save" | "discard" | "stay": asked on the way to another kind
 //
@@ -107,6 +109,8 @@ export interface Kind {
   icon: IconName;
   /** The tabs of a record too large for one page. */
   tabs?: Array<{ id: string; label: string }>;
+  /** Not in the list of kinds: its records are opened from inside another kind's (setKind's second id). */
+  inside?: string | null;
 }
 
 export interface EditorOptions {
@@ -219,6 +223,8 @@ export class EditorShell {
 
   private kinds: Kind[];
   private kind: Kind;
+  /** The kind of the open record, when that is not the one listed. */
+  private recordKind: Kind | null = null;
   private sideEl = document.getElementById("tl-side")!;
   private topEl = document.getElementById("tl-topbar")!;
   private bannerEl = document.getElementById("tl-banner")!;
@@ -273,8 +279,9 @@ export class EditorShell {
     this.showList(true);
   }
 
+  /** What the open record is called. The list, its search field and New speak of the kind listed. */
   private get noun(): string {
-    return this.kind.noun;
+    return (this.recordKind ?? this.kind).noun;
   }
 
   private get plural(): string {
@@ -378,6 +385,7 @@ export class EditorShell {
     // The kinds of record, as the control panel lists its pages.
     this.navEl.setAttribute("aria-label", "What to edit");
     for (const kind of opts.kinds ?? []) {
+      if (kind.inside) continue;
       const item = el("button", "tl-nav-item");
       item.type = "button";
       item.dataset.kind = kind.id;
@@ -442,8 +450,9 @@ export class EditorShell {
   }
 
   /** The kind in view: marked in the list of kinds, and named over the list, in the search field, on New and on the tabs. */
-  setKind(id: string): void {
+  setKind(id: string, record: string = id): void {
     this.kind = this.kinds.find((kind) => kind.id === id) ?? this.kind;
+    this.recordKind = record === id ? null : this.kinds.find((kind) => kind.id === record) ?? null;
     for (const item of this.navEl.querySelectorAll<HTMLElement>(".tl-nav-item")) {
       const here = item.dataset.kind === this.kind.id;
       item.classList.toggle("is-active", here);
@@ -455,7 +464,7 @@ export class EditorShell {
     this.searchInput.placeholder = `Search ${this.plural}`;
     this.searchInput.setAttribute("aria-label", `Search ${this.plural}`);
     const said = this.addBtn?.querySelector("span");
-    if (said) said.textContent = `New ${this.noun}`;
+    if (said) said.textContent = `New ${this.kind.noun}`;
     this.sideEl.setAttribute("aria-label", label.charAt(0).toUpperCase() + label.slice(1));
     this.tabsEl.setAttribute("aria-label", `Parts of the ${this.noun}`);
   }
@@ -464,7 +473,7 @@ export class EditorShell {
   setCount(total: number | null): void {
     this.countEl.hidden = total === null;
     this.countEl.textContent = total === null ? "" : num(total);
-    this.countEl.title = total === null ? "" : `${num(total)} ${total === 1 ? this.noun : this.plural} in all`;
+    this.countEl.title = total === null ? "" : `${num(total)} ${total === 1 ? this.kind.noun : this.plural} in all`;
   }
 
   /** How many records each kind has, beside its name; the kind in view also beside the list's title. Null hides them. */
@@ -642,8 +651,9 @@ export class EditorShell {
 
   // ------------------------------------------------------------ tabs, banner
 
-  setTabs(active: string | null, problems: Record<string, number> = {}, counts: Record<string, number> = {}): void {
-    const tabs = this.kind.tabs ?? [];
+  /** `own`: tabs that are this record's only, in place of its kind's; `after`: a button that follows them. */
+  setTabs(active: string | null, problems: Record<string, number> = {}, counts: Record<string, number> = {}, own?: { tabs: Array<{ id: string; label: string }>; after?: HTMLElement | null }): void {
+    const tabs = own?.tabs ?? this.kind.tabs ?? [];
     this.tabsEl.hidden = active === null || tabs.length === 0;
     if (this.tabsEl.hidden) return void this.tabsEl.replaceChildren();
     const focused = (document.activeElement as HTMLElement | null)?.dataset.tab;
@@ -669,6 +679,7 @@ export class EditorShell {
       btn.addEventListener("click", () => this.opts.onTab?.(tab.id));
       this.tabsEl.appendChild(btn);
     }
+    if (own?.after) this.tabsEl.appendChild(own.after);
     if (focused) this.tabsEl.querySelector<HTMLElement>(`[data-tab="${CSS.escape(focused)}"]`)?.focus();
     if (this.tabsEl.dataset.keys) return;
     this.tabsEl.dataset.keys = "1";

@@ -17,7 +17,7 @@ Frostfire Forge ships its content tools inside the game client. An admin logs in
 | [Class Editor](#/tools/class-editor) | `/cle` or `/classeditor` | `/class-editor` | Admin role, `tools.class_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Dungeon Tool](#/tools/dungeon-tool) | `/de`, `/dungeoneditor`, `/poe` or `/portaleditor` | `/dungeon-editor` | Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Mailbox Editor](#/tools/mailbox-editor) | `/mailbox` | `/mailbox-editor` | Admin role, `tools.mailbox_editor`, `tools.*`, `server.admin` or `server.*` |
-| [Gathering Editor](#/tools/gathering-editor) | `/gathering` | `/gathering-editor` | Admin role, `tools.gathering`, `tools.*`, `server.admin` or `server.*` |
+| [Profession Editor](#/tools/profession-editor) | `/professions` | `/profession-editor` | Admin role, `tools.profession_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Achievement Editor](#/tools/achievement-editor) | `/achievements` | `/achievement-editor` | Admin role, `tools.achievement_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Player Editor](#/tools/player-editor) | `/player edit <username or id>` | `/player-editor` | `server.admin` or `server.*` |
 | [Quest Editor](#/tools/quest-editor) | `/qe` or `/questeditor` | `/quest-editor` | Admin role, `tools.quest_editor`, `tools.*` or `server.*` |
@@ -90,11 +90,11 @@ Tool access is decided by the game server from two things on your account:
 | `tools.portal_editor` | Nothing any more (still seeded) |
 | `tools.quest_editor` | Quest Editor |
 | `tools.mailbox_editor` | Mailbox Editor |
-| `tools.gathering` | Gathering Editor |
+| `tools.profession_editor` | Profession Editor |
 | `tools.achievement_editor` | Achievement Editor |
 | `tools.*` | All of the above |
 | `admin.loot` | Loot Editor, and the loot table controls of the Control Panel |
-| `server.admin` | Player Editor, and the spell, weather, class, mailbox, gathering and achievement editors |
+| `server.admin` | Player Editor, and the spell, weather, class, mailbox, profession and achievement editors |
 
 The full permission system, including how to grant and revoke, is described in [Permissions](#/engine/permissions) and [Admin Commands](#/engine/admin-commands).
 
@@ -114,7 +114,7 @@ A builder who should use every tool needs three things: the admin role, `tools.*
 
 ## The editor workbench
 
-The spell, weather, class, mailbox, gathering, achievement, player, quest, NPC, creature, item, loot and particle editors share one layout, built by `js/core/tooleditor.ts`.
+The spell, weather, class, mailbox, profession, achievement, player, quest, NPC, creature, item, loot and particle editors share one layout, built by `js/core/tooleditor.ts`.
 
 | Area | What it holds |
 | --- | --- |

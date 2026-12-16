@@ -3,6 +3,10 @@ export interface ClientZone {
   text?: string;
   music?: string;
   kind?: string;
+  /** The rule sets its marked tiles go by, one for each activity done on tiles. */
+  rules?: number[];
+  /** The fishing ground it had before there were rule sets. It is read until the zone is saved with `rules`. */
+  fishing?: number;
   bbox: { x: number; y: number; w: number; h: number };
   outline: number[][][];
 }

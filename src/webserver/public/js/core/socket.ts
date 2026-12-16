@@ -13,6 +13,8 @@ import { setWeatherType, setWeatherData, setDirection } from "./renderer.ts";
 import { addLightningStrike } from "./weather.ts";
 import { setTornadoes } from "./tornado.ts";
 import { setupItemTooltip, removeItemTooltip, hideItemTooltip, setupSpellTooltip } from "./tooltip.ts";
+import { BIND_CONFIRM, equipData, needsBindConfirm, rowOf } from "./inventoryrows.ts";
+import { confirmDialog } from "./toolkit.js";
 import { startPersistentSpellCooldown } from "./ui.js";
 import { sampleTime, pushSample, pushEcho, setServerTickRate, noteBatch, seedSamples, resetClockEpoch, lastRenderTime, renderHeadroom, getClockOffset, getTickMs, TELEPORT_PX } from "./movementsmoothing.ts";
 import { renderMessageParts } from "./itemlinks.ts";
@@ -103,8 +105,13 @@ import { showTrade, closeTrade } from "./trade.ts";
 import { showVendor, closeVendor, refreshVendor } from "./vendor.ts";
 import { showAuctionList, showAuctionMine, auctionAnswer, refreshAuction } from "./auction.ts";
 import { setMailboxes, showMail, mailSent, setUnreadMail, closeMail, refreshMail } from "./mail.ts";
+import { setCraftStations, showCraftRecipes, craftProgress, craftResult } from "./crafting.ts";
+import { setProfessions } from "./professions.ts";
+import { showTrainer, refreshTrainer } from "./trainer.ts";
 import { applyGatherSpawn, applyGatherDespawn, clearGatherNodes, heldGatherNodes, dropGatherNodesNotResent } from "./gathering.ts";
-import { applyFishing, clearFishing, setFishingTiles } from "./fishing.ts";
+import { applyFishing, chooseActivity, clearFishing } from "./fishing.ts";
+import { applyTimingBar, closeTimingBar } from "./timingbar.ts";
+import { setActivityTiles } from "./tileuse.ts";
 import { clearFootprints, setTileFootprints } from "./footprints.ts";
 import { setTileWaves } from "./tilewaves.ts";
 import { seedSnowCover, setTileSnow } from "./snowcover.ts";
@@ -162,8 +169,8 @@ import {
   flushInventorySlots,
 } from "./ui.ts";
 import { updateXp } from "./xp.ts";
-import { createNPC, NPC_LONGEST_ARRIVAL_MS, npcsFadedIn, reinitNpcSprite, sellsThings } from "./npc.ts";
-import { applyCreatureSpawn, applyCreatureDespawn, applyCreatureMove, applyCreatureState, applyCreatureHealth, applyCreatureCombatText, applyCreatureTap, applyCreatureLootable, applyCreatureXp, applyCreatureCast, applyCreatureCastEnd, applyCreatureAuras, clearCreatures, parseCreatureTarget, creaturePositionFor } from "./creature.ts";
+import { createNPC, NPC_LONGEST_ARRIVAL_MS, npcsFadedIn, reinitNpcSprite, sellsThings, trainsPlayers } from "./npc.ts";
+import { applyCreatureSpawn, applyCreatureDespawn, applyCreatureMove, applyCreatureState, applyCreatureHealth, applyCreatureCombatText, applyCreatureTap, applyCreatureLootable, applyCreatureUses, applyCreatureXp, applyCreatureCast, applyCreatureCastEnd, applyCreatureAuras, clearCreatures, parseCreatureTarget, creaturePositionFor } from "./creature.ts";
 import { CREATURE_MOVE_HEADER, decodeCreatureMoves } from "./creaturemoves.ts";
 import { POSE_DATAGRAM_HEADER, applyPoseDatagram, applyPoseUpdate, faceArrival, poseMark, reapplyPose, sheetPoseState } from "./posepacket.ts";
 import { planSelfSpawn } from "./selfspawn.ts";
@@ -323,6 +330,7 @@ function rebuildInventoryGrid() {
             slot.appendChild(ql);
           }
           slot.dataset.itemName = item.name;
+          if (item.id != null) slot.dataset.itemId = String(item.id);
           slot.dataset.itemType = item.type;
           if (item.bag_slot) slot.dataset.bagSlot = item.bag_slot;
           if (item.type === "equipment") slot.dataset.equipmentSlot = item.equipment_slot;
@@ -331,12 +339,13 @@ function rebuildInventoryGrid() {
           setupItemTooltip(slot, () => {
             const n = slot.dataset.itemName;
             if (!n || !cache.inventory) return null;
-            return cache.inventory.find((invItem: any) => invItem.name === n);
+            return rowOf(cache.inventory, slot.dataset.itemId, n);
           });
         });
       } else {
         slot.innerHTML = `${item.name}${item.quantity > 1 ? `<br>x${item.quantity}` : ""}`;
         slot.dataset.itemName = item.name;
+        if (item.id != null) slot.dataset.itemId = String(item.id);
         slot.dataset.itemType = item.type;
         if (item.bag_slot) slot.dataset.bagSlot = item.bag_slot;
         if (item.type === "equipment") slot.dataset.equipmentSlot = item.equipment_slot;
@@ -345,7 +354,7 @@ function rebuildInventoryGrid() {
         setupItemTooltip(slot, () => {
           const n = slot.dataset.itemName;
           if (!n || !cache.inventory) return null;
-          return cache.inventory.find((invItem: any) => invItem.name === n);
+          return rowOf(cache.inventory, slot.dataset.itemId, n);
         });
       }
     } else {
@@ -686,9 +695,17 @@ const setupEquipmentSlotHandlers = () => {
         const slotIndex = dragEvent.dataTransfer.getData("inventory-rearrange-index");
 
         if (itemName && itemSlot === slotType) {
+          const row = rowOf(cache.inventory || [], dragEvent.dataTransfer.getData("inventory-item-id"), itemName);
+          // A copy that binds when equipped is put on only once its player agrees.
+          if (needsBindConfirm(row)) {
+            void confirmDialog({ title: `Equip ${itemName}?`, body: BIND_CONFIRM, okLabel: "Equip" }).then((agreed) => {
+              if (agreed) sendRequest({ type: "EQUIP_ITEM", data: equipData(row, itemName, slotIndex ? parseInt(slotIndex) : undefined) });
+            });
+            return;
+          }
           sendRequest({
             type: "EQUIP_ITEM",
-            data: { item: itemName, slotIndex: slotIndex ? parseInt(slotIndex) : undefined },
+            data: equipData(rowOf(cache.inventory || [], dragEvent.dataTransfer.getData("inventory-item-id"), itemName), itemName, slotIndex ? parseInt(slotIndex) : undefined),
           });
           const invSlot = inventoryGrid.querySelector(`[data-item-name="${itemName}"]`) as HTMLElement;
           if (invSlot) {
@@ -2253,13 +2270,15 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       const icons = envelope?.icons ?? (data as any)?.icons;
       // The items there are, for picking what a vendor stocks.
       const items = envelope?.items ?? (data as any)?.items;
+      // The professions there are, for picking what a trainer teaches.
+      const professions = envelope?.professions ?? (data as any)?.professions;
 
       if ((window as any).npcEditor && (window as any).npcEditor.setNpcs) {
-        (window as any).npcEditor.setNpcs(npcRows, questList, { spriteSheets, icons, items });
+        (window as any).npcEditor.setNpcs(npcRows, questList, { spriteSheets, icons, items, professions });
       } else {
         import('./npceditor.js').then((module) => {
           if (module.default && module.default.setNpcs) {
-            module.default.setNpcs(npcRows, questList, { spriteSheets, icons, items });
+            module.default.setNpcs(npcRows, questList, { spriteSheets, icons, items, professions });
           }
         });
       }
@@ -2288,6 +2307,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           };
         }
         if (updatedNpc.name !== undefined) liveNpc.name = updatedNpc.name || "";
+        if (updatedNpc.subname !== undefined) liveNpc.subname = updatedNpc.subname || "";
         if (updatedNpc.dialog !== undefined) liveNpc.dialog = updatedNpc.dialog || "";
         if (updatedNpc.gossip !== undefined) {
           liveNpc.gossip = updatedNpc.gossip || "";
@@ -2304,6 +2324,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         if (updatedNpc.innkeeper !== undefined) liveNpc.innkeeper = updatedNpc.innkeeper === true;
         // And for an auction house.
         if (updatedNpc.auctioneer !== undefined) liveNpc.auctioneer = updatedNpc.auctioneer === true;
+        // And for what it teaches.
+        if (updatedNpc.trainer !== undefined || updatedNpc.trainer_profession !== undefined) liveNpc.trainer = trainsPlayers(updatedNpc);
         // What it plays, if it is a sound NPC (npcsounds.ts).
         if (updatedNpc.sound_npc !== undefined) {
           liveNpc.sound_npc = updatedNpc.sound_npc === true;
@@ -2340,12 +2362,14 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         createNPC({
           id: updatedNpc.id,
           name: updatedNpc.name || "",
+          subname: updatedNpc.subname || "",
           location: { x: updatedNpc.position?.x ?? 0, y: updatedNpc.position?.y ?? 0, direction: updatedNpc.position?.direction || "down" },
           dialog: updatedNpc.dialog || "",
           gossip: updatedNpc.gossip || "",
           vendor: sellsThings(updatedNpc),
           innkeeper: updatedNpc.innkeeper === true,
           auctioneer: updatedNpc.auctioneer === true,
+          trainer: trainsPlayers(updatedNpc),
           sound_npc: updatedNpc.sound_npc === true,
           sound: updatedNpc.sound ?? null,
           sound_radius: updatedNpc.sound_radius ?? 0,
@@ -2633,6 +2657,33 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       rememberVisit(data?.map);
       // the mailbox editor, once loaded, draws what it has open over them (mailboxeditor.ts)
       (window as any).mailboxEditorRefresh?.(data);
+      break;
+    }
+    case "CRAFT_STATIONS": {
+      // Where the crafting stations of the map stand.
+      setCraftStations(data);
+      // the profession editor, once loaded, draws what it has open over them (professioneditor.ts)
+      (window as any).professionEditorRefresh?.(data);
+      break;
+    }
+    case "CRAFT_RECIPES": {
+      showCraftRecipes(data);
+      break;
+    }
+    case "CRAFT_RESULT": {
+      craftResult(data);
+      break;
+    }
+    case "CRAFT_PROGRESS": {
+      craftProgress(data);
+      break;
+    }
+    case "PROFESSIONS": {
+      setProfessions(data);
+      break;
+    }
+    case "TRAINER_OFFERS": {
+      showTrainer(data);
       break;
     }
     case "MAIL_INBOX": {
@@ -3347,19 +3398,32 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       applyGatherSpawn(data);
       break;
     }
-    case "FISHING": {
+    case "LINE": {
       // A line cast, a bite, a catch or a line taken in, of anyone on the map (fishing.ts)
       applyFishing(data);
       break;
     }
-    case "FISHING_TILES": {
-      // Which tiles can be fished, sent at login and after a save in the map editor's Fishing tab
-      setFishingTiles(data);
+    case "ACTIVITY_TILES": {
+      // Which tiles are marked for which activities, sent at login and after every save that changes them
+      setActivityTiles(data);
+      (window as any).tileEditor?.activitiesChanged();
       break;
     }
-    case "FISHING_EDITOR_DATA": {
-      // The map editor's Fishing tab: every fishable tile with what it gives, and the material items
-      (window as any).tileEditor?.fishingData(data);
+    case "TIMING_BAR": {
+      // The own timing bar: a new round, or its end
+      applyTimingBar(data);
+      break;
+    }
+    case "TILE_CHOICES": {
+      // A tile or a dead creature used that more than one activity the player could do is for: they pick
+      chooseActivity(data);
+      break;
+    }
+    case "TILE_ACTIVITY_DATA": {
+      // The map editor's Activities tab: every marked tile, and the activities and rule sets to pick from
+      (window as any).tileEditor?.activityData(data);
+      // the profession editor, once loaded, says which tiles go by a rule set (professioneditor.ts)
+      (window as any).professionEditorAsk?.();
       break;
     }
     case "GATHER_NODE_DESPAWN": {
@@ -3520,6 +3584,26 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       import("./mailboxeditor.js").then((m) => m.default.onUpdated(data));
       break;
     }
+    case "TOGGLE_PROFESSION_EDITOR": {
+      import("./professioneditor.js").then((m) => m.default.toggle());
+      break;
+    }
+    case "PROFESSION_EDITOR_DATA": {
+      import("./professioneditor.js").then((m) => m.default.onData(data));
+      break;
+    }
+    case "PROFESSION_EDITOR_RESULT": {
+      import("./professioneditor.js").then((m) => m.default.onResult(data));
+      break;
+    }
+    case "PROFESSION_EDITOR_PREVIEW_SPOTS": {
+      import("./professioneditor.js").then((m) => m.default.onAreaPreview(data));
+      break;
+    }
+    case "PROFESSION_EDITOR_UPDATED": {
+      import("./professioneditor.js").then((m) => m.default.onUpdated(data));
+      break;
+    }
     case "ACHIEVEMENTS": {
       import("./achievements.js").then((m) => m.onAchievements(data));
       break;
@@ -3542,26 +3626,6 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "ACHIEVEMENT_EDITOR_UPDATED": {
       import("./achievementeditor.js").then((m) => m.default.onUpdated(data));
-      break;
-    }
-    case "TOGGLE_GATHERING_EDITOR": {
-      import("./gatheringeditor.js").then((m) => m.default.toggle());
-      break;
-    }
-    case "GATHERING_EDITOR_DATA": {
-      import("./gatheringeditor.js").then((m) => m.default.onData(data));
-      break;
-    }
-    case "GATHERING_EDITOR_PREVIEW_SPOTS": {
-      import("./gatheringeditor.js").then((m) => m.default.onPreview(data));
-      break;
-    }
-    case "GATHERING_EDITOR_RESULT": {
-      import("./gatheringeditor.js").then((m) => m.default.onResult(data));
-      break;
-    }
-    case "GATHERING_EDITOR_UPDATED": {
-      import("./gatheringeditor.js").then((m) => m.default.onUpdated(data));
       break;
     }
     case "TOGGLE_CLASS_EDITOR": {
@@ -3704,6 +3768,10 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       if (data?.lootable === false && typeof data?.id === "number") {
         import("./creatureloot.js").then(({ closeCreatureLoot }) => closeCreatureLoot(data.id));
       }
+      break;
+    }
+    case "CREATURE_USES": {
+      applyCreatureUses(data);
       break;
     }
     case "CREATURE_XP": {
@@ -3949,6 +4017,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     // The zones of a map were saved in the map editor: the map the player is on takes them at once.
     case "MAP_ZONES": {
+      // the profession editor says which zones go by a rule set, of every map
+      (window as any).professionEditorAsk?.();
       const map = window.mapData as any;
       const bare = (name: unknown) => String(name ?? "").replace(/\.json$/i, "");
       if (!map || !data || bare(data.mapName) !== bare(map.name)) break;
@@ -4087,6 +4157,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           clearCreatures();
           clearGatherNodes();
           clearFishing();
+          closeTimingBar();
           clearFootprints();
           if (cache?.npcs) cache.npcs = [];
           if (cache?.projectiles) cache.projectiles = [];
@@ -5924,6 +5995,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       updateCurrencyDisplay();
       // What can be afforded at an open vendor follows the coins, and so does what a mail costs.
       refreshVendor();
+      refreshTrainer();
       refreshMail();
       refreshAuction();
       break;

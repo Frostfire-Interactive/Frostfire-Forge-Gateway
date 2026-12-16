@@ -7,6 +7,7 @@ import { config } from "../web/global.js";
 import Cache from "./cache.js";
 import { TARGET_ARROWS, ARROW_GAP, spriteArtTop, type ArrowPalette } from "./targetmarker.js";
 import { unzoomAbout } from "./worldzoom.js";
+import type { BodyUse } from "./bodies.js";
 const cache = Cache.getInstance();
 
 export interface CreatureView {
@@ -32,6 +33,8 @@ export interface CreatureView {
   tap: "none" | "mine" | "other";
   /** Local player may loot this corpse. */
   lootable: boolean;
+  /** What the local player can do on this corpse, whether or not they have the profession for it. */
+  uses?: BodyUse[];
   /** Snapshot form from the server; converted to castStart/castEnd on arrival. */
   casting: { spell: string; durationMs: number; remainingMs: number; targetId: string } | null;
   cast: { spell: string; startedAt: number; endsAt: number } | null;
@@ -238,6 +241,12 @@ export function applyCreatureLootable(data: any): void {
   if (c) c.lootable = !!data.lootable;
 }
 
+/** What can be done on a corpse changed: someone was first, or its loot is gone. */
+export function applyCreatureUses(data: any): void {
+  const c = creatures.get(data?.id);
+  if (c) c.uses = Array.isArray(data.uses) ? data.uses : [];
+}
+
 /** "+N XP" over the local player. */
 export function applyCreatureXp(data: any, localPlayerId: string | null): void {
   if (!localPlayerId || !(data?.amount > 0)) return;
@@ -283,7 +292,8 @@ export function clearCreatures(): void {
 // ------------------------------------------------------------- combat text
 
 interface FloatingText {
-  creatureId: number;
+  /** Null for experience no creature gave. */
+  creatureId: number | null;
   /** Player id when the text belongs over a player instead of the creature. */
   playerId: string | null;
   text: string;
@@ -448,7 +458,7 @@ export function drawFloatingTexts(
     if (t.playerId) {
       anchor = playerPosition(t.playerId);
     } else {
-      const c = creatures.get(t.creatureId);
+      const c = t.creatureId === null ? undefined : creatures.get(t.creatureId);
       if (c) anchor = { x: c.renderX, y: c.renderY - 30 * (c.scale || 1) };
     }
     if (!anchor) continue;

@@ -1,5 +1,6 @@
 
 
+import { poseFor } from "./posefallback.js";
 import {
   extractFramesFromSpriteSheet,
   buildAnimationFrames,
@@ -355,6 +356,8 @@ async function createAnimationLayer(
       actualAnimationName = animationName.replace('walk_', 'mount_walk_');
     }
   }
+  // One whose sheet lacks the pose, and has none to stand in for it, is built as before (buildAnimationFrames).
+  actualAnimationName = poseFor(spriteSheet.animations, actualAnimationName) ?? actualAnimationName;
 
   const frameCacheKey = `${type}:${cacheKey}`;
   const frames = await getOrBuildAnimationFrames(
@@ -457,19 +460,9 @@ function layerFramesFor(layer: AnimationLayer, newAnimationName: string, isMount
       actualAnimationName = newAnimationName.replace('walk_', 'mount_walk_');
     }
   }
-  // Check if animation exists
-  let animationExists = false;
-  if (cached.template.animations[actualAnimationName]) {
-    animationExists = true;
-  } else if (actualAnimationName.includes('_')) {
-    const lastUnderscoreIndex = actualAnimationName.lastIndexOf('_');
-    const baseName = actualAnimationName.substring(0, lastUnderscoreIndex);
-    const direction = actualAnimationName.substring(lastUnderscoreIndex + 1);
-    if (cached.template.animations[baseName]?.directions?.[direction]) {
-      animationExists = true;
-    }
-  }
-  if (!animationExists) return null;
+  const pose = poseFor(cached.template.animations, actualAnimationName);
+  if (!pose) return null;
+  actualAnimationName = pose;
   const built = animationFrameCache.get(`${layer.type}:${cacheKey}:${actualAnimationName}`);
   if (built) return built;
   return getOrBuildAnimationFrames(`${layer.type}:${cacheKey}`, actualAnimationName, cached.template, cached.extractedFramesMap);

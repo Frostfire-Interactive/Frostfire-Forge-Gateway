@@ -1376,6 +1376,136 @@ body:has(> #staff-toolbar) {
   overflow: hidden;
 }
 
+/* The timing bar of an activity: where the cast bar is, and a little taller. */
+#timingbar {
+  position: fixed;
+  bottom: 200px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 8px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, rgba(20, 20, 30, 0.95) 0%, rgba(10, 10, 18, 0.98) 100%);
+  border: 1px solid rgba(180, 170, 150, 0.35);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+  color: #e8e0d0;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  cursor: pointer;
+  pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  z-index: 1006;
+}
+
+#timingbar .timing-text {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+#timingbar .timing-track {
+  position: relative;
+  height: 26px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+#timingbar .timing-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  background: #b8901e;
+  border-inline: 2px solid #ffe08a;
+}
+
+#timingbar .timing-marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: #ffffff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8);
+}
+
+#timingbar .timing-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+#timingbar .timing-hits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+#timingbar .timing-hit {
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  line-height: 14px;
+  text-align: center;
+  border: 1px solid rgba(232, 224, 208, 0.5);
+  border-radius: 3px;
+}
+
+#timingbar .timing-hit.made {
+  border-color: #62cf5c;
+  background: #3f7a39;
+  color: #ffffff;
+}
+
+#timingbar .timing-left {
+  flex: none;
+}
+
+/* How the last try went: a word and a sign beside the color. */
+#timingbar .timing-mark {
+  padding: 0 7px;
+  height: 20px;
+  line-height: 20px;
+  border-radius: 3px;
+  font-size: 12px;
+  color: #ffffff;
+}
+
+#timingbar .timing-mark:empty {
+  display: none;
+}
+
+#timingbar .timing-mark.hit {
+  background: #3f7a39;
+}
+
+#timingbar .timing-mark.miss {
+  background: #a83232;
+}
+
+/* Over the hotbar on an upright phone; under the top edge on one held sideways, as the cast bar is. */
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+  #timingbar {
+    bottom: 90px;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 600px) {
+  #timingbar {
+    top: max(8px, env(safe-area-inset-top));
+    bottom: auto;
+  }
+}
+
 #castbar-progress {
   background: linear-gradient(180deg, #f0c84a 0%, #d4a826 50%, #b8901e 100%);
   box-sizing: border-box;
@@ -10197,4 +10327,496 @@ body.ios-device #mail-window .mail-postage-amount {
 }
 #zone-banner.shown {
   opacity: 1;
+}
+
+/* The crafting window (js/core/crafting.ts): the recipes a station offers, as the vendor window lists its stock. The
+   professions window (professions.ts) and the trainer's (trainer.ts) are drawn the same. */
+:is(#craft-window, #professions-window, #trainer-window) {
+  position: fixed;
+  z-index: 1003;
+  top: 14%;
+  left: 50%;
+  width: 460px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  transform: translateX(-50%);
+  padding: 30px 28px 24px;
+  background: url("../img/ui/ui-book.png") no-repeat;
+  background-size: 100% 100%;
+  border-radius: 6px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-family: 'Comic Relief', sans-serif;
+  color: #FFF1DA;
+  zoom: var(--ui-scale, 1);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) h2 {
+  margin: 0;
+  font-family: 'Comic Relief';
+  font-size: 1.4em;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 280px;
+  max-height: 50vh;
+  padding: 6px;
+  overflow-y: auto;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+#professions-window .profession-list::-webkit-scrollbar,
+:is(#craft-window, #professions-window, #trainer-window) .craft-list::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+#professions-window .profession-list::-webkit-scrollbar-track,
+:is(#craft-window, #professions-window, #trainer-window) .craft-list::-webkit-scrollbar-track {
+  background: rgba(101, 59, 29, 0.35);
+  border-radius: 4px;
+}
+
+#professions-window .profession-list::-webkit-scrollbar-thumb,
+:is(#craft-window, #professions-window, #trainer-window) .craft-list::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ffab25 0%, #e08900 100%);
+  border-radius: 4px;
+  border: 1px solid #b87100;
+}
+
+#professions-window .profession-list::-webkit-scrollbar-thumb:hover,
+:is(#craft-window, #professions-window, #trainer-window) .craft-list::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #ffc25e 0%, #ffab25 100%);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: none;
+  padding: 5px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-amount {
+  flex: none;
+  width: 44px;
+  height: 22px;
+  padding: 3px 3px 1px;
+  box-sizing: border-box;
+  text-align: right;
+  border: 1px solid rgba(255, 241, 218, 0.35);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #FFF1DA;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-make:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-materials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  font-size: 12px;
+  opacity: 0.9;
+}
+
+/* Fewer held than the recipe needs. */
+:is(#craft-window, #professions-window, #trainer-window) .craft-material.short {
+  color: #ff6b6b;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-none {
+  margin: auto;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-button {
+  flex: none;
+  min-width: 62px;
+  height: 24px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  outline: none;
+  cursor: pointer;
+  color: #FFF1DA;
+  font-family: 'Comic Relief';
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 2px solid #3f6b3a;
+  background: linear-gradient(180deg, #5f9a55 0%, #4c8244 100%);
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-button:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-button.danger {
+  border-color: #7a3838;
+  background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-button.small {
+  border-color: rgba(255, 241, 218, 0.35);
+  background: rgba(0, 0, 0, 0.35);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .button-container {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* What a recipe still teaches the player. */
+:is(#craft-window, #professions-window, #trainer-window) .craft-name.craft-orange { color: #ff9a4d; }
+:is(#craft-window, #professions-window, #trainer-window) .craft-name.craft-yellow { color: #ffe94d; }
+:is(#craft-window, #professions-window, #trainer-window) .craft-name.craft-green { color: #62cf5c; }
+:is(#craft-window, #professions-window, #trainer-window) .craft-name.craft-gray { color: #b0a99c; }
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-group {
+  flex: none;
+  padding: 4px 2px 0;
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .craft-where,
+:is(#craft-window, #professions-window, #trainer-window) .craft-progress,
+:is(#craft-window, #professions-window, #trainer-window) .craft-price {
+  flex: none;
+  font-size: 12px;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .profession-about {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .profession-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .profession-words .craft-name {
+  flex: none;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .profession-note {
+  margin: 0;
+  font-size: 12px;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .profession-question {
+  margin: 0;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  font-size: 13px;
+  text-align: center;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .profession-bar {
+  position: relative;
+  height: 18px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 241, 218, 0.35);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .profession-bar > span {
+  position: relative;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+:is(#craft-window, #professions-window, #trainer-window) .profession-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(180deg, #62b858 0%, #3f8a39 100%);
+}
+
+/* What training asks for: green when the player has it, red when not. */
+:is(#professions-window, #trainer-window) .profession-needs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 12px;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+:is(#professions-window, #trainer-window) .profession-need {
+  color: #ff9d9d;
+}
+
+:is(#professions-window, #trainer-window) .profession-need.met {
+  color: #a9e89f;
+}
+
+/* Wide enough for a level and a skill side by side. */
+#trainer-window {
+  width: 540px;
+}
+
+#trainer-window .profession-mine {
+  font-size: 13px;
+  text-align: center;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* A recipe: how what it makes looks, beside its name and materials. */
+:is(#craft-window, #professions-window) .craft-recipe {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+:is(#craft-window, #professions-window) .craft-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* The professions on the left, the one picked on the right. */
+#professions-window {
+  width: 680px;
+}
+
+#professions-window .profession-pages {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 12px;
+  height: 430px;
+  max-height: 62vh;
+}
+
+#professions-window .profession-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-height: 0;
+  padding: 8px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+#professions-window .profession-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+#professions-window .profession-detail .craft-list {
+  flex: 1;
+  height: auto;
+  min-height: 90px;
+  max-height: none;
+}
+
+#professions-window .profession-group {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 2px;
+  color: #ffd98a;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#professions-window .profession-list > * ~ .profession-group {
+  margin-top: 6px;
+}
+
+#professions-window .profession-pick {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 8px 4px 5px;
+  cursor: pointer;
+  color: #FFF1DA;
+  font-family: 'Comic Relief';
+  text-align: left;
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  background: rgba(0, 0, 0, 0.3);
+}
+
+#professions-window .profession-pick:hover {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+#professions-window .profession-pick[aria-pressed="true"] {
+  border-color: #ffd98a;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+#professions-window .profession-free {
+  flex: none;
+  padding: 7px 8px;
+  font-size: 12px;
+  border: 2px dashed rgba(255, 241, 218, 0.25);
+  border-radius: 5px;
+  opacity: 0.8;
+}
+
+#professions-window .profession-about {
+  flex: none;
+  gap: 8px;
+  padding: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.42);
+}
+
+#professions-window .profession-title {
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#professions-window .profession-rank {
+  color: #ffd98a;
+  font-size: 13px;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#professions-window .profession-next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  font-size: 12px;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+#professions-window .profession-ready {
+  color: #a9e89f;
+}
+
+/* What is done anywhere: a button each. */
+#professions-window .profession-starts {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* A phone held upright: the professions over the one picked. */
+@media (max-width: 600px) {
+  #professions-window .profession-pages {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 66vh;
+    max-height: none;
+  }
+
+  /* One row to swipe along: the picks alone. */
+  #professions-window .profession-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  #professions-window .profession-list > :is(.profession-group, .profession-free) {
+    display: none;
+  }
+
+  /* The price and Learn under the name and what it asks for. */
+  #trainer-window .craft-head {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  #trainer-window .profession-words {
+    flex: 1 1 calc(100% - 40px);
+  }
+}
+
+/* A phone held sideways: at the top, with a list as tall as the screen leaves room for. */
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  :is(#craft-window, #professions-window, #trainer-window) {
+    top: 6px;
+    padding: 20px 22px 14px;
+    gap: 6px;
+  }
+
+  :is(#craft-window, #trainer-window) .craft-list {
+    height: auto;
+    max-height: calc(100vh - 150px);
+  }
+
+  #professions-window {
+    max-height: calc(100vh - 12px);
+    overflow-y: auto;
+  }
+
+  #professions-window .profession-pages {
+    height: auto;
+    max-height: none;
+  }
+
+  #professions-window .profession-detail .craft-list {
+    overflow: visible;
+  }
+
+  /* The window itself scrolls here: an X half outside it would be cut off. */
+  #professions-window .panel-close {
+    top: 4px;
+    right: 4px;
+  }
 }

@@ -1,12 +1,15 @@
 import { sendRequest, cachedPlayerId } from "./socket.js";
 import { tilesetKey } from "./tilesounds.js";
+import { activitiesAt, activityOf, choiceReply, inReach, marksOn, shortestReel, tilesRevision } from "./tileuse.js";
+import Cache from "./cache.js";
 import { config } from "../web/global.js";
+import { creaturePositionFor } from "./creature.js";
+import { worldToScreen } from "./worldzoom.js";
+import { canvas } from "./ui.js";
 import { clearWater, pokeWater, stepAndDrawWater, waterActive } from "./fishwater.js";
 
-/** px: the engine's FISH_RANGE. */
-export const FISH_RANGE = 256;
-/** s: a fish must be on this long before it is landed (a little over the engine's MIN_REEL_MS). */
-const MIN_LAND_S = 1.3;
+/** s: how much over the shortest reel the server takes a fish is landed. */
+const LAND_SPARE_S = 0.1;
 /** px/s: how fast the reel pulls the bobber in, and how hard a fish pulls back (from, to). */
 const REEL_SPEED = 60, PULL_MIN = 45, PULL_MAX = 85;
 /** px: how much line a fish can pull back out past the closest the reel has brought it. */
@@ -21,6 +24,8 @@ const STUCK_S = 1.5, LAND_RETRY_S = 3;
 const SEGMENTS = 16, GRAVITY = 520, DAMPING = 0.985, PASSES = 8;
 /** How much longer than the straight line the rope is: floating, with a fish on, reeled. */
 const SLACK_FLOAT = 1.16, SLACK_BITE = 1.05, SLACK_REEL = 1.0;
+/** Where a line begins that hangs from no staff, above the player's position (px). */
+const OVERHEAD = 30;
 /** The rod tip above the player's position (px) when no staff frame says where it is, and the yank out of the water (s). */
 const TIP_UP = 20, TIP_OUT = 11, YANK_S = 0.55;
 /** px/s: how fast the reel draws in a line with no fish on it; s: how long the bobber takes from the water to the rod. */
@@ -45,10 +50,10 @@ interface Line {
   bob: Point;
   /** The flight out: from the rod tip (set on the first frame), how far along (s), and for how long. */
   fly: { from: Point | null; to: Point; t: number; dur: number } | null;
-  /** s since the fish bit, and when (in those s) FISH_LAND was last sent. */
+  /** s since the fish bit, and when (in those s) LINE_LAND was last sent. */
   biteAge: number;
   landAt: number;
-  /** The reel has begun on the fish that bit: this client sent FISH_REEL (its own line), or the server said so (another's). */
+  /** The reel has begun on the fish that bit: this client sent LINE_REEL (its own line), or the server said so (another's). */
   reeled: boolean;
   /** How deep the bobber is under (0 to 1). */
   sink: number;
@@ -65,6 +70,10 @@ interface Line {
   yank: { from: Point; t: number; icon: HTMLImageElement | null; item: string; quality: unknown } | null;
   /** The line taken in with no fish: the bobber out of the water, from where, and how far along (s). */
   retrieve: { from: Point; t: number } | null;
+  /** It hangs from a casting staff; else from above the head. */
+  staff: boolean;
+  /** s a fish must be on before it is landed. */
+  landFrom: number;
   /** Where the staff's tip was from the player, the last time a cast frame said: kept once the pose is gone. */
   tipOffset: Point | null;
   /** s the line has been drawn: the bobber's bob. */
@@ -79,10 +88,6 @@ const drops: Drop[] = [];
 function dropLine(line: Line): void {
   lines.delete(line.id);
 }
-/** tileset key -> the fishable tile ids in it, as the server sent them. */
-let fishable = new Map<string, Set<number>>();
-let fishableRev = 0;
-let gidTable: { tilesets: any[] | null; rev: number; gids: Set<number> } = { tilesets: null, rev: -1, gids: new Set() };
 /** The mouse button or a finger is down on the game: the reel turns. */
 let reeling = false;
 const images = new Map<string, HTMLImageElement>();
@@ -99,64 +104,45 @@ function imageOf(url: string | null | undefined): HTMLImageElement | null {
   return img;
 }
 
-/** Which tiles are fishable (FISHING_TILES): sent at login and after every save in the map editor. */
-export function setFishingTiles(data: any): void {
-  const next = new Map<string, Set<number>>();
-  const sets = data?.tilesets && typeof data.tilesets === "object" ? data.tilesets : {};
-  for (const [key, ids] of Object.entries(sets)) {
-    if (Array.isArray(ids) && ids.length) next.set(String(key).toLowerCase(), new Set(ids.map(Number)));
-  }
-  fishable = next;
-  fishableRev++;
+const keyed = (tilesets: any[] | null) => (tilesets ?? []).map((ts) => ({ key: tilesetKey(ts), firstgid: Number(ts.firstgid) }));
+const NOTHING = { tilesets: null as any[] | null, rev: -1, marks: new Map<number, number[]>(), water: new Map<number, number[]>() };
+let marked = NOTHING;
+/** What is done on the tiles of the map this client is on (worked out again when the map or the marks change). `water`: with a line. */
+function marks(): typeof NOTHING {
+  const tilesets = window.mapData?.tilesets ?? null, rev = tilesRevision();
+  if (marked.tilesets !== tilesets || marked.rev !== rev) marked = { tilesets, rev, marks: marksOn(keyed(tilesets)), water: marksOn(keyed(tilesets), true) };
+  return marked;
 }
 
-/** The fishable gids of the map this client is on (rebuilt when the map or the list changes). */
-function fishableGids(): Set<number> {
-  const tilesets = window.mapData?.tilesets ?? null;
-  if (gidTable.tilesets === tilesets && gidTable.rev === fishableRev) return gidTable.gids;
-  const gids = new Set<number>();
-  for (const ts of tilesets ?? []) {
-    for (const id of fishable.get(tilesetKey(ts)) ?? []) gids.add(Number(ts.firstgid) + id);
-  }
-  gidTable = { tilesets, rev: fishableRev, gids };
-  return gids;
-}
-
-export function isFishableAt(x: number, y: number): boolean {
-  const gids = fishableGids();
+/** The map's tile at a point: what its layers hold there, flip bits and all, topmost first, and its corner in px. */
+function tileAt(x: number, y: number): { raws: number[]; left: number; top: number } | null {
   const map = window.mapData;
-  if (!gids.size || !map?.loadedChunks) return false;
-  const tw = map.tilewidth || 16, th = map.tileheight || 16, size = Number(map.chunkSize) || 0;
-  if (!size || x < 0 || y < 0) return false;
+  const tw = map?.tilewidth || 16, th = map?.tileheight || 16, size = Number(map?.chunkSize) || 0;
+  if (!map?.loadedChunks || !size || x < 0 || y < 0) return null;
   const tx = Math.floor(x / tw), ty = Math.floor(y / th), cx = Math.floor(tx / size), cy = Math.floor(ty / size);
   const chunk: any = map.loadedChunks.get(`${cx}-${cy}`);
-  if (!chunk?.layers) return false;
+  if (!chunk?.layers) return null;
   const lx = tx - cx * size, ly = ty - cy * size, w = Number(chunk.width) || size;
-  if (lx >= w || ly >= (Number(chunk.height) || size)) return false;
-  for (const layer of chunk.layers) {
-    if (!layer?.data || /collision|nopvp/i.test(String(layer.name ?? ""))) continue;
-    if (gids.has(layer.data[ly * w + lx] & GID_MASK)) return true;
-  }
-  return false;
+  if (lx >= w || ly >= (Number(chunk.height) || size)) return null;
+  return { raws: topFirst(chunk).map((layer) => Number(layer.data[ly * w + lx]) >>> 0), left: tx * tw, top: ty * th };
+}
+
+/** Whether a bobber can float at a point: its tile is marked for something done with a line. */
+export function isWaterAt(x: number, y: number): boolean {
+  const { water } = marks();
+  return water.size > 0 && !!tileAt(x, y)?.raws.some((raw) => water.has(raw & GID_MASK));
 }
 
 export function isWaterPixel(x: number, y: number): boolean {
-  const gids = fishableGids();
-  const map = window.mapData;
-  if (!gids.size || !map?.loadedChunks) return false;
-  const tw = map.tilewidth || 16, th = map.tileheight || 16, size = Number(map.chunkSize) || 0;
-  if (!size || x < 0 || y < 0) return false;
-  const tx = Math.floor(x / tw), ty = Math.floor(y / th), cx = Math.floor(tx / size), cy = Math.floor(ty / size);
-  const chunk: any = map.loadedChunks.get(`${cx}-${cy}`);
-  if (!chunk?.layers) return false;
-  const lx = tx - cx * size, ly = ty - cy * size, w = Number(chunk.width) || size;
-  if (lx >= w || ly >= (Number(chunk.height) || size)) return false;
+  const { water } = marks();
+  const tile = water.size ? tileAt(x, y) : null;
+  if (!tile) return false;
   const colours = waterColours();
-  const px = Math.floor(x) - tx * tw, py = Math.floor(y) - ty * th;
-  for (const layer of topFirst(chunk)) {
-    const raw = Number(layer.data[ly * w + lx]) >>> 0, gid = raw & GID_MASK;
+  const px = Math.floor(x) - tile.left, py = Math.floor(y) - tile.top;
+  for (const raw of tile.raws) {
+    const gid = raw & GID_MASK;
     if (!gid) continue;
-    if (gids.has(gid)) return true;
+    if (water.has(gid)) return true;
     const rgba = tilePixel(gid, raw, px, py);
     // a see-through pixel, or a picture not read (yet): the layer under it decides
     if (!rgba || rgba[3]! < 128) continue;
@@ -237,23 +223,22 @@ function tilePixel(gid: number, raw: number, px: number, py: number): Uint8Clamp
 }
 
 let colourTable: { tilesets: any[] | null; rev: number; colours: Set<number> } = { tilesets: null, rev: -1, colours: new Set() };
-/** Every colour the fishable tiles of the map are drawn in: what water looks like here (rebuilt when either changes). */
+/** Every colour the tiles of the map that a bobber floats on are drawn in: what water looks like here (rebuilt when either changes). */
 function waterColours(): Set<number> {
-  const map = window.mapData, tilesets = map?.tilesets ?? null;
-  if (colourTable.tilesets === tilesets && colourTable.rev === fishableRev && colourTable.colours.size) return colourTable.colours;
+  const map = window.mapData, tilesets = map?.tilesets ?? null, rev = tilesRevision();
+  if (colourTable.tilesets === tilesets && colourTable.rev === rev && colourTable.colours.size) return colourTable.colours;
   const colours = new Set<number>();
   let unread = false;
   (tilesets ?? []).forEach((ts: any, index: number) => {
-    const ids = fishable.get(tilesetKey(ts));
-    if (!ids?.size) return;
+    const first = Number(ts.firstgid), gids = [...marksOn([{ key: tilesetKey(ts), firstgid: first }], true).keys()];
+    if (!gids.length) return;
     const data = pixelsOf(map?.images?.[index]);
     if (!data) {
       unread = true;
       return;
     }
     const tw = Number(ts.tilewidth) || 16, th = Number(ts.tileheight) || 16;
-    for (const id of ids) {
-      const gid = Number(ts.firstgid) + id;
+    for (const gid of gids) {
       for (let v = 0; v < th; v++) {
         for (let u = 0; u < tw; u++) {
           const rgba = tilePixel(gid, gid, u, v);
@@ -263,7 +248,7 @@ function waterColours(): Set<number> {
     }
   });
   // a picture not loaded yet: asked again next time
-  colourTable = { tilesets: unread ? null : tilesets, rev: fishableRev, colours };
+  colourTable = { tilesets: unread ? null : tilesets, rev, colours };
   return colours;
 }
 
@@ -272,14 +257,39 @@ function ownLineOut(): boolean {
   return !!cachedPlayerId && lines.has(String(cachedPlayerId));
 }
 
-export function fishingClick(worldX: number, worldY: number): boolean {
+/** A click on the map: on a marked tile it does what the tile is marked for. Answers whether the click is used up. */
+export function tileClick(worldX: number, worldY: number): boolean {
   if (ownLineOut() || pressReeled) {
     pressReeled = false;
     return true;
   }
-  if (!isFishableAt(worldX, worldY)) return false;
-  sendRequest({ type: "FISH_CAST", data: { x: Math.floor(worldX), y: Math.floor(worldY) } });
+  const ids = activitiesAt(marks().marks, (tileAt(worldX, worldY)?.raws ?? []).map((raw) => raw & GID_MASK));
+  if (!ids.length) return false;
+  const at = Array.from(Cache.getInstance().players).find((player: any) => player.id === cachedPlayerId)?.position;
+  // Ground marked for something done up close is only ground from afar; the server says when a cast is too far.
+  if (at && !inReach(ids, Math.hypot(worldX - at.x, worldY - at.y)).length && !ids.some((id) => activityOf(id)?.line)) return false;
+  sendRequest({ type: "TILE_USE", data: { x: Math.floor(worldX), y: Math.floor(worldY) } });
   return true;
+}
+
+/** Where the last press was, on the screen: a menu of what to do there opens at it. */
+let pressedAt: Point = { x: 0, y: 0 };
+
+/** More than one activity is done there (TILE_CHOICES), on a tile or a dead creature: the player picks one. */
+export function chooseActivity(data: any): void {
+  const options: any[] = Array.isArray(data?.options) ? data.options : [];
+  if (!options.length) return;
+  void import("./actions.js").then(({ createChoiceMenu }) => createChoiceMenu(menuSpot(data), options.map(({ id, name }) => ({
+    label: String(name), pick: () => sendRequest(choiceReply(data, id)),
+  }))));
+}
+
+/** Where the menu opens: over the creature asked about, which may have been used with a key, or where the player pressed. */
+function menuSpot(data: any): Point {
+  const body = data.creature === undefined ? null : creaturePositionFor(data.creature);
+  if (!body) return pressedAt;
+  const at = worldToScreen(body.x, body.y), { left, top } = canvas.getBoundingClientRect();
+  return { x: left + at.x, y: top + at.y };
 }
 
 /** The press now held down began with the line out: it is the reel's, and its click casts nothing. */
@@ -289,6 +299,7 @@ let pressReeled = false;
 export function installFishingInput(): void {
   document.addEventListener("pointerdown", (e) => {
     pressReeled = false;
+    pressedAt = { x: e.clientX, y: e.clientY };
     if (e.button !== 0 || (e.target as HTMLElement)?.closest?.(".ui")) return;
     reeling = true;
     pressReeled = ownLineOut();
@@ -320,7 +331,7 @@ function splash(line: { bob: Point }, count: number, strength = 1, at: Point = l
   if (drops.length > DROPS_KEPT) drops.splice(0, drops.length - DROPS_KEPT);
 }
 
-/** A FISHING packet: a line cast, a bite, a catch, or the line taken in. */
+/** A LINE packet: a line cast, a bite, a catch, or the line taken in. */
 export function applyFishing(data: any): void {
   const id = String(data?.id ?? "");
   if (!id) return;
@@ -332,7 +343,7 @@ export function applyFishing(data: any): void {
       lines.set(id, {
         id, state: "flying", bob: { ...to }, fly: { from: null, to, t: 0, dur: 0.4 }, biteAge: 0, landAt: 0, reeled: false,
         sink: 0, pull: null, nextPull: PULL_GAP_MIN, reach: Infinity, stuck: 0, rope: [], rippleIn: 1, wakeAt: null, yank: null,
-        retrieve: null, tipOffset: line?.tipOffset ?? null, age: 0,
+        retrieve: null, staff: data.staff !== false, landFrom: shortestReel(data.reel) + LAND_SPARE_S, tipOffset: line?.tipOffset ?? null, age: 0,
       });
       break;
     }
@@ -355,7 +366,7 @@ export function applyFishing(data: any): void {
       if (line && line.state === "bite") line.reeled = true;
       break;
     case "escape": {
-      // not reeled in time (the engine's BITE_ESCAPE_MS): the fish let go, the bobber comes up, and the line stays out
+      // not reeled in time: the fish let go, the bobber comes up, and the line stays out
       if (!line || (line.state !== "bite" && line.state !== "landing")) return;
       line.state = "floating";
       line.biteAge = 0;
@@ -442,6 +453,7 @@ function staffTip(p: any): Point | null {
 
 function rodTip(p: any, toward: Point, line: Line): Point {
   const at = p.renderPosition ?? p.position;
+  if (!line.staff) return { x: at.x, y: at.y - OVERHEAD };
   const tip = staffTip(p);
   if (tip) {
     line.tipOffset = { x: tip.x - at.x, y: tip.y - at.y };
@@ -455,7 +467,7 @@ function rodTip(p: any, toward: Point, line: Line): Point {
 function slide(line: Line, dx: number, dy: number, feet: Point): boolean {
   const { x, y } = line.bob;
   for (const [nx, ny] of [[x + dx, y + dy], [x + dx, y], [x, y + dy]] as const) {
-    if ((nx !== x || ny !== y) && isFishableAt(nx, ny) && Math.hypot(nx - feet.x, ny - feet.y) <= line.reach) {
+    if ((nx !== x || ny !== y) && isWaterAt(nx, ny) && Math.hypot(nx - feet.x, ny - feet.y) <= line.reach) {
       line.bob = { x: nx, y: ny };
       return true;
     }
@@ -493,7 +505,7 @@ function stepFish(line: Line, p: any, dt: number, own: boolean): void {
   if (turning) {
     const reelX = (dx / d) * REEL_SPEED * dt, reelY = (dy / d) * REEL_SPEED * dt;
     // the shore between the bobber and the feet: the reel cannot draw it on over the land
-    blocked = !isFishableAt(line.bob.x + reelX * 2, line.bob.y + reelY * 2);
+    blocked = !isWaterAt(line.bob.x + reelX * 2, line.bob.y + reelY * 2);
     vx += (dx / d) * REEL_SPEED;
     vy += (dy / d) * REEL_SPEED;
   }
@@ -505,16 +517,16 @@ function stepFish(line: Line, p: any, dt: number, own: boolean): void {
   if (line.state === "landing") {
     if (line.biteAge - line.landAt > LAND_RETRY_S) {
       line.landAt = line.biteAge;
-      sendRequest({ type: "FISH_LAND", data: null });
+      sendRequest({ type: "LINE_LAND", data: null });
     }
     return;
   }
-  if (line.state !== "bite" || line.biteAge < MIN_LAND_S) return;
+  if (line.state !== "bite" || line.biteAge < line.landFrom) return;
   const near = Math.hypot(feet.x - line.bob.x, feet.y - line.bob.y);
   if (near < LAND_DISTANCE || (turning && blocked && near < SHORE_DISTANCE) || line.stuck > STUCK_S) {
     line.state = "landing";
     line.landAt = line.biteAge;
-    sendRequest({ type: "FISH_LAND", data: null });
+    sendRequest({ type: "LINE_LAND", data: null });
   }
 }
 
@@ -522,9 +534,9 @@ function stepEmptyReel(line: Line, p: any, dt: number): void {
   const feet = { x: p.position.x, y: p.position.y + FEET_Y };
   const dx = feet.x - line.bob.x, dy = feet.y - line.bob.y, d = Math.hypot(dx, dy) || 1;
   const sx = (dx / d) * REEL_EMPTY_SPEED * dt, sy = (dy / d) * REEL_EMPTY_SPEED * dt;
-  const ashore = d < LAND_DISTANCE || !isFishableAt(line.bob.x + sx * 2, line.bob.y + sy * 2);
+  const ashore = d < LAND_DISTANCE || !isWaterAt(line.bob.x + sx * 2, line.bob.y + sy * 2);
   if (ashore || !slide(line, sx, sy, feet)) {
-    sendRequest({ type: "FISH_CANCEL", data: null });
+    sendRequest({ type: "LINE_CANCEL", data: null });
     retrieveLine(line);
     return;
   }
@@ -740,7 +752,7 @@ export function renderFishing(ctx: CanvasRenderingContext2D, dt: number, players
     if (line.state === "flying" && line.fly) {
       const fly = line.fly;
       if (!fly.from) {
-        if (!staffTip(p) && line.age < POSE_WAIT_S) continue;
+        if (line.staff && !staffTip(p) && line.age < POSE_WAIT_S) continue;
         const tipNow = rodTip(p, fly.to, line);
         fly.from = tipNow;
         fly.dur = 0.3 + Math.hypot(fly.to.x - tipNow.x, fly.to.y - tipNow.y) / 700;
@@ -756,10 +768,10 @@ export function renderFishing(ctx: CanvasRenderingContext2D, dt: number, players
       }
     }
     if (line.state === "bite" || line.state === "landing") line.biteAge += dt;
-    // the first turn of the reel on a fish that bit: the server stops the clock it gets away by (BITE_ESCAPE_MS)
+    // the first turn of the reel on a fish that bit: the server stops the clock it gets away by
     if (own && reeling && line.state === "bite" && !line.reeled) {
       line.reeled = true;
-      sendRequest({ type: "FISH_REEL", data: null });
+      sendRequest({ type: "LINE_REEL", data: null });
     }
     if (line.state === "bite" || line.state === "landing") stepFish(line, p, dt, own);
     // no fish on: the reel draws the empty line in

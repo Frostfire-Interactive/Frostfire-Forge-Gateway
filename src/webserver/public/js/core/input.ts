@@ -13,6 +13,7 @@ import { chatInput } from "./chat.js";
 import { friendsListSearch } from "./friends.js";
 import { inventoryUI, spellBookUI, friendsListUI, pauseMenu, menuElements, guildContainer } from "./ui.js";
 import { screenToWorld } from "./worldzoom.js";
+import { closeProfessions, isProfessionsOpen, toggleProfessions } from "./professions.js";
 import { closeAchievements, isAchievementsOpen, toggleAchievements } from "./achievements.js";
 let userHasInteracted: boolean = false;
 let lastSentDirection = "";
@@ -62,6 +63,7 @@ function closeOtherPanels(_except: string) {
   if (_except !== "achievements" && isAchievementsOpen()) {
     closeAchievements();
   }
+  if (_except !== "professions") closeProfessions();
 }
 
 (window as any).openAchievementsWindow = () => {
@@ -122,6 +124,11 @@ export const keyHandlers = {
     if ((window as any).tileEditor?.isActive) return;
     closeOtherPanels("achievements");
     toggleAchievements();
+  },
+  // the professions window (professions.ts)
+  KeyJ: () => {
+    closeOtherPanels("professions");
+    toggleProfessions();
   },
   KeyL: () => {
     closeOtherPanels("questlog");
@@ -774,6 +781,10 @@ function closeAllPanels(): boolean {
   }
   if (isAchievementsOpen()) {
     closeAchievements();
+    closed = true;
+  }
+  if (isProfessionsOpen()) {
+    closeProfessions();
     closed = true;
   }
   return closed;

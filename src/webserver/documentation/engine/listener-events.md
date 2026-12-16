@@ -166,7 +166,12 @@ Every gameplay hook the engine emits. The `Area` column is there for the filter 
 | Quests | `onQuestReady` | `{ username, questId }` | Every objective of a quest is met |
 | Quests | `onQuestCompleted` | `{ username, questId, rewards }` | A quest was turned in. `rewards` is `{ ok, items, xpResult }` |
 | Quests | `onQuestAbandoned` | `{ username, questId }` | A quest was abandoned |
-| Gathering | `onGatherCompleted` | `{ player, item, quantity }` | A gather succeeded: the items are in the player's bags |
+| Gathering | `onGatherCompleted` | `{ player, item, quantity }` | An activity at a node gave an item: it is in the player's bags. What is done on tiles (fishing among it), on dead creatures or anywhere sends `onActivityCompleted` only. Fires once for each kind of item |
+| Professions | `onActivityCompleted` | `{ player, activity, profession, items }` | An activity succeeded: at a node or an object, on a tile, on a dead creature, anywhere, or at a station (once for each craft that takes time). `activity` is its name, `profession` the name of the one its rule set or recipe asks for, or null, and `items` what it gave: `[{ item, quantity }]`, empty when it gave none |
+| Crafting | `onItemCrafted` | `{ username, recipe, item, quantity, profession }` | Something was made and is in the player's bags. `profession` is the recipe's, or null. A count fires once for each craft that takes time |
+| Professions | `onProfessionLearned` | `{ username, profession, rank }` | A rank of a profession was trained. The first one is learning the profession |
+| Professions | `onProfessionSkillUp` | `{ username, profession, skill }` | A player's skill rose to `skill` |
+| Professions | `onProfessionDropped` | `{ username, profession }` | A player gave up a profession |
 | Collectables | `onCollectableAdded` | `{ username, type, item }` | Something was added to a player's collectables (a mount), once it is written |
 | Cutscenes | `onCutsceneStarted` | `{ player, cutscene }` | A scene was sent to a player |
 | Cutscenes | `onCutsceneEnded` | `{ player, cutscene, skipped }` | A scene is over for a player: it ran its course, they skipped it, or it was stopped |

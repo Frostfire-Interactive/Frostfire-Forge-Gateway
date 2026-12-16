@@ -1,7 +1,8 @@
 export type ActionGroup = "Windows" | "Spells" | "World" | "Movement" | "Game";
 
+// `late`: added when players had keys of their own saved, so its key may be taken (parseBindings).
 // `admin`: the engine does it only for admins, so the Hotkeys screen shows it only to them.
-type ActionDef = { id: string; label: string; group: ActionGroup; defaultCode: string; fixed?: true; admin?: true };
+type ActionDef = { id: string; label: string; group: ActionGroup; defaultCode: string; fixed?: true; admin?: true; late?: true };
 
 const defs = [
   { id: "inventory", label: "Inventory", group: "Windows", defaultCode: "KeyB" },
@@ -12,6 +13,7 @@ const defs = [
   { id: "collectables", label: "Collectables", group: "Windows", defaultCode: "KeyK" },
   { id: "achievements", label: "Achievements", group: "Windows", defaultCode: "KeyY" },
   { id: "questlog", label: "Quest Log", group: "Windows", defaultCode: "KeyL" },
+  { id: "professions", label: "Professions", group: "Windows", defaultCode: "KeyJ", late: true },
   { id: "worldmap", label: "World Map", group: "Windows", defaultCode: "KeyM" },
   { id: "hotbar1", label: "Hotbar 1", group: "Spells", defaultCode: "Digit1" },
   { id: "hotbar2", label: "Hotbar 2", group: "Spells", defaultCode: "Digit2" },
@@ -109,6 +111,13 @@ export function parseBindings(raw: string | null | undefined): Bindings {
     const def = byId.get(id);
     if (!def || def.fixed || typeof code !== "string" || !isBindableCode(code)) continue;
     bindings[def.id] = code;
+  }
+  // A key taken before there was an action for it stays with the player's own choice: the action gets one nothing uses.
+  for (const def of defs) {
+    if (!("late" in def) || Object.hasOwn(saved, def.id)) continue;
+    const used = new Set(ACTIONS.filter((a) => a.id !== def.id).map((a) => bindings[a.id]));
+    const free = [..."NHITUVR"].map((letter) => `Key${letter}`).find((code) => !used.has(code));
+    if (used.has(def.defaultCode) && free) bindings[def.id] = free;
   }
   if (new Set(Object.values(bindings)).size !== ACTIONS.length) return { ...DEFAULT_BINDINGS };
   return bindings;

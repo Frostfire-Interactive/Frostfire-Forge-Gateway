@@ -1,6 +1,8 @@
 import Cache from "./cache.js";
 import { coinHtml, sellPriceOf } from "./coins.js";
+import { bindingLine } from "./inventoryrows.js";
 import { useText } from "./consumables.js";
+import { requirementLine } from "./professionrules.js";
 import { toZoomedPx, zoomOf } from "./uiscale.js";
 
 export function formatDuration(totalSeconds: number): string {
@@ -72,12 +74,21 @@ function showItemTooltip(element: HTMLElement, itemData: any, mouseX: number, mo
   } else if (itemData.type) {
     tooltipType.innerText = itemData.type.charAt(0).toUpperCase() + itemData.type.slice(1);
   }
-  // Soulbound, as WoW shows it: a line of its own above the type.
-  if (itemData.soulbound === true || Number(itemData.soulbound) === 1) {
+  // How it binds ("Soulbound", "Binds when equipped"): a line of its own above the type.
+  const binds = bindingLine(itemData);
+  if (binds) {
     const bound = document.createElement("div");
     bound.className = "tooltip-soulbound";
-    bound.innerText = "Soulbound";
+    bound.innerText = binds;
     tooltipType.prepend(bound);
+  }
+  // The profession and skill a recipe item needs, in red when the player does not have them.
+  const needs = requirementLine(itemData, Cache.getInstance().professions);
+  if (needs) {
+    const line = document.createElement("div");
+    line.innerText = needs.text;
+    if (!needs.met) line.style.color = "#ff6b6b";
+    tooltipType.append(line);
   }
 
   let equippedItem: any = null;

@@ -252,7 +252,6 @@ Both timers are started once, from `server.ts`:
 ```ts title="src/socket/server.ts"
 await creatures.init();
 await gathering.init();
-await fishing.init();
 await achievements.init();
 startAutoPartyLayerSync(sendAnimationTo);
 startAutoLayerCondensation(sendAnimationTo);

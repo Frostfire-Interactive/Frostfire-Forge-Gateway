@@ -454,7 +454,10 @@ export class FieldRenderer {
     const search = searchBox("Search by name", (value) => paint(value.trim().toLowerCase()));
     // Enter picks the only match, so a full name can be typed and taken.
     search.input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && matches.length === 1) choose(matches[0]);
+      if (e.key !== "Enter" || matches.length !== 1) return;
+      // the focus goes back to the field's button, which this key would press again
+      e.preventDefault();
+      choose(matches[0]);
     });
     dialog.tools.append(search.root, shown);
     dialog.body.appendChild(list);

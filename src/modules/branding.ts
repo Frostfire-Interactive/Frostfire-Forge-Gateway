@@ -23,7 +23,7 @@ export const BRANDED_PAGES: ReadonlySet<string> = new Set([
   "/class-editor",
   "/dungeon-editor",
   "/mailbox-editor",
-  "/gathering-editor",
+  "/profession-editor",
   "/achievement-editor",
   "/character",
   "/player-editor",

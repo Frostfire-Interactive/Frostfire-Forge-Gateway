@@ -1,12 +1,14 @@
-import { arrowKeys, brandName, button, confirmDialog, count, el, empty, icon, iconButton, num, oneStop, openDialog, pill, screen, segments, setBusy, setIcon, thumb, toast, tooltip, type IconName } from "./toolkit.js";
+import { arrowKeys, brandName, button, confirmDialog, count, el, empty, icon, iconButton, num, oneStop, openDialog, pill, screen, segments, setBusy, setIcon, switchControl, toast, tooltip, type IconName } from "./toolkit.js";
 import { FieldRenderer, setFieldError } from "./toolfields.js";
 import { drawPrint } from "./footprintdraw.js";
 import { config } from "../web/global.js";
+import { markChange, markKey, markOf, marksOf, markWords, openView, readMarkData, ruleChoices, ruleName, ruleWords, sameMark, tileActivities, type Mark, type MarkData, type View } from "./activitytiles.js";
 
-type Tool = "paint" | "erase" | "copy" | "paste";
+type Tool = "paint" | "fill" | "erase" | "copy" | "paste";
 
 const TOOLS: Array<{ id: Tool; label: string; key: string; glyph: IconName; does: string }> = [
   { id: "paint", label: "Paint", key: "P", glyph: "brush", does: "Paint the picked tiles onto the selected layer" },
+  { id: "fill", label: "Fill", key: "F", glyph: "bucket", does: "Fill the tiles alike that touch the one clicked with the picked tiles" },
   { id: "erase", label: "Erase", key: "E", glyph: "eraser", does: "Erase tiles from the selected layer" },
   { id: "copy", label: "Copy", key: "C", glyph: "copy", does: "Pick tiles up from the map, in the game window" },
   { id: "paste", label: "Paste", key: "V", glyph: "paste", does: "Put the picked tiles down as they were copied" },
@@ -22,27 +24,9 @@ const objectLabel = (type: string): string => OBJECTS.find((o) => o.type === typ
 /** How large the tiles of the palette can be shown: whole multiples, so every pixel stays a square. */
 const ZOOMS = [1, 2, 3, 4];
 const ZOOM_KEY = "ff-map-editor-zoom";
-type View = "paint" | "sounds" | "fishing" | "footprints" | "waves" | "snow" | "reflect";
 const VIEW_KEY = "ff-map-editor-view";
-interface Catch { item: string; chance: number }
-interface FishItem { name: string; image: string | null; quality: string | null }
-/** At most this many catches on a tile, and a chance from and to (%), and at most this many items fishing it: the server's limits. */
-const MAX_CATCHES = 12, MIN_CHANCE = 0.01, MAX_CHANCE = 100, MAX_TOOLS = 12;
-/** How long a fishing save may go without the server's answer before it is called not saved. */
-const FISH_SAVE_WAIT_MS = 6000;
-/** A list of catches as text, the same for the same list: to tell lists apart and to colour them. */
-const catchesKey = (list: Catch[] | null | undefined): string => (list ?? []).map((c) => `${c.item.toLowerCase()}=${c.chance}`).join("|");
-/** A tile's catches and the items that fish it, as text: tiles alike in both are alike (one colour, picked together). */
-const fishKey = (list: Catch[] | null | undefined, tools: string[] | null | undefined): string =>
-  `${catchesKey(list)}#${(tools ?? []).map((t) => t.toLowerCase()).sort().join("|")}`;
-/** The items that fish a tile, in words: "A", "A or B", "A, B or C". */
-const toolsWords = (tools: string[]): string => (tools.length <= 1 ? tools[0] ?? "" : `${tools.slice(0, -1).join(", ")} or ${tools[tools.length - 1]}`);
-/** Each catch's chance as a share of all of them: what the server rolls with. */
-function shares(list: Catch[]): number[] {
-  const total = list.reduce((sum, c) => sum + (c.chance > 0 ? c.chance : 0), 0);
-  return list.map((c) => (total > 0 && c.chance > 0 ? (c.chance / total) * 100 : 0));
-}
-const percent = (n: number): string => `${Math.round(n * 10) / 10} %`;
+/** How long an Activities save may go without the server's answer before it is called not saved. */
+const ACT_SAVE_WAIT_MS = 6000;
 type PrintStyle = "boot" | "bare" | "hole";
 interface Footprint { style: PrintStyle; color: string; opacity: number; fade: number }
 const PRINT_STYLES: Array<[PrintStyle, string]> = [["boot", "Boots"], ["bare", "Bare feet"], ["hole", "Deep holes"]];
@@ -87,6 +71,9 @@ function soundHue(sound: string): number {
   for (let i = 0; i < sound.length; i++) h = (h * 31 + sound.charCodeAt(i)) >>> 0;
   return h % 360;
 }
+
+/** A rule set's color: far from that of the next one, and the same wherever it is shown. Null: only zones decide. */
+const ruleHue = (rule: number | null): number => (rule === null ? 45 : (200 + rule * 137.5) % 360);
 
 /** New map: a map's size in tiles, a world's (whole chunks of WORLD_CHUNK tiles), as the server allows them. */
 const MAP_MIN = 16, MAP_MAX = 1024, WORLD_CHUNK = 64, WORLD_MIN = 64, WORLD_MAX = 16384;
@@ -204,24 +191,31 @@ class TileEditorBridge {
   private preview: HTMLAudioElement | null = null;
   private fields = new FieldRenderer({ rerender: () => {} });
 
-  private fishBar = el("div", "me-toolbar-set");
-  private fishTiles: Record<string, Record<string, Catch[]>> = {};
-  private fishTools: Record<string, Record<string, string[]>> = {};
-  private fishItems: FishItem[] = [];
-  private fishWeapons: FishItem[] = [];
-  private fishState: "none" | "loading" | "loaded" = "none";
-  /** The tiles picked in the Fishing tab, apart from those of the other tabs. */
-  private fishPicked = new Map<number, Set<number>>();
-  /** The catches to give the picked tiles, and the items to fish them with, as made in the Catches dialog. */
-  private fishDraft: Catch[] = [];
-  private fishDraftTools: string[] = [];
-  private fishEditBtn!: HTMLButtonElement;
-  private fishTakeBtn!: HTMLButtonElement;
-  private fishApplyBtn!: HTMLButtonElement;
-  private fishClearBtn!: HTMLButtonElement;
-  private fishSaveTimer: ReturnType<typeof setTimeout> | null = null;
-  /** A save on its way: the tiles and the catches and items they are to have, null for not fishable. */
-  private fishSaving: { key: string; ids: number[]; catches: Catch[] | null; tools: string[] } | null = null;
+  private actBar = el("div", "me-toolbar-set");
+  /** The marked tiles, the activities done on tiles or anywhere and their rule sets, as the server last sent them. Null until it has. */
+  private actData: MarkData | null = null;
+  /** Whether this admin may open the profession editor. */
+  private actMake = false;
+  /** The tiles picked in the Activities tab, apart from those of the other tabs. */
+  private actPicked = new Map<number, Set<number>>();
+  /** The activity in view, and what to mark the picked tiles with for it. Null: it has no rule set to give. */
+  private actId = 0;
+  private actDraft: Mark | null = null;
+  private actSelect = el("select", "tl-input tl-select me-act-select");
+  private actRule = el("select", "tl-input tl-select me-act-rule");
+  private actZones = el("label", "me-act-zones");
+  private actSwitch!: HTMLButtonElement;
+  private actNone = el("span", "me-act-none");
+  private actMakeBtn!: HTMLButtonElement;
+  private actTakeBtn!: HTMLButtonElement;
+  private actSameBtn!: HTMLButtonElement;
+  private actApplyBtn!: HTMLButtonElement;
+  private actClearBtn!: HTMLButtonElement;
+  private actSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The tab that was open when the window was closed, until it is known whether it is there. */
+  private keptView: string | null = null;
+  /** A save on its way: the tiles and what they are marked with, null for nothing. */
+  private actSaving: { tileset: string; ids: number[]; activity: number; mark: Mark | null } | null = null;
 
   /** The Footprints tab: its bar, the footprints set on tiles of every map (tileset key -> tile id -> prints), and its picks. */
   private printBar = el("div", "me-toolbar-set");
@@ -404,8 +398,8 @@ class TileEditorBridge {
         case 'tileReflectUpdate':
           this.handleReflectUpdate(msg);
           break;
-        case 'fishingUpdate':
-          this.handleFishingUpdate(msg);
+        case 'activityUpdate':
+          this.handleActivityUpdate(msg);
           break;
         case 'createMapFailed':
           this.createMapDone(String(msg.message || "The map was not made."));
@@ -512,7 +506,7 @@ class TileEditorBridge {
 
     this.paintBar.append(el("span", "me-toolbar-title", "Tool"), group, rotate, end);
     this.buildSoundBar();
-    this.buildFishBar();
+    this.buildActBar();
     this.buildPrintBar();
     this.buildWaveBar();
     this.buildSnowBar();
@@ -523,7 +517,7 @@ class TileEditorBridge {
     const views: Array<[View, string, IconName, string]> = [
       ["paint", "Tiles", "brush", "Paint tiles onto the map"],
       ["sounds", "Sounds", "megaphone", "Give tiles the footstep sound they make, on every map"],
-      ["fishing", "Fishing", "fish", "Choose what can be caught from tiles, on every map: those tiles become water to fish in"],
+      ["activities", "Activities", "bolt", "Mark tiles for what is done on them, such as fishing, on every map"],
       ["footprints", "Footprints", "paw", "Give tiles the footprints players leave on them, on every map"],
       ["waves", "Wave", "wind", "Make tiles wave in the wind, like leaves and tall grass, on every map"],
       ["snow", "Snow", "snowflake", "Choose the tiles snow settles on while it snows, on every map: no other tile gets any"],
@@ -545,14 +539,16 @@ class TileEditorBridge {
     this.zonesTab.addEventListener("click", () => this.openZoneMap());
     this.viewTabs.appendChild(this.zonesTab);
     arrowKeys(this.viewTabs);
-    this.toolbarEl.append(this.viewTabs, el("span", "tl-topbar-rule"), this.paintBar, this.soundBar, this.fishBar, this.printBar, this.waveBar, this.snowBar, this.reflectBar);
+    this.toolbarEl.append(this.viewTabs, el("span", "tl-topbar-rule"), this.paintBar, this.soundBar, this.actBar, this.printBar, this.waveBar, this.snowBar, this.reflectBar);
     let kept: string | null = null;
     try {
       kept = localStorage.getItem(VIEW_KEY);
     } catch {
       // No storage here: the window opens on Paint.
     }
-    this.setView(kept === "sounds" || kept === "fishing" || kept === "footprints" || kept === "waves" || kept === "snow" || kept === "reflect" ? kept : "paint", false);
+    this.keptView = kept;
+    this.showActTab();
+    this.setView(openView(kept, null), false);
   }
 
   private buildPalette() {
@@ -734,7 +730,7 @@ class TileEditorBridge {
     const keys = (list: any[]) => list.map((t: any) => this.keyOf(t)).join("|");
     if (keys(msg.tilesets || []) !== keys(this.tilesets)) {
       this.soundPicked.clear();
-      this.fishPicked.clear();
+      this.actPicked.clear();
       this.printPicked.clear();
       this.wavePicked.clear();
       this.snowPicked.clear();
@@ -795,6 +791,7 @@ class TileEditorBridge {
     this.paintStage();
     this.paintStatus();
     this.paintPicked();
+    this.askActivities();
   }
 
   private handleTilesetImage(msg: any) {
@@ -962,12 +959,13 @@ class TileEditorBridge {
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
     if (this.view !== "paint") return this.soundKeyDown(e);
 
-    if (this.selectedObject && ['p', 'e', 'c', 'v'].includes(e.key)) return;
+    if (this.selectedObject && ['p', 'f', 'e', 'c', 'v'].includes(e.key)) return;
 
     const isLocked = this.selectedLayer ? (this.layerLocked.get(this.selectedLayer) ?? false) : false;
-    if (isLocked && ['p', 'e', 'v'].includes(e.key)) return;
+    if (isLocked && ['p', 'f', 'e', 'v'].includes(e.key)) return;
 
     if (e.key === 'p') this.setTool('paint');
+    if (e.key === 'f' && !e.ctrlKey && !e.metaKey) this.setTool('fill');
     if (e.key === 'e') this.setTool('erase');
     if (e.key === 'c') this.setTool('copy');
     if (e.key === 'v' && this.selectedTile !== null) this.setTool('paste');
@@ -1391,8 +1389,8 @@ class TileEditorBridge {
       this.drawSounds(tileset, tileWidth, tileHeight, cols);
       return;
     }
-    if (this.view === "fishing") {
-      this.drawFishing(tileset, tileWidth, tileHeight, cols);
+    if (this.view === "activities") {
+      this.drawActivities(tileset, tileWidth, tileHeight, cols);
       return;
     }
     if (this.view === "footprints") {
@@ -1613,7 +1611,7 @@ class TileEditorBridge {
   /** Under the palette: what is picked to paint with. */
   private paintPicked() {
     if (this.view === "sounds") return this.paintSoundPicked();
-    if (this.view === "fishing") return this.paintFishPicked();
+    if (this.view === "activities") return this.paintActPicked();
     if (this.view === "footprints") return this.paintPrintPicked();
     if (this.view === "waves") return this.paintWavePicked();
     if (this.view === "snow") return this.paintSnowPicked();
@@ -1652,7 +1650,7 @@ class TileEditorBridge {
     const cols = Math.floor(tileset.imagewidth / tileset.tilewidth);
     const rows = Math.floor(tileset.imageheight / tileset.tileheight);
     const at = this.hoveredTilesetPos;
-    if (at && at.x >= 0 && at.y >= 0 && at.x < cols && at.y < rows) this.underEl.textContent = `Column ${num(at.x + 1)}, row ${num(at.y + 1)}${this.view === "sounds" ? ` · ${this.soundWords(tileset, at.y * cols + at.x)}` : this.view === "fishing" ? ` · ${this.tileFishWords(tileset, at.y * cols + at.x)}` : this.view === "footprints" ? ` · ${this.printWords(this.tileFootprints[this.keyOf(tileset)]?.[String(at.y * cols + at.x)])}` : this.view === "waves" ? ` · ${this.tileWaveWords(tileset, at.y * cols + at.x)}` : this.view === "snow" ? ` · ${this.snowSet(tileset).has(at.y * cols + at.x) ? "snow settles here" : "no snow settles here"}` : this.view === "reflect" ? ` · ${this.reflectSet(tileset).has(at.y * cols + at.x) ? "reflects" : "does not reflect"}` : ""}`;
+    if (at && at.x >= 0 && at.y >= 0 && at.x < cols && at.y < rows) this.underEl.textContent = `Column ${num(at.x + 1)}, row ${num(at.y + 1)}${this.view === "sounds" ? ` · ${this.soundWords(tileset, at.y * cols + at.x)}` : this.view === "activities" ? ` · ${this.tileActWords(tileset, at.y * cols + at.x)}` : this.view === "footprints" ? ` · ${this.printWords(this.tileFootprints[this.keyOf(tileset)]?.[String(at.y * cols + at.x)])}` : this.view === "waves" ? ` · ${this.tileWaveWords(tileset, at.y * cols + at.x)}` : this.view === "snow" ? ` · ${this.snowSet(tileset).has(at.y * cols + at.x) ? "snow settles here" : "no snow settles here"}` : this.view === "reflect" ? ` · ${this.reflectSet(tileset).has(at.y * cols + at.x) ? "reflects" : "does not reflect"}` : ""}`;
     else this.underEl.textContent = `${num(cols)} × ${num(rows)} tiles of ${num(tileset.tilewidth)} px`;
   }
 
@@ -1722,7 +1720,8 @@ class TileEditorBridge {
       this.selectedTile = null;
     }
 
-    this.setTool('paint');
+    // another tile to fill with, or tiles to paint
+    this.setTool(this.currentTool === 'fill' ? 'fill' : 'paint');
 
     this.send({
       type: 'tileSelect',
@@ -1772,7 +1771,7 @@ class TileEditorBridge {
   }
 
   private onTilesetMouseLeave() {
-    // A drag in the Sounds or Fishing tab that leaves the palette picks what it covered so far
+    // A drag in the Sounds or Activities tab that leaves the palette picks what it covered so far
     if (this.soundDrag) this.soundMouseUp();
     if (this.isSelectingTiles) {
       this.isSelectingTiles = false;
@@ -1941,7 +1940,7 @@ class TileEditorBridge {
     }
     this.paintBar.hidden = view !== "paint";
     this.soundBar.hidden = view !== "sounds";
-    this.fishBar.hidden = view !== "fishing";
+    this.actBar.hidden = view !== "activities";
     this.printBar.hidden = view !== "footprints";
     this.waveBar.hidden = view !== "waves";
     this.snowBar.hidden = view !== "snow";
@@ -1949,6 +1948,7 @@ class TileEditorBridge {
     if (view === "footprints") this.startPrintPreview();
     else this.stopPrintPreview();
     if (keep) {
+      this.keptView = null;
       try {
         localStorage.setItem(VIEW_KEY, view);
       } catch {
@@ -1959,11 +1959,11 @@ class TileEditorBridge {
     this.isSelectingTiles = false;
     // (the Snow tab's footstep picker lists them too)
     if (view === "sounds" || view === "snow") void this.loadAudio();
-    if (view === "fishing") this.loadFishing();
+    if (view === "activities") this.askActivities();
     this.drawTileset();
     this.paintPicked();
-    // (the Fishing tab draws its own legend in the same place, from paintPicked)
-    if (view !== "fishing" && view !== "footprints" && view !== "waves" && view !== "snow" && view !== "reflect") this.paintSoundLegend();
+    // (the Activities tab draws its own legend in the same place, from paintPicked)
+    if (view !== "activities" && view !== "footprints" && view !== "waves" && view !== "snow" && view !== "reflect") this.paintSoundLegend();
   }
 
   private buildSoundBar() {
@@ -2028,9 +2028,9 @@ class TileEditorBridge {
     return `${it.sound} (${it.set ? "set here" : "from the map"})`;
   }
 
-  /** The tiles picked in the tileset in view, in the tab in view (Sounds and Fishing each keep their own). */
+  /** The tiles picked in the tileset in view, in the tab in view (Sounds and Activities each keep their own). */
   private pickedHere(): Set<number> {
-    const all = this.view === "fishing" ? this.fishPicked : this.view === "footprints" ? this.printPicked : this.view === "waves" ? this.wavePicked : this.view === "snow" ? this.snowPicked : this.view === "reflect" ? this.reflectPicked : this.soundPicked;
+    const all = this.view === "activities" ? this.actPicked : this.view === "footprints" ? this.printPicked : this.view === "waves" ? this.wavePicked : this.view === "snow" ? this.snowPicked : this.view === "reflect" ? this.reflectPicked : this.soundPicked;
     let set = all.get(this.currentTilesetIndex);
     if (!set) all.set(this.currentTilesetIndex, set = new Set());
     return set;
@@ -2247,10 +2247,10 @@ class TileEditorBridge {
       return;
     }
     if (e.key !== 'Enter' || (e.target as HTMLElement)?.tagName === 'BUTTON') return;
-    if (this.view === "fishing") {
-      if (this.fishApplyBtn.disabled) return;
+    if (this.view === "activities") {
+      if (this.actApplyBtn.disabled || this.actApplyBtn.hidden) return;
       e.preventDefault();
-      this.applyFishing(this.fishDraft);
+      this.applyMark(this.actDraft);
       return;
     }
     if (this.view === "footprints") {
@@ -2366,99 +2366,119 @@ class TileEditorBridge {
     this.paintPicked();
   }
 
-  // ------------------------------------------------------------ the Fishing tab
+  // --------------------------------------------------------- the Activities tab
 
-  private fishAskedAt = 0;
-
-  /** The fishable tiles and the material items, asked of the server the first time the tab is shown (again when it never answered). */
-  private loadFishing() {
-    if (this.fishState === "loaded" || (this.fishState === "loading" && Date.now() - this.fishAskedAt < FISH_SAVE_WAIT_MS)) return;
-    this.fishState = "loading";
-    this.fishAskedAt = Date.now();
-    this.send({ type: 'fishingList' });
+  /** The marked tiles and the rule sets, asked of the server: when the window opens, and when the tab is shown. */
+  private askActivities() {
+    if (this.inited) this.send({ type: 'activityList' });
   }
 
-  private buildFishBar() {
-    this.fishEditBtn = button("Choose catches", () => this.editCatches(), { icon: "fish", tip: "The material items the picked tiles give, each with its chance, and the items that fish them" });
-    this.fishEditBtn.classList.add("me-sound-pick");
-    this.fishTakeBtn = button("Take from picked", () => this.takeCatches(), { icon: "copy", kind: "quiet", fold: true, tip: "Start from the catches and fishing items the picked tiles have now" });
-    this.fishApplyBtn = button("Apply", () => this.applyFishing(this.fishDraft), { icon: "check", kind: "primary", tip: "Give the picked tiles these catches and fishing items, on every map that uses the tileset" });
-    this.fishClearBtn = button("Not fishable", () => this.applyFishing(null), { icon: "close", kind: "quiet", fold: true, tip: "Take the catches off the picked tiles: they are no longer water to fish in" });
-    const same = button("Pick all with them", () => this.pickSameCatches(), { icon: "target", kind: "quiet", fold: true, tip: "Pick every tile of this tileset that gives these catches now" });
-    same.classList.add("me-fish-same");
+  /** The tab is only there while something is done on tiles. */
+  private showActTab() {
+    const tab = this.viewTabs.querySelector<HTMLElement>('[data-value="activities"]');
+    if (tab) tab.hidden = !tileActivities(this.actData).length;
+  }
+
+  private buildActBar() {
+    this.actSelect.setAttribute("aria-label", "Activity");
+    tooltip(this.actSelect, "What is done on the tiles. A tile can be marked for more than one activity");
+    this.actSelect.addEventListener("change", () => this.pickActivity(Number(this.actSelect.value)));
+    this.actRule.setAttribute("aria-label", "Rule set");
+    this.actRule.addEventListener("change", () => {
+      const rule = Number(this.actRule.value) || null;
+      this.actDraft = { rule, zones: rule === null || (this.actDraft?.zones ?? true) };
+      this.paintActBar();
+    });
+    this.actSwitch = switchControl(true, "Zones can override", (on) => {
+      if (this.actDraft) this.actDraft = { ...this.actDraft, zones: on };
+      this.paintActBar();
+    });
+    this.actZones.append(this.actSwitch, el("span", "", "Zones can override"));
+    this.actMakeBtn = button("Open the Profession Editor", () => this.openProfessionEditor(), { icon: "plus" });
+    this.actTakeBtn = button("Take from picked", () => this.takeMark(), { icon: "copy", kind: "quiet", fold: true, tip: "Start from what the picked tiles are marked with now" });
+    this.actApplyBtn = button("Apply", () => this.applyMark(this.actDraft), { icon: "check", kind: "primary" });
+    this.actClearBtn = button("Unmark", () => this.applyMark(null), { icon: "close", kind: "quiet", fold: true, tip: "Take this activity off the picked tiles, on every map" });
+    this.actSameBtn = button("Pick the same", () => this.pickSameMark(), { icon: "target", kind: "quiet", fold: true, tip: "Pick every tile of this tileset that is marked with this now" });
     const clear = button("Pick none", () => this.pickNone(), { icon: "close", kind: "quiet", fold: true, tip: "Pick no tiles (Esc)" });
     const end = el("div", "me-toolbar-end");
-    end.append(same, clear);
-    this.fishBar.append(el("span", "me-toolbar-title", "Catches"), this.fishEditBtn, this.fishTakeBtn, this.fishApplyBtn, this.fishClearBtn, end);
+    end.append(this.actSameBtn, clear);
+    this.actBar.append(this.actSelect, this.actNone, this.actMakeBtn, this.actRule, this.actZones, this.actTakeBtn, this.actApplyBtn, this.actClearBtn, end);
   }
 
-  /** A list of catches in words: "Trout 60 %, Old Boot 40 %". */
-  private catchesWords(list: Catch[]): string {
-    const share = shares(list);
-    return list.map((c, i) => `${c.item} ${percent(share[i]!)}`).join(", ");
+  /** The first rule set of the activity in view, ready to be given, or null when it has none. */
+  private firstMark(): Mark | null {
+    const first = this.actData?.rules.find((rule) => rule.activity === this.actId);
+    return first ? { rule: first.id, zones: true } : null;
   }
 
-  /** Catches and the items that fish them, in words: "gives Trout 60 %, Old Boot 40 % · fished with Wooden Fishing Rod". */
-  private fishWords(list: Catch[], tools: string[]): string {
-    return `gives ${this.catchesWords(list)} · ${tools.length ? `fished with ${toolsWords(tools)}` : "no item fishes it yet"}`;
+  private pickActivity(id: number) {
+    this.actId = id;
+    this.actDraft = this.firstMark();
+    this.fillActBar();
+    this.drawTileset();
+    this.paintPicked();
   }
 
-  /** A tile's catches and the items that fish it, in words. */
-  private tileFishWords(tileset: any, id: number): string {
-    const key = this.keyOf(tileset);
-    const list = this.fishTiles[key]?.[String(id)];
-    return list && list.length ? this.fishWords(list, this.fishTools[key]?.[String(id)] ?? []) : "not fishable";
+  /** The choices of the bar: what there is to pick from, as the server last said. */
+  private fillActBar() {
+    const data = this.actData;
+    if (!data) return;
+    const fill = (select: HTMLSelectElement, choices: Array<{ value: string; label: string }>) => select.replaceChildren(...choices.map(({ value, label }) => {
+      const option = el("option", "", label);
+      option.value = value;
+      return option;
+    }));
+    fill(this.actSelect, tileActivities(data).map(({ id, name }) => ({ value: String(id), label: name })));
+    this.actSelect.value = String(this.actId);
+    fill(this.actRule, ruleChoices(data, this.actId, this.actDraft?.rule ?? null, "Only in zones"));
   }
 
-  private pickedCatches(): { catches: Catch[]; tools: string[] } | null {
-    const tileset = this.tilesets[this.currentTilesetIndex];
-    const picked = this.fishPicked.get(this.currentTilesetIndex);
-    if (!tileset || !picked?.size) return null;
-    const row = this.fishTiles[this.keyOf(tileset)] ?? {};
-    const toolRow = this.fishTools[this.keyOf(tileset)] ?? {};
-    let first: string | null = null, shared = { catches: [] as Catch[], tools: [] as string[] };
-    for (const id of picked) {
-      const here = { catches: row[String(id)] ?? [], tools: toolRow[String(id)] ?? [] };
-      const key = fishKey(here.catches, here.tools);
-      if (first === null) {
-        first = key;
-        shared = here;
-      } else if (key !== first) return null;
-    }
-    return shared;
+  private openProfessionEditor() {
+    // Opened from here, where the click was, under the name the game opens it by: a browser blocks one the game opens without a click of its own.
+    if (!window.open("", "ProfessionEditor", "width=1040,height=760,resizable=yes")) return toast("The Profession Editor was blocked. Allow popups for this site and try again.", "error");
+    this.send({ type: 'openProfessionEditor' });
   }
 
-  private drawFishing(tileset: any, tw: number, th: number, cols: number) {
+  private actName(): string {
+    return this.actData?.activities.find((one) => one.id === this.actId)?.name ?? "";
+  }
+
+  private tileActWords(tileset: any, id: number): string {
+    return this.actData ? markWords(markOf(this.actData, this.actId, this.keyOf(tileset), id), this.actData) : "";
+  }
+
+  /** What the picked tiles are marked with: null when they differ or none is picked, "none" when none is marked. */
+  private pickedMark(): Mark | "none" | null {
+    const tileset = this.tilesets[this.currentTilesetIndex], picked = this.actPicked.get(this.currentTilesetIndex);
+    return tileset && this.actData && picked?.size ? sameMark(this.actData, this.actId, this.keyOf(tileset), picked) : null;
+  }
+
+  private drawActivities(tileset: any, tw: number, th: number, cols: number) {
     const ctx = this.tilesetCtx;
-    const toolRow = this.fishTools[this.keyOf(tileset)] ?? {};
-    for (const [id, list] of Object.entries(this.fishTiles[this.keyOf(tileset)] ?? {})) {
-      const n = Number(id), x = (n % cols) * tw, y = Math.floor(n / cols) * th;
-      const hue = soundHue(fishKey(list, toolRow[id]));
+    const marked = this.actData ? marksOf(this.actData, this.actId, this.keyOf(tileset)) : new Map<number, Mark>();
+    for (const [id, mark] of marked) {
+      const x = (id % cols) * tw, y = Math.floor(id / cols) * th, hue = ruleHue(mark.rule);
       ctx.fillStyle = `hsla(${hue}, 85%, 55%, 0.4)`;
       ctx.fillRect(x, y, tw, th);
       ctx.strokeStyle = `hsla(${hue}, 90%, 65%, 1)`;
       ctx.lineWidth = 1;
       ctx.strokeRect(x + 1.5, y + 1.5, tw - 3, th - 3);
-      // a wave in the corner: plain to see on any art
-      const k = Math.max(6, Math.round(Math.min(tw, th) * 0.5));
-      const base = y + th - k * 0.35, from = x + tw - k - 1;
+      // a spot in the corner: plain to see on any art, and hollow where only zones decide
+      const r = Math.max(2, Math.round(Math.min(tw, th) * 0.14));
       ctx.beginPath();
-      for (let i = 0; i <= 8; i++) {
-        const px = from + (k * i) / 8, py = base - Math.sin((i / 8) * Math.PI * 2) * k * 0.2;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
+      ctx.arc(x + tw - r - 3, y + th - r - 3, r, 0, Math.PI * 2);
       ctx.strokeStyle = "rgba(2, 6, 23, 0.9)";
       ctx.lineWidth = 2.5;
       ctx.stroke();
-      ctx.strokeStyle = `hsl(${hue}, 85%, 60%)`;
+      ctx.strokeStyle = ctx.fillStyle = `hsl(${hue}, 85%, 60%)`;
       ctx.lineWidth = 1.25;
       ctx.stroke();
+      if (mark.rule !== null) ctx.fill();
     }
     ctx.fillStyle = "rgba(0, 150, 255, 0.4)";
     ctx.strokeStyle = "rgba(0, 150, 255, 1)";
     ctx.lineWidth = 1;
-    for (const id of this.fishPicked.get(this.currentTilesetIndex) ?? []) {
+    for (const id of this.actPicked.get(this.currentTilesetIndex) ?? []) {
       const x = (id % cols) * tw, y = Math.floor(id / cols) * th;
       ctx.fillRect(x, y, tw, th);
       ctx.strokeRect(x + 0.5, y + 0.5, tw - 1, th - 1);
@@ -2479,9 +2499,9 @@ class TileEditorBridge {
     }
   }
 
-  /** Under the palette: how many tiles are picked, and what they give. */
-  private paintFishPicked() {
-    const picked = this.fishPicked.get(this.currentTilesetIndex) ?? new Set<number>();
+  /** Under the palette: how many tiles are picked, and what they are marked with. */
+  private paintActPicked() {
+    const picked = this.actPicked.get(this.currentTilesetIndex) ?? new Set<number>();
     let said: string;
     let none = false;
     const d = this.soundDrag;
@@ -2489,287 +2509,138 @@ class TileEditorBridge {
       const w = Math.abs(d.end.x - d.start.x) + 1, h = Math.abs(d.end.y - d.start.y) + 1;
       said = `${d.mode === "remove" ? "Taking away" : d.mode === "add" ? "Adding" : "Picking"} ${w * h === 1 ? "1 tile" : `${num(w)} × ${num(h)} tiles`}`;
     } else if (picked.size > 0) {
-      const shared = this.pickedCatches();
-      said = `${count(picked.size, "tile")} picked · ${shared === null ? "they differ in what they give or what fishes them" : shared.catches.length ? `all ${this.fishWords(shared.catches, shared.tools)}` : "none is fishable"}`;
+      const shared = this.pickedMark();
+      said = `${count(picked.size, "tile")} picked · ${shared === null || !this.actData ? "they are not marked the same" : shared === "none" ? `not marked for ${this.actName()}` : markWords(shared, this.actData)}`;
     } else {
-      said = "Nothing picked. Click a water tile or drag across several; Shift adds, Alt takes away.";
+      said = "Nothing picked. Click a tile or drag across several; Shift adds, Alt takes away.";
       none = true;
     }
     this.pickedEl.classList.toggle("is-none", none);
     this.pickedEl.replaceChildren(el("span", "", said));
     this.pickedEl.title = said;
     this.paintUnder();
-    this.paintFishBar();
-    this.paintFishLegend();
+    this.paintActBar();
+    this.paintActLegend();
   }
 
-  /** The fishing bar: the catches and fishing items made on the Choose button, and what can be done now. */
-  private paintFishBar() {
-    if (!this.fishEditBtn) return;
-    const picked = this.fishPicked.get(this.currentTilesetIndex)?.size ?? 0;
-    const made = this.fishDraft.length > 0;
-    const label = made ? this.catchesWords(this.fishDraft) : "Choose catches";
-    this.fishEditBtn.querySelector("span")!.textContent = label;
-    this.fishEditBtn.title = made
-      ? `${this.fishWords(this.fishDraft, this.fishDraftTools)}. Click to change them.`
-      : "The material items the picked tiles give, each with its chance, and the items that fish them";
-    const busy = this.fishSaving !== null || this.fishState !== "loaded";
-    const ready = made && this.fishDraftTools.length > 0;
-    this.fishApplyBtn.querySelector("span")!.textContent = picked > 0 ? `Apply to ${count(picked, "tile")}` : "Apply";
-    this.fishApplyBtn.disabled = busy || picked === 0 || !ready || !this.inited;
-    this.fishApplyBtn.title = picked === 0 ? "Pick tiles first"
-      : !made ? "Choose catches first"
-        : !ready ? "Choose the items that fish them first"
-          : "Give the picked tiles these catches and fishing items, on every map that uses the tileset (Enter)";
-    this.fishClearBtn.disabled = busy || picked === 0 || !this.inited;
-    const shared = this.pickedCatches();
-    this.fishTakeBtn.disabled = !shared || shared.catches.length === 0;
-    const same = this.fishBar.querySelector<HTMLButtonElement>(".me-fish-same");
-    if (same) same.disabled = !made;
+  /** The bar: what is chosen on it, and what can be done now. */
+  private paintActBar() {
+    const data = this.actData, draft = this.actDraft;
+    if (!this.actApplyBtn || !data) return;
+    const picked = this.actPicked.get(this.currentTilesetIndex)?.size ?? 0, busy = this.actSaving !== null, rules = this.firstMark() !== null;
+    for (const part of [this.actRule, this.actZones, this.actTakeBtn, this.actApplyBtn, this.actSameBtn]) part.hidden = !rules;
+    this.actNone.hidden = rules;
+    this.actNone.textContent = `${this.actName()} has no rule set yet. Make one in the Profession Editor first.`;
+    this.actMakeBtn.hidden = rules || !this.actMake;
+    this.actRule.value = draft?.rule ? String(draft.rule) : "";
+    this.actRule.title = draft?.rule ? ruleWords(data, draft.rule) : "The tiles do nothing but in a zone that has a rule set for it";
+    const fixed = !draft?.rule;
+    this.actSwitch.disabled = fixed;
+    this.actSwitch.setAttribute("aria-checked", String(fixed || draft.zones));
+    tooltip(this.actZones, fixed ? "Without a rule set of their own, the tiles go by that of the zone they are in" : "On: in a zone with a rule set for this, the tiles go by the zone's. Off: they go by this one everywhere");
+    this.actApplyBtn.querySelector("span")!.textContent = picked > 0 ? `Apply to ${count(picked, "tile")}` : "Apply";
+    this.actApplyBtn.disabled = busy || picked === 0 || !draft || !this.inited;
+    this.actApplyBtn.title = picked === 0 ? "Pick tiles first" : "Mark the picked tiles with this, on every map that uses the tileset (Enter)";
+    this.actClearBtn.disabled = busy || picked === 0 || !this.inited;
+    const shared = this.pickedMark();
+    this.actTakeBtn.disabled = shared === null || shared === "none";
+    this.actSameBtn.disabled = !draft;
   }
 
-  /** At the foot of the palette: the lists of catches of the tileset in view, in their colours, most used first. */
-  private paintFishLegend() {
-    const tileset = this.tilesets[this.currentTilesetIndex];
+  /** At the foot of the palette: the rule sets on the tileset in view, in their colors, most used first. */
+  private paintActLegend() {
+    const tileset = this.tilesets[this.currentTilesetIndex], data = this.actData;
     this.soundLegendEl.replaceChildren();
-    this.soundLegendEl.hidden = this.view !== "fishing" || !tileset;
-    if (this.soundLegendEl.hidden) return;
-    if (this.fishState !== "loaded") {
-      this.soundLegendEl.appendChild(el("span", "", "Asking the server what can be caught…"));
-      return;
-    }
-    const lists = new Map<string, { list: Catch[]; tools: string[]; n: number }>();
-    const toolRow = this.fishTools[this.keyOf(tileset)] ?? {};
-    for (const [id, list] of Object.entries(this.fishTiles[this.keyOf(tileset)] ?? {})) {
-      const tools = toolRow[id] ?? [];
-      const key = fishKey(list, tools);
-      const held = lists.get(key);
-      if (held) held.n++;
-      else lists.set(key, { list, tools, n: 1 });
-    }
-    const all = [...lists].sort((a, b) => b[1].n - a[1].n);
+    this.soundLegendEl.hidden = this.view !== "activities" || !tileset || !data;
+    if (this.soundLegendEl.hidden || !data) return;
+    const used = new Map<number | null, number>();
+    for (const { rule } of marksOf(data, this.actId, this.keyOf(tileset)).values()) used.set(rule, (used.get(rule) ?? 0) + 1);
+    const all = [...used].sort((a, b) => b[1] - a[1]);
     if (all.length === 0) {
-      this.soundLegendEl.appendChild(el("span", "", "No tile of this tileset is fishable yet"));
+      this.soundLegendEl.appendChild(el("span", "", `No tile of this tileset is marked for ${this.actName()} yet`));
       return;
     }
-    for (const [key, { list, tools, n }] of all.slice(0, 5)) {
-      const entry = el("span", "me-sound-key");
-      const swatch = el("span", "me-sound-swatch");
-      swatch.style.background = `hsl(${soundHue(key)}, 85%, 55%)`;
-      entry.append(swatch, el("span", "", `${this.catchesWords(list)} · ${tools.length ? toolsWords(tools) : "no item fishes them"} · ${num(n)}`));
+    for (const [rule, n] of all.slice(0, 5)) {
+      const entry = el("span", "me-sound-key"), swatch = el("span", "me-sound-swatch");
+      swatch.style.background = `hsl(${ruleHue(rule)}, 85%, 55%)`;
+      entry.append(swatch, el("span", "", `${rule === null ? "Only in zones" : ruleWords(data, rule)} · ${num(n)}`));
       this.soundLegendEl.appendChild(entry);
     }
     if (all.length > 5) this.soundLegendEl.appendChild(el("span", "", `and ${num(all.length - 5)} more`));
-    tooltip(this.soundLegendEl, "Fishable tiles are tinted in the colour of what they give and what fishes them, with a wave in the corner. The number is how many tiles are alike. Tiles no item fishes cannot be fished: give them a fishing item.");
+    tooltip(this.soundLegendEl, "Marked tiles are tinted in the color of their rule set: what it gives, and what is used. The number is how many tiles have it. A hollow spot: the tile works only in a zone with a rule set.");
   }
 
-  /** Start the catches and fishing items from those the picked tiles have now. */
-  private takeCatches() {
-    const shared = this.pickedCatches();
-    if (!shared || shared.catches.length === 0) return;
-    this.fishDraft = shared.catches.map((c) => ({ ...c }));
-    this.fishDraftTools = [...shared.tools];
-    this.paintFishBar();
+  /** Start from what the picked tiles are marked with now. */
+  private takeMark() {
+    const shared = this.pickedMark();
+    if (shared === null || shared === "none") return;
+    this.actDraft = { ...shared };
+    this.fillActBar();
+    this.paintActBar();
   }
 
-  /** Pick every tile of the tileset in view that gives the catches made now and is fished with the items chosen. */
-  private pickSameCatches() {
-    const tileset = this.tilesets[this.currentTilesetIndex];
-    if (!tileset || this.fishDraft.length === 0) return;
-    const want = fishKey(this.fishDraft, this.fishDraftTools);
-    const toolRow = this.fishTools[this.keyOf(tileset)] ?? {};
-    const set = this.pickedHere();
+  /** Pick every tile of the tileset in view that is marked with what is on the bar. */
+  private pickSameMark() {
+    const tileset = this.tilesets[this.currentTilesetIndex], data = this.actData;
+    if (!tileset || !data || !this.actDraft) return;
+    const want = markKey(this.actDraft), set = this.pickedHere();
     set.clear();
-    for (const [id, list] of Object.entries(this.fishTiles[this.keyOf(tileset)] ?? {})) if (fishKey(list, toolRow[id]) === want) set.add(Number(id));
-    if (set.size === 0) toast(`No tile of ${tileset.name || "this tileset"} ${this.fishWords(this.fishDraft, this.fishDraftTools)}.`);
+    for (const [id, mark] of marksOf(data, this.actId, this.keyOf(tileset))) if (markKey(mark) === want) set.add(id);
+    if (set.size === 0) toast(`No tile of ${tileset.name || "this tileset"} is marked with that.`);
     this.drawTileset();
     this.paintPicked();
   }
 
-  private editCatches() {
-    this.loadFishing();
-    if (this.fishState !== "loaded") {
-      toast("The material items are still being asked for. Try again in a moment.");
-      return;
-    }
-    if (this.fishItems.length === 0) {
-      toast("There are no material items to catch. Make some in the item editor first.", "warning");
-      return;
-    }
-    const dialog = openDialog("Catches", { keepOnOutsideClick: true, onClose: () => this.paintFishBar() });
-    const draft = this.fishDraft.map((c) => ({ ...c }));
-    const list = el("div", "me-catch-list");
-    const total = el("p", "me-catch-total");
-    const options = () => this.fishItems.map((item) => ({ value: item.name, label: item.name, image: item.image, quality: item.quality }));
-    const itemOf = (name: string) => this.fishItems.find((item) => item.name.toLowerCase() === name.toLowerCase());
-
-    const paint = () => {
-      list.replaceChildren();
-      const share = shares(draft);
-      draft.forEach((entry, i) => {
-        const row = el("div", "me-catch-row");
-        const known = itemOf(entry.item);
-        const pick = el("button", "tl-btn me-catch-item");
-        pick.type = "button";
-        pick.append(thumb(known?.image ?? null, { fallback: "fish", quality: known?.quality ?? undefined }), el("span", "", entry.item));
-        pick.title = "Choose another item";
-        pick.addEventListener("click", () => {
-          this.fields.openAssetPicker("Catch", options(), (option) => {
-            const name = String(option.value);
-            if (draft.some((other, j) => j !== i && other.item.toLowerCase() === name.toLowerCase())) {
-              toast(`${name} is in the list already.`);
-              return;
-            }
-            entry.item = name;
-            paint();
-          }, { current: entry.item, fallback: "fish" });
-        });
-        const chance = el("input", "tl-input tl-input-number me-catch-chance");
-        chance.type = "number";
-        chance.min = String(MIN_CHANCE);
-        chance.max = String(MAX_CHANCE);
-        chance.step = "any";
-        chance.value = String(entry.chance);
-        chance.setAttribute("aria-label", `Chance of ${entry.item}, %`);
-        const shareEl = el("span", "me-catch-share", `= ${percent(share[i]!)}`);
-        chance.addEventListener("input", () => {
-          entry.chance = Number(chance.value);
-          const bad = !(entry.chance >= MIN_CHANCE && entry.chance <= MAX_CHANCE);
-          chance.classList.toggle("is-invalid", bad);
-          paintTotal();
-          const now = shares(draft);
-          list.querySelectorAll<HTMLElement>(".me-catch-share").forEach((node, j) => { node.textContent = `= ${percent(now[j]!)}`; });
-        });
-        const remove = iconButton("trash", `Take ${entry.item} off the list`, () => {
-          draft.splice(i, 1);
-          paint();
-        }, { danger: true });
-        row.append(pick, chance, el("span", "me-catch-unit", "%"), shareEl, remove);
-        list.appendChild(row);
-      });
-      if (!draft.length) list.appendChild(el("p", "me-catch-empty", "No catches yet. Add the material items these tiles give."));
-      add.disabled = draft.length >= MAX_CATCHES;
-      paintTotal();
-    };
-    const paintTotal = () => {
-      const sum = draft.reduce((n, c) => n + (Number.isFinite(c.chance) ? c.chance : 0), 0);
-      total.textContent = draft.length === 0 ? "" : Math.abs(sum - 100) < 0.005
-        ? "The chances add up to 100 %."
-        : `The chances add up to ${percent(sum)}: each counts as its share of that, shown after the =.`;
-    };
-    const add = button("Add a catch", () => {
-      const free = this.fishItems.filter((item) => !draft.some((c) => c.item.toLowerCase() === item.name.toLowerCase()));
-      this.fields.openAssetPicker("Catch", free.map((item) => ({ value: item.name, label: item.name, image: item.image, quality: item.quality })), (option) => {
-        const left = Math.max(0, 100 - draft.reduce((n, c) => n + (c.chance > 0 ? c.chance : 0), 0));
-        draft.push({ item: String(option.value), chance: Math.round((left > 0 ? left : 10) * 100) / 100 });
-        paint();
-      }, { fallback: "fish" });
-    }, { icon: "plus", add: true });
-    // The items that fish the tiles: weapons, one of which a player must have equipped to cast there.
-    const tools = [...this.fishDraftTools];
-    const toolList = el("div", "me-catch-list");
-    const weaponOf = (name: string) => this.fishWeapons.find((item) => item.name.toLowerCase() === name.toLowerCase());
-    const paintTools = () => {
-      toolList.replaceChildren();
-      tools.forEach((name, i) => {
-        const row = el("div", "me-catch-row");
-        const known = weaponOf(name);
-        const shown = el("span", "tl-btn me-catch-item");
-        shown.append(thumb(known?.image ?? null, { fallback: "sword", quality: known?.quality ?? undefined }), el("span", "", name));
-        const remove = iconButton("trash", `Take ${name} off the list`, () => {
-          tools.splice(i, 1);
-          paintTools();
-        }, { danger: true });
-        row.append(shown, remove);
-        toolList.appendChild(row);
-      });
-      if (!tools.length) {
-        toolList.appendChild(el("p", "me-catch-empty", this.fishWeapons.length
-          ? "No fishing items yet. Add the weapons that fish these tiles: nobody can fish them without one."
-          : "There are no weapons to fish with. Make an equipable item in the weapon slot in the item editor first."));
-      }
-      addTool.disabled = tools.length >= MAX_TOOLS || this.fishWeapons.every((item) => tools.some((t) => t.toLowerCase() === item.name.toLowerCase()));
-    };
-    const addTool = button("Add a fishing item", () => {
-      const free = this.fishWeapons.filter((item) => !tools.some((t) => t.toLowerCase() === item.name.toLowerCase()));
-      this.fields.openAssetPicker("Fishing item", free.map((item) => ({ value: item.name, label: item.name, image: item.image, quality: item.quality })), (option) => {
-        tools.push(String(option.value));
-        paintTools();
-      }, { fallback: "sword" });
-    }, { icon: "plus", add: true });
-
-    const done = button("Use these", () => {
-      const bad = draft.find((c) => !(c.chance >= MIN_CHANCE && c.chance <= MAX_CHANCE));
-      if (bad) {
-        toast(`The chance of ${bad.item} must be ${MIN_CHANCE} to ${MAX_CHANCE} %.`, "error");
-        return;
-      }
-      if (draft.length && !tools.length) {
-        toast("Add at least one fishing item: nobody can fish these tiles without one.", "error");
-        return;
-      }
-      this.fishDraft = draft.map((c) => ({ item: c.item, chance: Math.round(c.chance * 100) / 100 }));
-      this.fishDraftTools = [...tools];
-      dialog.close();
-    }, { icon: "check", kind: "primary" });
-    const cancel = button("Cancel", () => dialog.close(), { kind: "quiet" });
-    dialog.body.append(
-      el("p", "me-catch-hint", "What a fish caught on the picked tiles turns out to be: one of these material items, by its chance."), list, add, total,
-      el("h3", "me-catch-heading", "Fishing items"),
-      el("p", "me-catch-hint", "The weapons that fish the picked tiles. A player must have one of them equipped to cast a line there, and holds it while fishing."),
-      toolList, addTool,
-    );
-    dialog.foot.append(cancel, done);
-    paint();
-    paintTools();
+  private applyMark(mark: Mark | null) {
+    const tileset = this.tilesets[this.currentTilesetIndex], data = this.actData;
+    const ids = [...(this.actPicked.get(this.currentTilesetIndex) ?? [])].sort((a, b) => a - b);
+    if (!tileset || !data || ids.length === 0 || this.actSaving) return;
+    const key = this.keyOf(tileset);
+    if (mark === null && sameMark(data, this.actId, key, ids) === "none") return toast(`None of the picked tiles is marked for ${this.actName()}.`);
+    const change = markChange(key, ids, this.actId, mark);
+    this.actSaving = change;
+    this.send({ type: 'activitySave', changes: [change] });
+    setBusy(mark === null ? this.actClearBtn : this.actApplyBtn, true);
+    this.paintActBar();
+    if (this.actSaveTimer) clearTimeout(this.actSaveTimer);
+    this.actSaveTimer = setTimeout(() => {
+      this.actSaveDone();
+      toast("The tiles were not saved: the server did not answer.\nThe game window shows the reason when it gave one (an account that may not save maps, for one).", "error");
+    }, ACT_SAVE_WAIT_MS);
   }
 
-  private applyFishing(catches: Catch[] | null) {
-    const tileset = this.tilesets[this.currentTilesetIndex];
-    const ids = [...(this.fishPicked.get(this.currentTilesetIndex) ?? [])].sort((a, b) => a - b);
-    if (!tileset || ids.length === 0 || this.fishSaving) return;
-    if (catches !== null && (catches.length === 0 || this.fishDraftTools.length === 0)) return;
-    if (catches === null && !ids.some((id) => this.fishTiles[this.keyOf(tileset)]?.[String(id)])) {
-      toast("None of the picked tiles is fishable.");
-      return;
-    }
-    const list = catches === null ? null : catches.map((c) => ({ ...c }));
-    const tools = catches === null ? [] : [...this.fishDraftTools];
-    this.fishSaving = { key: this.keyOf(tileset), ids, catches: list, tools };
-    this.send({ type: 'fishingSave', changes: [{ tileset: this.keyOf(tileset), ids, catches: list, tools }] });
-    setBusy(catches === null ? this.fishClearBtn : this.fishApplyBtn, true);
-    this.paintFishBar();
-    if (this.fishSaveTimer) clearTimeout(this.fishSaveTimer);
-    this.fishSaveTimer = setTimeout(() => {
-      this.fishSaveDone();
-      toast("Fishing was not saved: the server did not answer.\nThe game window shows the reason when it gave one (an account that may not save maps, for one).", "error");
-    }, FISH_SAVE_WAIT_MS);
+  private actSaveDone() {
+    if (this.actSaveTimer) clearTimeout(this.actSaveTimer);
+    this.actSaveTimer = null;
+    this.actSaving = null;
+    setBusy(this.actApplyBtn, false);
+    setBusy(this.actClearBtn, false);
+    this.paintActBar();
   }
 
-  private fishSaveDone() {
-    if (this.fishSaveTimer) clearTimeout(this.fishSaveTimer);
-    this.fishSaveTimer = null;
-    this.fishSaving = null;
-    setBusy(this.fishApplyBtn, false);
-    setBusy(this.fishClearBtn, false);
-    this.paintFishBar();
-  }
-
-  private handleFishingUpdate(msg: any) {
-    this.fishTiles = msg.tiles && typeof msg.tiles === "object" ? msg.tiles : {};
-    this.fishTools = msg.tools && typeof msg.tools === "object" ? msg.tools : {};
-    this.fishItems = Array.isArray(msg.items) ? msg.items : [];
-    this.fishWeapons = Array.isArray(msg.weapons) ? msg.weapons : [];
-    this.fishState = "loaded";
-    const saved = this.fishSaving;
-    const row = saved ? this.fishTiles[saved.key] ?? {} : {};
-    const toolRow = saved ? this.fishTools[saved.key] ?? {} : {};
-    const want = saved ? fishKey(saved.catches, saved.tools) : "";
-    if (saved && saved.ids.every((id) => (saved.catches === null ? row[String(id)] === undefined : fishKey(row[String(id)], toolRow[String(id)]) === want))) {
-      this.fishSaveDone();
-      toast(`Saved for ${count(saved.ids.length, "tile")}, on every map: ${saved.catches === null ? "not fishable" : this.fishWords(saved.catches, saved.tools)}.`);
+  private handleActivityUpdate(msg: any) {
+    const data = this.actData = readMarkData(msg.data);
+    this.actMake = !!msg.canMake;
+    const onTiles = tileActivities(data);
+    if (!onTiles.some((one) => one.id === this.actId)) {
+      this.actId = onTiles[0]?.id ?? 0;
+      this.actDraft = null;
     }
-    if (this.view === "fishing") {
+    // what was chosen may be gone, and there may be a first one now
+    const first = this.firstMark(), chosen = this.actDraft?.rule ?? null;
+    if (!first || !this.actDraft || (chosen !== null && !data.rules.some((rule) => rule.id === chosen && rule.activity === this.actId))) this.actDraft = first;
+    this.fillActBar();
+    this.showActTab();
+    const saved = this.actSaving;
+    if (saved && saved.ids.every((id) => markKey(markOf(data, saved.activity, saved.tileset, id)) === markKey(saved.mark))) {
+      this.actSaveDone();
+      toast(`Saved for ${count(saved.ids.length, "tile")}, on every map: ${saved.mark === null ? "not marked" : saved.mark.rule === null ? "only in zones" : ruleName(data, saved.mark.rule)}.`);
+    }
+    // back to the tab that was open when the window was closed, or out of this one when nothing is done on tiles any more
+    const view = openView(this.keptView ?? this.view, data);
+    this.keptView = null;
+    if (view !== this.view) this.setView(view, false);
+    else if (view === "activities") {
       this.drawTileset();
       this.paintPicked();
     }

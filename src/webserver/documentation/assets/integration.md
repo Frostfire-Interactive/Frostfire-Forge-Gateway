@@ -180,7 +180,7 @@ When a map comes back from either call after startup, the engine takes it in at 
 
 1. It writes the map to `src/assets/maps` and reads it again: collision, warps, graveyards, shadow layers and the chunk data it sends to clients.
 2. It removes the map's particle and placed NPCs and makes new ones from the new objects layer.
-3. It clears the map's cached chunks, fishing spots and movement data.
+3. It clears the map's cached chunks, the chunks read for its marked tiles, and movement data.
 4. A map the engine did not have is added as a new map, and other servers in a cluster are told about it.
 5. Every player on the map on this server loads it again where they stand. The map has a new version, so their clients drop the chunks they kept and fetch the new ones, and they are sent the NPCs, particles, creatures and weather around them again.
 

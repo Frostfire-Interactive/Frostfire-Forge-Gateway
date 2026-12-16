@@ -16,6 +16,8 @@ The engine code is in `src/modules/zones.ts`, with the cutting of one zone's sha
 | `text` | Optional. The text shown on entry, for example `Welcome to Riverside`. |
 | `music` | Optional. An audio file of the asset server, as the pickers store it: lower case, without its extension. |
 | `kind` | Optional. `desert` or `snow` make the zone a sandstorm or blizzard area. Any other word is kept as it is. |
+| `rules` | Optional. The ids of rule sets (`activity_rules`, made in the [Profession Editor](#/tools/profession-editor)) that its marked tiles go by, one for each activity done on tiles at most. The smallest zone with one for the activity counts. See [Which rule set a tile goes by](#/tools/profession-editor/which-rule-set-a-tile-goes-by). |
+| `fishing` | From before rule sets: the id of a row of `fishing_grounds`. Read as the rule set that ground became, while the zone has no `rules`. Saving the zone's rule set in the zone map puts `rules` in its place. |
 | `outline` | Rings of `[x, y]` points in tiles. Each ring is an area of the zone, so a zone can be in more than one place. A zone has no holes: a ring inside another ring of the zone is left out (see Holes below). |
 | `bbox` | The box around the outline, in tiles. The engine works it out from the outline. |
 
@@ -36,6 +38,8 @@ A zone is checked for:
 
 - a name that is not empty and not used by another zone of the map
 - text, music and kind that are strings of the allowed lengths (`ZONE_LIMITS`)
+- `rules` that are whole numbers above 0: anything else, and all past the 32nd, is left out of the list
+- a `fishing` that is a whole number above 0, in a zone without `rules`: anything else is left out of the zone
 - rings of 3 or more points, every point a whole number of tiles inside the map
 
 The zone's holes are then filled (`fillHoles`, below), and zones that lie partly over each other are cut back to each other's edges (`separateZones`, see Overlaps below). Each zone that was cut is named in the log, for example `Map town: Zone Forest was cut back to the edge of Riverside`.

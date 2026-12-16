@@ -1,3 +1,4 @@
+import { drawNpcPlate } from "./npcplate.js";
 import { canvasDpr, worldToScreen, worldZoom } from "./worldzoom.js";
 import { drawKeyBadge, PLAIN_BADGE } from "./keybadge.js";
 import { getLines } from "./chat.js";
@@ -377,10 +378,16 @@ export function sellsThings(data: any): boolean {
   return data?.vendor === true || (Array.isArray(data?.vendor_items) && data.vendor_items.length > 0);
 }
 
+/** Whether an NPC, as the game or the NPC editor sends it, teaches a profession. */
+export function trainsPlayers(data: any): boolean {
+  return data?.trainer === true || !!data?.trainer_profession;
+}
+
 function createNPC(data: any) {
   const npc: NPC = {
     id: data.id,
     name: data.name || "",
+    subname: data.subname || "",
     dialog: data.dialog || "",
     gossip: data.gossip ?? null,
     // Whether it sells things: a vendor can be talked to, though it has nothing to say.
@@ -389,6 +396,8 @@ function createNPC(data: any) {
     innkeeper: data?.innkeeper === true,
     // Whether it runs an auction house.
     auctioneer: data?.auctioneer === true,
+    // Whether it teaches a profession.
+    trainer: trainsPlayers(data),
     // A sound NPC: not drawn, not talked to, heard within its radius (npcsounds.ts).
     sound_npc: data?.sound_npc === true,
     sound: data?.sound ?? null,
@@ -466,22 +475,7 @@ function createNPC(data: any) {
         return;
       }
 
-      if ((this as any).name?.trim()) {
-        context.save();
-        context.font = "14px 'Comic Relief'";
-        context.textAlign = "center";
-        context.shadowColor = "black";
-        context.shadowBlur = 2;
-        context.shadowOffsetX = 0;
-        context.strokeStyle = "black";
-        context.fillStyle = "gold";
-        const offsetX = (this as any).layeredAnimation ? 0 : 16;
-        const nameX = this.position.x + offsetX;
-        const nameY = this.position.y + 44;
-        context.strokeText((this as any).name, nameX, nameY);
-        context.fillText((this as any).name, nameX, nameY);
-        context.restore();
-      }
+      drawNpcPlate(context, this, this.position.x + ((this as any).layeredAnimation ? 0 : 16), this.position.y + 44);
 
       const marker = getQuestMarker((this as any).id);
       const markerOffsetX = (this as any).layeredAnimation ? 0 : 16;
@@ -788,7 +782,7 @@ export function renderNpcInteractBadge(
   const npc = (cache.npcs || []).find((n: any) => Number(n.id) === Number(npcId));
   if (!npc || npc.hidden || npc.sound_npc) return;
   // Interactable only with gossip to share, quest business, or things to sell.
-  if (!hasQuestBusiness(npcId) && !hasNpcGossip(npcId) && !npc.vendor && !npc.innkeeper && !npc.auctioneer) return;
+  if (!hasQuestBusiness(npcId) && !hasNpcGossip(npcId) && !npc.vendor && !npc.innkeeper && !npc.auctioneer && !npc.trainer) return;
   const nx = Number(npc.position?.x);
   const ny = Number(npc.position?.y);
   if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;

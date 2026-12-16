@@ -44,7 +44,7 @@
                  .tl-record-note, .tl-record-state > .tl-pill), .tl-topbar-actions
                  (the editor's own buttons, Duplicate, Delete, .tl-topbar-rule, Save: each
                  of the last three only in an editor that has it)
-     tabs        .tl-tab[aria-selected]; a tab with problems holds a .tl-tab-mark
+     tabs        .tl-tab[aria-selected]; a tab with problems holds a .tl-tab-mark; a .tl-btn may follow them
      page        .tl-page-inner.tl-work (+ has-aside) > .tl-work-main + .tl-work-aside
 
    LAYOUT
@@ -427,6 +427,8 @@ strong { font-weight: 600; }
   border-radius: var(--r-lg);
 }
 .tl-card-head { display: flex; align-items: flex-start; gap: var(--s-4); padding: 14px var(--s-4) 0; }
+/* A card with nothing under its title. */
+.tl-card-head:last-child { padding-bottom: 14px; }
 .tl-card-words { flex: 1; min-width: 0; }
 .tl-card-title { color: var(--text-strong); font-size: var(--t-md); font-weight: 600; line-height: 1.35; }
 .tl-card-lead { margin-top: 2px; color: var(--text-muted); font-size: var(--t-sm); }
@@ -568,6 +570,31 @@ input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var
 /* Why a control is greyed out. */
 .tl-why { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: var(--t-sm); }
 .tl-why .tl-icon { color: var(--text-faint); }
+.tl-animation { display: flex; align-items: center; justify-content: center; min-height: 128px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg); }
+.tl-animation canvas { image-rendering: pixelated; }
+.tl-timing {
+  display: grid;
+  align-content: center;
+  gap: var(--s-2);
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: var(--s-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg);
+  color: var(--text-muted);
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  touch-action: manipulation;
+}
+.tl-timing:hover { border-color: var(--border-strong); }
+.tl-timing-track { position: relative; height: 26px; overflow: hidden; border-radius: 4px; background: var(--slate-700); }
+.tl-timing-zone { position: absolute; top: 0; bottom: 0; box-sizing: border-box; border-inline: 2px solid var(--warning-text); background: #b8901e; }
+.tl-timing-marker { position: absolute; top: 0; bottom: 0; left: 0; width: 4px; margin-left: -2px; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.8); }
+.tl-timing[data-state="hit"] .tl-timing-said { color: var(--accent-text); }
+.tl-timing[data-state="miss"] .tl-timing-said { color: var(--danger-text); }
 .tl-loading { padding: var(--s-2) 0; color: var(--text-muted); }
 
 .tl-seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
@@ -918,6 +945,8 @@ th.tl-num .tl-sort { flex-direction: row-reverse; }
 /* A square that holds an icon. Empty, it shows the icon of the kit put in it. */
 .tl-thumb {
   display: grid;
+  /* As large as the square, so a picture taller than it is wide stays inside. */
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   flex-shrink: 0;
   width: 28px;
@@ -961,6 +990,10 @@ th.tl-num .tl-sort { flex-direction: row-reverse; }
 .tl-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: var(--s-4); align-items: start; }
 .tl-fields-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tl-fields-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* One of a list of entries: its fields, and its way out beside them. */
+.tl-entry { display: flex; align-items: flex-start; gap: var(--s-2); }
+.tl-entry > .tl-fields { flex: 1; min-width: 0; }
+.tl-entry > .tl-icon-btn { margin-top: 26px; }
 .tl-field-wide { grid-column: 1 / -1; }
 .tl-field-row-start { grid-column-start: 1; }
 /* Fields in a grid are spaced by the grid, not by the rule for fields stacked in a card. */
@@ -1215,6 +1248,7 @@ th.tl-num .tl-sort { flex-direction: row-reverse; }
 .tl-topbar-rule { width: 1px; height: 24px; margin: 0 var(--s-1); background: var(--border); }
 
 .tl-tabs { display: flex; align-items: stretch; gap: var(--s-1); flex-shrink: 0; height: 44px; padding: 0 var(--s-3); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.tl-tabs > .tl-btn { align-self: center; flex-shrink: 0; margin-left: var(--s-2); }
 .tl-tab { position: relative; display: inline-flex; align-items: center; gap: var(--s-2); padding: 0 var(--s-3); border: 0; background: none; color: var(--text-muted); font-weight: 500; white-space: nowrap; transition: color 0.12s; }
 .tl-tab:hover { color: var(--text); }
 .tl-tab:focus-visible { outline-offset: -6px; }

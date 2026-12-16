@@ -84,7 +84,7 @@ Most commands take `<username | id>`. A value that is not a number is matched ag
 | `/dungeoneditor` | `/de` | admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | Opens the Dungeon Tool |
 | `/portaleditor` | `/poe` | admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | Opens the Dungeon Tool |
 | `/mailbox` | | admin role, `tools.mailbox_editor`, `tools.*`, `server.admin` or `server.*` | Opens the mailbox editor |
-| `/gathering` | | admin role, `tools.gathering`, `tools.*`, `server.admin` or `server.*` | Opens the gathering editor |
+| `/professions` | | admin role, `tools.profession_editor`, `tools.*`, `server.admin` or `server.*` | Opens the profession editor |
 | `/achievements` | | admin role, `tools.achievement_editor`, `tools.*`, `server.admin` or `server.*` | Opens the achievement editor |
 | `/questeditor` | `/qe` | admin role, `tools.quest_editor`, `tools.*` or `server.*` | Opens the quest editor |
 | `/creatureeditor` | `/ce` | admin role, `tools.creature_editor`, `tools.*` or `server.*` | Opens the creature editor |
@@ -503,7 +503,7 @@ These commands only tell the client to open a window. Each editor checks permiss
 | `/dungeoneditor` | `/de` | Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | [Dungeon Tool](#/tools/dungeon-tool) |
 | `/portaleditor` | `/poe` | Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | [Dungeon Tool](#/tools/dungeon-tool) (the same window as `/dungeoneditor`) |
 | `/mailbox` | | Admin role, `tools.mailbox_editor`, `tools.*`, `server.admin` or `server.*` | [Mailbox editor](#/tools/mailbox-editor) |
-| `/gathering` | | Admin role, `tools.gathering`, `tools.*`, `server.admin` or `server.*` | [Gathering editor](#/tools/gathering-editor) |
+| `/professions` | | Admin role, `tools.profession_editor`, `tools.*`, `server.admin` or `server.*` | [Profession editor](#/tools/profession-editor) |
 | `/achievements` | | Admin role, `tools.achievement_editor`, `tools.*`, `server.admin` or `server.*` | [Achievement editor](#/tools/achievement-editor) |
 | `/questeditor` | `/qe` | Admin role, `tools.quest_editor`, `tools.*` or `server.*` | [Quest editor](#/tools/quest-editor) |
 | `/creatureeditor` | `/ce` | Admin role, `tools.creature_editor`, `tools.*` or `server.*` | [Creature editor](#/tools/creature-editor) |

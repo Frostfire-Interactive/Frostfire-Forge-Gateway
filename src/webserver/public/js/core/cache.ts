@@ -1,3 +1,5 @@
+import type { ProfessionsView } from "./professionrules.js";
+
 class Cache {
   private static instance: Cache;
 
@@ -32,6 +34,8 @@ class Cache {
   inventory: any[] = [];
   equipment: any = {};
   inventoryConfig: any = null;
+  /** The player's professions, as the server last sent them (professions.ts). */
+  professions: ProfessionsView | null = null;
   spells: Record<string, any> = {};
   collectables: any[] = [];
   spellLockoutUntil: number = 0;

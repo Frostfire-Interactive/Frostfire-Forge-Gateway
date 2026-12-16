@@ -2,6 +2,8 @@ import { EditorShell, type ListRow } from "./tooleditor.js";
 import { FieldRenderer, coinWords, inAnimationsFolder, orderFields, sheetOptions, type AssetOption, type Field } from "./toolfields.js";
 import { button, card, confirmDialog, count, el, empty, iconButton, listed, tag, thumb, toast, tooltip } from "./toolkit.js";
 import { manyField, type Choice } from "./questnpcparts.js";
+import { titleLine } from "./npcplate.js";
+import { trainerFields, trainerPacket, trainerWords, type TrainedProfession } from "./npctrainer.js";
 import { Completer, GOSSIP_RULES, SCRIPT_RULES, type CompleterRules } from "./npceditorcomplete.js";
 
 const TABS = [
@@ -64,6 +66,8 @@ class NpcEditorBridge {
   private availableParticles: string[] = [];
   private availableQuests: Array<{ id: number; name: string }> = [];
   private availableItems: StockChoice[] = [];
+  /** The professions an NPC can train. */
+  private availableProfessions: TrainedProfession[] = [];
   /** The audio files of the asset server, for picking what a sound NPC plays. */
   private availableSounds: string[] = [];
   private spriteData: { spriteSheets: Record<string, Array<{ name: string; image: string | null }>>; icons: Array<{ name: string; image: string | null }> } = { spriteSheets: {}, icons: [] };
@@ -170,6 +174,7 @@ class NpcEditorBridge {
     this.availableParticles = msg.particles || [];
     if (msg.quests) this.setAvailableQuests(msg.quests);
     this.setAvailableItems(msg.items);
+    this.setAvailableProfessions(msg.professions);
     this.setAvailableSounds(msg.sounds);
     this.storeSpriteData(msg);
     this.ready = true;
@@ -202,6 +207,7 @@ class NpcEditorBridge {
     this.settled = true;
     let redraw = msg.quests ? this.setAvailableQuests(msg.quests) : false;
     redraw = this.setAvailableItems(msg.items) || redraw;
+    redraw = this.setAvailableProfessions(msg.professions) || redraw;
     redraw = this.setAvailableSounds(msg.sounds) || redraw;
     redraw = this.storeSpriteData(msg) || redraw;
     const dropped = this.dropDeletedSelection();
@@ -222,6 +228,7 @@ class NpcEditorBridge {
     const another = !this.draft || (this.selectedNpcId !== msg.npc.id && !adopted);
     let redraw = msg.quests ? this.setAvailableQuests(msg.quests) : false;
     redraw = this.setAvailableItems(msg.items) || redraw;
+    redraw = this.setAvailableProfessions(msg.professions) || redraw;
     redraw = this.setAvailableSounds(msg.sounds) || redraw;
     redraw = this.storeSpriteData(msg) || redraw;
     // The answer to an NPC picked here is mostly the row it was opened from: then there is nothing to do.
@@ -310,6 +317,14 @@ class NpcEditorBridge {
       }));
     const changed = JSON.stringify(next) !== JSON.stringify(this.availableItems);
     this.availableItems = next;
+    return changed;
+  }
+
+  /** The professions there are to train. Whether the list changed, so the page is only drawn again when it did. */
+  private setAvailableProfessions(professions: unknown): boolean {
+    if (!Array.isArray(professions)) return false;
+    const changed = JSON.stringify(professions) !== JSON.stringify(this.availableProfessions);
+    this.availableProfessions = professions;
     return changed;
   }
 
@@ -421,7 +436,7 @@ class NpcEditorBridge {
     for (const npc of this.npcs) {
       const open = !!this.draft && npc.id === this.selectedNpcId;
       const label = open ? this.liveLabel() : this.npcLabel(npc);
-      if (q && label.toLowerCase().indexOf(q) === -1 && (!npc.name || String(npc.name).toLowerCase().indexOf(q) === -1)) continue;
+      if (q && label.toLowerCase().indexOf(q) === -1 && (!npc.name || String(npc.name).toLowerCase().indexOf(q) === -1) && titleLine(npc.subname).toLowerCase().indexOf(q) === -1) continue;
       const fresh = npc.id === null || npc.id === undefined;
       const tags: HTMLElement[] = [];
       if (fresh) tags.push(tag("New", "warning"));
@@ -539,6 +554,7 @@ class NpcEditorBridge {
     const who = this.section(main, "NPC", "What it is called");
     const sound = isSound(d);
     who.appendChild(this.field({ key: "name", label: "Name", type: "text", maxLength: 64, hint: sound ? "Only seen here, in the list of NPCs." : "What players see the NPC called. Leave it empty for an NPC without a name." }, d, "name"));
+    if (!sound) who.appendChild(this.field({ key: "subname", label: "Title", type: "text", maxLength: 64, hint: "Shown under the name, like <Innkeeper>. Leave it empty for none." }, d, "subname"));
     who.appendChild(this.fields.renderField(
       { key: "sound_npc", label: "Sound NPC", type: "switch", wide: true, rerender: true, path: "sound_npc", hint: "Plays a sound around where it stands, and nothing else: it is not drawn and cannot be talked to." },
       d,
@@ -725,6 +741,9 @@ class NpcEditorBridge {
       this.draft, "auctioneer"
     ));
 
+    const trainer = this.section(main, "Trainer", "Where players learn a profession");
+    for (const field of trainerFields(this.draft, this.availableProfessions)) trainer.appendChild(this.field(field, this.draft, field.key));
+
     const stock = this.edit.stock;
     if (stock.length === 0) {
       const none = card(main, "Vendor", "What this NPC sells to players");
@@ -821,7 +840,10 @@ class NpcEditorBridge {
 
     const head = el("div", "tl-preview-head");
     const said = el("div", "tl-preview-words");
-    said.append(el("span", "tl-preview-name", this.liveLabel()), el("span", "tl-preview-kind", fresh ? "NPC, not saved yet" : `NPC #${this.selectedNpcId}`));
+    said.append(el("span", "tl-preview-name", this.liveLabel()));
+    const title = isSound(d) ? "" : titleLine(d.subname);
+    if (title) said.appendChild(el("span", "tl-preview-kind ne-subname", title));
+    said.appendChild(el("span", "tl-preview-kind", fresh ? "NPC, not saved yet" : `NPC #${this.selectedNpcId}`));
     head.append(this.thumbOf(d, "xl"), said);
     out.push(head);
 
@@ -877,6 +899,8 @@ class NpcEditorBridge {
     if (stocked > 0) say(`A vendor: sells ${count(stocked, "item")}, and buys what players sell.`);
     if (d.innkeeper) say("An innkeeper: players can make this inn their home.");
     if (d.auctioneer) say("An auctioneer: players can buy and sell at the auction house.");
+    const trains = trainerWords(d, this.availableProfessions);
+    if (trains) say(trains);
 
     if (this.edit.particles.length > 0) say(`Plays ${listed(this.edit.particles)} around it.`);
     if (String(d.script ?? "").trim()) say("Runs a script.");
@@ -936,7 +960,9 @@ class NpcEditorBridge {
       quest_giver: !!d?.quest_giver,
       innkeeper: !!d?.innkeeper,
       auctioneer: !!d?.auctioneer,
+      ...trainerPacket(d),
       name: text(d?.name),
+      subname: text(d?.subname),
       dialog: text(d?.dialog),
       gossip: text(d?.gossip),
       script: text(d?.script),
@@ -965,7 +991,7 @@ class NpcEditorBridge {
     // A sound NPC keeps none of what its hidden tabs hold: nothing of it would be seen, and nothing is saved unseen.
     if (sound) {
       Object.assign(data, {
-        quest_giver: false, innkeeper: false, auctioneer: false, dialog: null, gossip: null, script: null,
+        subname: null, quest_giver: false, innkeeper: false, auctioneer: false, trainer_profession: null, trainer_ranks: null, dialog: null, gossip: null, script: null,
         questsGiven: [], questsEnded: [], vendor_items: [], particles: [],
         sprite_type: "none", sprite_body: null, sprite_head: null, sprite_helmet: null, sprite_shoulderguards: null,
         sprite_neck: null, sprite_hands: null, sprite_chest: null, sprite_feet: null, sprite_legs: null, sprite_weapon: null,
