@@ -124,7 +124,7 @@ async function resolveWornSprite(spriteUrl: any): Promise<any> {
 
 /** The same for a worn item's layer, whose image may fail to load. */
 async function wornLayer(
-  type: 'armor_helmet' | 'armor_shoulderguards' | 'armor_neck' | 'armor_hands' | 'armor_chest' | 'armor_feet' | 'armor_legs' | 'armor_weapon',
+  type: Exclude<AnimationLayer['type'], 'mount' | 'body' | 'head'>,
   spriteSheet: SpriteSheetTemplate,
   animationName: string,
   zIndex: number,
@@ -136,6 +136,41 @@ async function wornLayer(
     console.warn(`Worn sprite sheet "${spriteSheet?.name}" could not be drawn:`, error);
     return null;
   }
+}
+
+/** The worn sheets added after the first eleven, by their packet field: passed together so older calls stay as they are. */
+export interface WornExtras {
+  armorOffHandWeaponSprite?: any;
+  armorBeltSprite?: any;
+  armorCapeSprite?: any;
+  armorWristguardsSprite?: any;
+}
+
+/** A look's worn extras, read from a packet or sprite data object that carries them by field name. */
+export function wornExtras(data: any): WornExtras {
+  return {
+    armorOffHandWeaponSprite: data?.armorOffHandWeaponSprite || null,
+    armorBeltSprite: data?.armorBeltSprite || null,
+    armorCapeSprite: data?.armorCapeSprite || null,
+    armorWristguardsSprite: data?.armorWristguardsSprite || null,
+  };
+}
+
+const WEAPON_Z = 9;
+/** Wristguards over the chest, the belt over the legs, the cape behind the body (over it facing away: getVisibleLayersSorted). */
+const WRISTGUARDS_Z = 3.5;
+const BELT_Z = 5.5;
+const CAPE_Z = -0.5;
+
+/** A character's layers with the off hand item riding on the weapon layer, for every pass that advances or switches frames. */
+function withCompanions(layers: Array<AnimationLayer | null | undefined>): AnimationLayer[] {
+  const out: AnimationLayer[] = [];
+  for (const layer of layers) {
+    if (!layer) continue;
+    out.push(layer);
+    if (layer.offHand) out.push(layer.offHand);
+  }
+  return out;
 }
 
 export async function initializeLayeredAnimation(
@@ -150,7 +185,8 @@ export async function initializeLayeredAnimation(
   armorFeetSprite: Nullable<SpriteSheetTemplate>,
   armorLegsSprite: Nullable<SpriteSheetTemplate>,
   armorWeaponSprite: Nullable<SpriteSheetTemplate>,
-  initialAnimation: string = 'idle'
+  initialAnimation: string = 'idle',
+  extra: WornExtras = {}
 ): Promise<LayeredAnimation> {
 
   // Resolve sprite URLs to full templates (handles both SpriteUrl and SpriteSheetTemplate)
@@ -270,15 +306,43 @@ export async function initializeLayeredAnimation(
     : null;
 
   const armorHelmetLayer = resolvedArmorHelmet
-    ? await wornLayer('armor_helmet', resolvedArmorHelmet, initialAnimation, 7, isMounted)
+    ? await wornLayer('armor_helmet', resolvedArmorHelmet, initialAnimation, 8, isMounted)
     : null;
 
   const armorShoulderguardsLayer = resolvedArmorShoulderguards
-    ? await wornLayer('armor_shoulderguards', resolvedArmorShoulderguards, initialAnimation, 8, isMounted)
+    ? await wornLayer('armor_shoulderguards', resolvedArmorShoulderguards, initialAnimation, 7, isMounted)
     : null;
 
-  const armorWeaponLayer = resolvedArmorWeapon
-    ? await wornLayer('armor_weapon', resolvedArmorWeapon, initialAnimation, 9, isMounted)
+  const worn = async (sprite: any) => {
+    if (!sprite) return null;
+    const resolved = (sprite.templateUrl || sprite.imageUrl) ? await resolveWornSprite(sprite) : sprite;
+    return resolved && validateSpriteSheetTemplate(resolved) ? resolved : null;
+  };
+  const [resolvedOffHand, resolvedBelt, resolvedCape, resolvedWristguards] = await Promise.all([
+    worn(extra.armorOffHandWeaponSprite), worn(extra.armorBeltSprite), worn(extra.armorCapeSprite), worn(extra.armorWristguardsSprite),
+  ]);
+
+  // The off hand item (a shield) shares the weapon's layer: drawn in its place, just under it (getVisibleLayersSorted).
+  const offHandLayer = resolvedOffHand
+    ? await wornLayer('armor_weapon', resolvedOffHand, initialAnimation, WEAPON_Z, isMounted)
+    : null;
+  let armorWeaponLayer = resolvedArmorWeapon
+    ? await wornLayer('armor_weapon', resolvedArmorWeapon, initialAnimation, WEAPON_Z, isMounted)
+    : null;
+  if (armorWeaponLayer) armorWeaponLayer.offHand = offHandLayer;
+  else if (offHandLayer) {
+    armorWeaponLayer = offHandLayer;
+    armorWeaponLayer.offHandOnly = true;
+  }
+
+  const armorBeltLayer = resolvedBelt
+    ? await wornLayer('armor_belt', resolvedBelt, initialAnimation, BELT_Z, isMounted)
+    : null;
+  const armorCapeLayer = resolvedCape
+    ? await wornLayer('armor_cape', resolvedCape, initialAnimation, CAPE_Z, isMounted)
+    : null;
+  const armorWristguardsLayer = resolvedWristguards
+    ? await wornLayer('armor_wristguards', resolvedWristguards, initialAnimation, WRISTGUARDS_Z, isMounted)
     : null;
 
   const layers = {
@@ -293,11 +357,14 @@ export async function initializeLayeredAnimation(
     armor_feet: armorFeetLayer as AnimationLayer,
     armor_legs: armorLegsLayer as AnimationLayer,
     armor_weapon: armorWeaponLayer as AnimationLayer,
+    armor_belt: armorBeltLayer,
+    armor_cape: armorCapeLayer,
+    armor_wristguards: armorWristguardsLayer,
   };
   // A worn item's template carries a base sheet's name; each layer keeps the sheet it was asked for (layersheets.ts).
   nameLayerSheets(layers, {
     mountSprite, bodySprite, headSprite, armorHelmetSprite, armorShoulderguardsSprite, armorNeckSprite,
-    armorHandsSprite, armorChestSprite, armorFeetSprite, armorLegsSprite, armorWeaponSprite,
+    armorHandsSprite, armorChestSprite, armorFeetSprite, armorLegsSprite, armorWeaponSprite, ...extra,
   });
 
   return {
@@ -309,7 +376,7 @@ export async function initializeLayeredAnimation(
 }
 
 async function createAnimationLayer(
-  type: 'mount' | 'body' | 'head' | 'armor_helmet' | 'armor_shoulderguards' | 'armor_neck' | 'armor_hands' | 'armor_chest' | 'armor_feet' | 'armor_legs' | 'armor_weapon',
+  type: AnimationLayer['type'],
   spriteSheet: SpriteSheetTemplate,
   animationName: string,
   zIndex: number,
@@ -395,7 +462,7 @@ export function updateLayeredAnimation(
   deltaTime: number
 ): void {
   const now = performance.now();
-  const layers = Object.values(layeredAnim.layers).filter(l => l !== null) as AnimationLayer[];
+  const layers = withCompanions(Object.values(layeredAnim.layers));
 
   if (layers.length === 0) return;
 
@@ -516,7 +583,7 @@ export async function changeLayeredAnimation(
 
   // Every layer's frames first, then all layers switch together from the same start: switched one at a time, the
   // layers drew different poses, or the same pose out of step, until each caught up.
-  const layers = Object.values(layeredAnim.layers).filter(
+  const layers = withCompanions(Object.values(layeredAnim.layers)).filter(
     (layer): layer is AnimationLayer => !!layer && !!layer.spriteSheet && !!spriteSheetCache[(layer as any)._cacheKey]
   );
   const framesFor = (layer: AnimationLayer) => layerFramesFor(layer, newAnimationName, isMounted);
@@ -534,7 +601,7 @@ export async function changeLayeredAnimation(
 export function warmPoses(layeredAnim: LayeredAnimation | null | undefined, names: string[]): void {
   if (!layeredAnim) return;
   const isMounted = layeredAnim.layers.mount !== null;
-  for (const layer of Object.values(layeredAnim.layers)) {
+  for (const layer of withCompanions(Object.values(layeredAnim.layers))) {
     if (!layer || !layer.spriteSheet || !spriteSheetCache[(layer as any)._cacheKey]) continue;
     for (const name of names) {
       const frames = layerFramesFor(layer as AnimationLayer, name, isMounted);
@@ -569,19 +636,28 @@ export function getLayerStillFrame(
 
 export function getVisibleLayersSorted(layeredAnim: LayeredAnimation): AnimationLayer[] {
   const layers = Object.values(layeredAnim.layers)
-    .filter(l => l !== null && l.visible) as AnimationLayer[];
+    .filter(l => !!l && l.visible) as AnimationLayer[];
 
   const animName = layeredAnim.currentAnimationName;
   const direction = animName.split('_').pop() || '';
   const isUpDirection = direction === 'up' || direction === 'upleft' || direction === 'upright';
   const isLeftDirection = direction === 'left' || direction === 'upleft';
 
-  return layers.map(layer => {
+  const placed = layers.map(layer => {
 
     if (isUpDirection) {
+      // Facing away the cape hangs over the back, over the belt and legs and under the shoulderguards.
       if (layer.type === 'armor_shoulderguards') {
 
         return { ...layer, zIndex: 5.3 };
+      }
+      if (layer.type === 'armor_cape') {
+
+        return { ...layer, zIndex: 5.2 };
+      }
+      if (layer.type === 'armor_belt') {
+
+        return { ...layer, zIndex: 5.1 };
       }
       if (layer.type === 'armor_weapon') {
 
@@ -596,7 +672,13 @@ export function getVisibleLayersSorted(layeredAnim: LayeredAnimation): Animation
       }
     }
     return layer;
-  }).sort((a, b) => a.zIndex - b.zIndex);
+  });
+
+  // The off hand item is drawn in the weapon layer's place, just under the weapon.
+  const weapon = placed.find(layer => layer.type === 'armor_weapon');
+  if (weapon?.offHand) placed.push({ ...weapon.offHand, zIndex: weapon.zIndex - 0.01, visible: weapon.visible, offHand: null });
+
+  return placed.sort((a, b) => a.zIndex - b.zIndex);
 }
 
 

@@ -50,6 +50,10 @@ const WORN: Array<[key: string, label: string, slot: string]> = [
   ["sprite_feet", "Boots", "feet"],
   ["sprite_legs", "Pants", "legs"],
   ["sprite_weapon", "Weapon", "weapon"],
+  ["sprite_off_hand_weapon", "Off Hand", "off_hand_weapon"],
+  ["sprite_belt", "Belt", "belt"],
+  ["sprite_cape", "Cape", "cape"],
+  ["sprite_wristguards", "Wristguards", "wristguards"],
 ];
 
 /** When an ability is used, in plain words. The server's own word is kept for one it adds later. */
@@ -634,7 +638,7 @@ class CreatureEditorBridge {
       case "pools":
         return { id: 0, max_active: 1, rare_chance_pct: 0, rare_template_id: 0, spacing: 3 };
       default:
-        return { id: 0, name: "New Creature", subname: "", level_min: 1, level_max: 1, rank: "normal", creature_type: "beast", stance: "aggressive", health_base: 50, health_per_level: 10, armor: 0, damage_min: 1, damage_max: 3, attack_speed_ms: 2000, ranged: false, move_speed_walk: 2.5, move_speed_run: 7, can_move: true, aggro_radius_override: null, assist_radius: 10, call_for_help_radius: 15, flee_at_hp_pct: 0, flee_duration_ms: 4000, leash_override: null, regen_ooc: true, xp_mult: 1, loot_table_id: 0, gold_min: 0, gold_max: 0, sprite_type: "none", sprite: "", sprite_head: "", sprite_helmet: "", sprite_shoulderguards: "", sprite_neck: "", sprite_hands: "", sprite_chest: "", sprite_feet: "", sprite_legs: "", sprite_weapon: "", scale: 1, flags: 0 };
+        return { id: 0, name: "New Creature", subname: "", level_min: 1, level_max: 1, rank: "normal", creature_type: "beast", stance: "aggressive", health_base: 50, health_per_level: 10, armor: 0, damage_min: 1, damage_max: 3, attack_speed_ms: 2000, ranged: false, move_speed_walk: 2.5, move_speed_run: 7, can_move: true, aggro_radius_override: null, assist_radius: 10, call_for_help_radius: 15, flee_at_hp_pct: 0, flee_duration_ms: 4000, leash_override: null, regen_ooc: true, xp_mult: 1, loot_table_id: 0, gold_min: 0, gold_max: 0, sprite_type: "none", sprite: "", sprite_head: "", sprite_helmet: "", sprite_shoulderguards: "", sprite_neck: "", sprite_hands: "", sprite_chest: "", sprite_feet: "", sprite_legs: "", sprite_weapon: "", sprite_off_hand_weapon: "", sprite_belt: "", sprite_cape: "", sprite_wristguards: "", scale: 1, flags: 0 };
     }
   }
 

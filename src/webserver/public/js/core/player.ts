@@ -12,7 +12,7 @@ import { config } from "../web/global.js";
 import { particlePool, getParticleSprite, particleBrightness } from "./npc.js";
 import { queueGlow } from "./glowqueue.js";
 import { unzoomAbout } from "./worldzoom.js";
-import { initializeLayeredAnimation } from "./layeredAnimation.js";
+import { initializeLayeredAnimation, wornExtras } from "./layeredAnimation.js";
 import { getVisibleLayersSorted } from "./layeredAnimation.js";
 import { frameCanvas } from "./layercanvas.js";
 import { formatDuration } from "./tooltip.js";
@@ -58,7 +58,8 @@ async function createPlayer(data: any) {
       data.spriteData.armorFeetSprite || null,
       data.spriteData.armorLegsSprite || null,
       data.spriteData.armorWeaponSprite || null,
-      data.spriteData.animationState || 'idle'
+      data.spriteData.animationState || 'idle',
+      wornExtras(data.spriteData)
     );
   } else if (data.bodySprite && data.headSprite) {
 
@@ -74,7 +75,8 @@ async function createPlayer(data: any) {
       data.armorFeetSprite || null,
       data.armorLegsSprite || null,
       data.armorWeaponSprite || null,
-      data.animationState || 'idle'
+      data.animationState || 'idle',
+      wornExtras(data)
     );
   }
 

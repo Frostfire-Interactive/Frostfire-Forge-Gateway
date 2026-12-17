@@ -5,7 +5,7 @@ export const POST_HANDOFF_SPAWN_MS = 2000;
 
 const SPRITE_KEYS = [
   "mountSprite", "bodySprite", "headSprite", "armorHelmetSprite", "armorShoulderguardsSprite", "armorNeckSprite",
-  "armorHandsSprite", "armorChestSprite", "armorFeetSprite", "armorLegsSprite", "armorWeaponSprite",
+  "armorHandsSprite", "armorChestSprite", "armorFeetSprite", "armorLegsSprite", "armorWeaponSprite", "armorOffHandWeaponSprite", "armorBeltSprite", "armorCapeSprite", "armorWristguardsSprite",
 ] as const;
 
 /** One sprite entry as a comparable name: the server sends objects ({name, templateUrl, imageUrl}), decoded fresh every packet. */

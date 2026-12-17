@@ -93,6 +93,7 @@ function viewerSprites(): { sprite_type: string; spriteLayers: any } {
       mount: sprites.mountSprite, body: sprites.bodySprite, head: sprites.headSprite, helmet: sprites.armorHelmetSprite,
       shoulderguards: sprites.armorShoulderguardsSprite, neck: sprites.armorNeckSprite, hands: sprites.armorHandsSprite,
       chest: sprites.armorChestSprite, feet: sprites.armorFeetSprite, legs: sprites.armorLegsSprite, weapon: sprites.armorWeaponSprite,
+      offHandWeapon: sprites.armorOffHandWeaponSprite, belt: sprites.armorBeltSprite, cape: sprites.armorCapeSprite, wristguards: sprites.armorWristguardsSprite,
     },
   };
 }

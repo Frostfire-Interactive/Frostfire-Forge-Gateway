@@ -166,7 +166,8 @@ async function loadSprite(c: CreatureView): Promise<void> {
         layers.feet || null,
         layers.legs || null,
         layers.weapon || null,
-        animationNameFor(c)
+        animationNameFor(c),
+        { armorOffHandWeaponSprite: layers.offHandWeapon || null, armorBeltSprite: layers.belt || null, armorCapeSprite: layers.cape || null, armorWristguardsSprite: layers.wristguards || null }
       );
       const now = holderOf(c);
       if (now) now.anim = anim;

@@ -59,6 +59,11 @@ function leaveGame(): void {
   else window.location.href = "/";
 }
 
+/** Closes the notifications that stand until closed (a reconnect's "Connection lost" once it is back). */
+export function clearStandingNotifications(): void {
+  shown.filter((entry) => entry.standing).forEach(dismiss);
+}
+
 export function showNotification(message: string, autoClose: boolean = true, reconnect: boolean = false, fill?: (body: HTMLDivElement) => void): void {
   const text = String(message ?? "");
   const lasts = BASE_MS + text.length * PER_CHARACTER_MS;

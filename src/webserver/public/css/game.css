@@ -3067,21 +3067,66 @@ body.timelapse-active .ui-hidden-in-timelapse {
 }
 
 /*
- * Notifications (js/core/notifications.ts): stacked at the bottom right, the newest lowest, so each
- * one that arrives moves the others up. Over every other layer of the page, the loading screen
- * included: the z-index is the most there is.
+ * Notifications (js/core/notifications.ts): stacked at the top of the screen, in the middle, the
+ * newest at the top, so each one that arrives moves the others down. Over every other layer of the
+ * page, the loading screen included: the z-index is the most there is.
  */
 #game-notifications {
   position: fixed;
-  right: max(20px, env(safe-area-inset-right, 20px));
-  bottom: max(20px, env(safe-area-inset-bottom, 20px));
+  top: max(12px, env(safe-area-inset-top, 12px));
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 2147483647;
   display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  width: min(360px, calc(100vw - 40px));
+  flex-direction: column-reverse;
+  align-items: center;
+  width: min(560px, calc(100vw - 40px));
   /* Only the notifications themselves take clicks: the game under the gaps stays reachable. */
   pointer-events: none;
+}
+
+/* The logout countdown (logoutcountdown.ts): the game windows' frame, as the notifications, above the middle of the
+   screen, with the danger button of the pause menu to cancel. */
+#logout-countdown {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  /* inside the frame's edges (24 14 10 18) */
+  padding: 26px 22px 16px 26px;
+  background: none;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
+  -webkit-box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  font-family: 'Comic Relief';
+  color: #FFF1DA;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+#logout-countdown.in {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.logout-countdown-text {
+  font-size: 1.1em;
+  font-weight: 600;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+#logout-countdown .pause-button {
+  height: 34px;
+  min-width: 96px;
 }
 
 .game-notification {
@@ -3090,8 +3135,9 @@ body.timelapse-active .ui-hidden-in-timelapse {
   align-items: flex-start;
   gap: 10px;
   box-sizing: border-box;
+  width: 100%;
   max-width: 100%;
-  margin-top: 8px;
+  margin-bottom: 8px;
   /* inside the frame's edges (24 14 10 18) */
   padding: 26px 18px 14px 22px;
   overflow: hidden;
@@ -3103,21 +3149,21 @@ body.timelapse-active .ui-hidden-in-timelapse {
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
   font-family: 'Comic Relief';
   color: #FFF1DA;
-  /* Comes in from the right, and goes the way it came while the stack closes up over it. */
+  /* Comes down from the top edge, and goes back up to it while the stack closes up under it. */
   opacity: 0;
-  transform: translateX(24px);
+  transform: translateY(-16px);
   transition: opacity 0.2s ease, transform 0.2s ease, height 0.2s ease, margin 0.2s ease, padding 0.2s ease;
 }
 
 .game-notification.in {
   opacity: 1;
-  transform: translateX(0);
+  transform: translateY(0);
 }
 
 .game-notification.leaving {
   opacity: 0;
-  transform: translateX(24px);
-  margin-top: 0;
+  transform: translateY(-16px);
+  margin-bottom: 0;
   padding-top: 0;
   padding-bottom: 0;
   pointer-events: none;
@@ -3136,6 +3182,10 @@ body.timelapse-active .ui-hidden-in-timelapse {
 .game-notification-text {
   flex: 1 1 auto;
   min-width: 0;
+  /* Centered in the panel: the close button (22px and the 10px gap) and the frame's right edge (18px) on the right
+     are matched on the left by the frame's left edge (22px) and this margin. */
+  margin-left: 28px;
+  text-align: center;
   max-height: 40vh;
   overflow-y: auto;
   font-size: 0.9em;

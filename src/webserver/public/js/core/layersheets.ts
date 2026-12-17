@@ -11,6 +11,9 @@ export const LAYER_SPRITE_KEYS = {
   armor_feet: "armorFeetSprite",
   armor_legs: "armorLegsSprite",
   armor_weapon: "armorWeaponSprite",
+  armor_belt: "armorBeltSprite",
+  armor_cape: "armorCapeSprite",
+  armor_wristguards: "armorWristguardsSprite",
 } as const;
 
 type LayerType = keyof typeof LAYER_SPRITE_KEYS;
@@ -29,14 +32,23 @@ export function nameLayerSheets(layers: Partial<Record<LayerType, any>>, sprites
     const layer = layers[type];
     if (layer) layer.sheetName = sheetName(sprites[LAYER_SPRITE_KEYS[type]]) ?? sheetName(layer.spriteSheet);
   }
+  // The weapon layer also carries the off hand item (layeredAnimation.ts): alone, its own sheet is the off hand's.
+  const weapon = layers.armor_weapon;
+  if (weapon?.offHandOnly) weapon.sheetName = null;
+  const offHand = weapon?.offHandOnly ? weapon : weapon?.offHand;
+  if (offHand) offHand.offHandSheetName = sheetName(sprites.armorOffHandWeaponSprite) ?? sheetName(offHand.spriteSheet);
 }
 
 /** Whether a look names other sheets than the layers draw (a layer that is not there draws none). */
 export function layerSheetsChanged(layeredAnim: any, sprites: any): boolean {
   if (!layeredAnim?.layers) return true;
+  const weapon = layeredAnim.layers.armor_weapon;
+  const offHand = weapon?.offHandOnly ? weapon : weapon?.offHand;
+  const offHandDrawn = offHand ? offHand.offHandSheetName ?? sheetName(offHand.spriteSheet) : null;
+  if (offHandDrawn !== sheetName(sprites?.armorOffHandWeaponSprite)) return true;
   return LAYER_TYPES.some((type) => {
     const layer = layeredAnim.layers[type];
-    const drawn = layer ? layer.sheetName ?? sheetName(layer.spriteSheet) : null;
+    const drawn = !layer || (type === "armor_weapon" && layer.offHandOnly) ? null : layer.sheetName ?? sheetName(layer.spriteSheet);
     return drawn !== sheetName(sprites?.[LAYER_SPRITE_KEYS[type]]);
   });
 }

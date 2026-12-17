@@ -119,7 +119,8 @@ import { seedSnowCover, setTileSnow } from "./snowcover.ts";
 import { setTileReflect } from "./reflection.ts";
 import { rememberVisit } from "./visitedmaps.ts";
 import { startItemCooldown, refreshHotbarItems, clearItemCooldowns } from "./consumables.ts";
-import { showNotification } from "./notifications.ts";
+import { clearStandingNotifications, showNotification } from "./notifications.ts";
+import { blockedWhileLoggingOut, endLogoutCountdown, isLoggingOut, startLogoutCountdown } from "./logoutcountdown.ts";
 import { updateFriendOnlineStatus } from "./friends.js";
 import loadMap, { isChunkCached } from "./map.ts";
 import {
@@ -368,6 +369,8 @@ function rebuildInventoryGrid() {
 }
 
 function sendRequest(data: any) {
+  // A logout counting down: moves, casts and activities are not sent (logoutcountdown.ts); the server refuses them too.
+  if (blockedWhileLoggingOut(data?.type)) return;
   sentRequests++;
   sendRawFrame(packet.encode(JSON.stringify(data)));
 }
@@ -382,6 +385,17 @@ function sendViewSize() {
 function sendViewSizeSoon() {
   if (viewSizeTimer) clearTimeout(viewSizeTimer);
   viewSizeTimer = setTimeout(sendViewSize, 250);
+}
+
+/** Esc or Cancel during a logout countdown: the server ends it and answers LOGOUT_CANCELLED. */
+function cancelLogout(): void {
+  endLogoutCountdown();
+  sendRequest({ type: "LOGOUT_CANCEL", data: null });
+}
+
+/** A countdown begins standing still: the server stops the walk, and the keys held start no other. */
+function stopMovementForLogout(): void {
+  pressedKeys.clear();
 }
 
 async function leaveForCharacterList(): Promise<void> {
@@ -513,7 +527,7 @@ let snapshotRevision: number | null = null;
 let snapshotApplied: boolean = false;
 let animationUpdateBuffer: Array<{id: string, name: string, data: any, revision: number}> = [];
 let pendingMovements: Array<{id: string, _data: any, revision: number}> = [];
-let pendingSpriteAnimations: Array<{id: string, animationState: string, bodySprite: any, headSprite: any, mountSprite: any, armorHelmetSprite: any, armorShoulderguardsSprite: any, armorNeckSprite: any, armorHandsSprite: any, armorChestSprite: any, armorFeetSprite: any, armorLegsSprite: any, armorWeaponSprite: any, mounted?: boolean}> = [];
+let pendingSpriteAnimations: Array<{id: string, animationState: string, bodySprite: any, headSprite: any, mountSprite: any, armorHelmetSprite: any, armorShoulderguardsSprite: any, armorNeckSprite: any, armorHandsSprite: any, armorChestSprite: any, armorFeetSprite: any, armorLegsSprite: any, armorWeaponSprite: any, armorOffHandWeaponSprite?: any, armorBeltSprite?: any, armorCapeSprite?: any, armorWristguardsSprite?: any, mounted?: boolean}> = [];
 
 const PENDING_PROJECTILE_TTL_MS = 2000;
 const pendingProjectiles: Array<{ data: any; expiresAt: number }> = [];
@@ -1074,6 +1088,11 @@ let lastHandoffDoneMap: string | null = null;
 let lastHandoffDoneStamp: number | null = null;
 /** The WEATHER content applied last: the same content from the node taking over is not applied again. */
 let appliedWeatherKey: string | null = null;
+/** The last weather the node sent (WEATHER, CHANGE_WEATHER): a login sends it before LOAD_MAP, which a reconnect keeps. */
+let lastWeather: any = null;
+/** The map shown (name and version, mapKeyOf): a reconnect to the same one keeps it as it is drawn. */
+let shownMapKey: string | null = null;
+const mapKeyOf = (map: any): string => `${String(map?.name ?? "").replace(/\.json$/i, "")}@${String(map?.mapVersion ?? "")}`;
 /** A resumed handoff is under way or has just finished: the new node's first packets repeat what the client shows. */
 function inHandoffWindow(): boolean {
   return inWindow(handoffResume, lastHandoffDoneStamp, performance.now());
@@ -1719,6 +1738,25 @@ async function handleSocketClose(info: any) {
   }
 }
 
+/** What is on the map, which the node sends again after a LOAD_MAP: creatures, NPCs, nodes, projectiles and zones. */
+function clearMapEntities(): void {
+  if (cache?.pendingPlayers) cache.pendingPlayers.clear();
+  clearCreatures();
+  clearGatherNodes();
+  clearFishing();
+  closeTimingBar();
+  clearFootprints();
+  if (cache?.npcs) cache.npcs = [];
+  if (cache?.projectiles) cache.projectiles = [];
+  cache.activeGroundAoeZones = {};
+  cache.groundAoeCastingPreviews = {};
+  cache.groundTargetingSpell = null;
+  document.body.style.cursor = '';
+}
+
+/** A reconnect logging in again on this page: its LOAD_MAP is quiet (no loading screen, no fade). */
+let reconnectingInPlace = false;
+
 async function attemptReconnect(displayCode: number) {
   // A restart or deploy takes minutes: the client keeps trying for a while (reconnect.ts), not for a fixed count.
   const lostAt = Date.now();
@@ -1734,12 +1772,16 @@ async function attemptReconnect(displayCode: number) {
     await new Promise((resolve) => setTimeout(resolve, reconnectDelay(attempt)));
 
     try {
+      // Back in place: the login comes again on this page, and its map loads without the loading screen (LOAD_MAP).
       (window as any).__suppressLoadingScreen = true;
+      reconnectingInPlace = true;
       await initializeSocket();
       reconnectAttempts = 0;
-      window.location.reload();
+      clearStandingNotifications();
+      showNotification("Reconnected.", true, false);
       return;
     } catch (error) {
+      reconnectingInPlace = false;
       // Retry after the next delay
     }
   }
@@ -1909,7 +1951,7 @@ async function handleLoadPlayersPacket(data: any) {
       if (player) {
         if (typeof anim.mounted === "boolean") player.mounted = anim.mounted;
         try {
-          const { initializeLayeredAnimation, changeLayeredAnimation } = await import('./layeredAnimation.js');
+          const { initializeLayeredAnimation, changeLayeredAnimation, wornExtras } = await import('./layeredAnimation.js');
           let animationState = anim.animationState || 'idle';
           if (animationState.includes('_')) {
             player.lastDirection = animationState.split('_')[1];
@@ -1931,7 +1973,8 @@ async function handleLoadPlayersPacket(data: any) {
               anim.armorFeetSprite || null,
               anim.armorLegsSprite || null,
               anim.armorWeaponSprite || null,
-              animationState
+              animationState,
+              wornExtras(anim)
             );
           } else if (player.layeredAnimation) {
             changeLayeredAnimation(player.layeredAnimation, animationState);
@@ -2218,6 +2261,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       if (!data || !data.weather) return;
       // the snow settled on the world, as the server keeps it (snowcover.ts)
       seedSnowCover(data.snow, performance.now());
+      lastWeather = data;
       if ((window as any).__pendingWeather !== undefined) {
         (window as any).__pendingWeather = data;
         break;
@@ -2236,6 +2280,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     case "CHANGE_WEATHER": {
       if (!data || !data.weather) return;
       seedSnowCover(data.snow, performance.now());
+      lastWeather = data;
       appliedWeatherKey = weatherKey(data);
       if (holdWeather(data)) break;
       // Applied at once: the rain, snow and clouds ease from what is falling to the new weather (weather.ts), so the
@@ -2912,6 +2957,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
               armorFeetSprite: data.armorFeetSprite,
               armorLegsSprite: data.armorLegsSprite,
               armorWeaponSprite: data.armorWeaponSprite,
+              armorOffHandWeaponSprite: data.armorOffHandWeaponSprite, armorBeltSprite: data.armorBeltSprite, armorCapeSprite: data.armorCapeSprite, armorWristguardsSprite: data.armorWristguardsSprite,
               mounted: !!data.mountSprite,
             });
             return;
@@ -2922,7 +2968,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
             // The engine names the mount sheet exactly while the player is mounted: the walk's speed follows it.
             player.mounted = !!data.mountSprite;
             const poseSeen = poseMark(player, data.poseRev);
-            const { initializeLayeredAnimation, changeLayeredAnimation } = await import('./layeredAnimation.js');
+            const { initializeLayeredAnimation, changeLayeredAnimation, wornExtras } = await import('./layeredAnimation.js');
 
             let animationState = sheetPoseState(player, data.poseRev, data.animationState || 'idle');
             if (data.id === cachedPlayerId && gapReports && getHandoffGap()) {
@@ -2954,7 +3000,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
                 data.armorFeetSprite || null,
                 data.armorLegsSprite || null,
                 data.armorWeaponSprite || null,
-                animationState
+                animationState,
+                wornExtras(data)
               );
             } else {
 
@@ -3065,6 +3112,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
               armorFeetSprite: animationData.armorFeetSprite,
               armorLegsSprite: animationData.armorLegsSprite,
               armorWeaponSprite: animationData.armorWeaponSprite,
+              armorOffHandWeaponSprite: animationData.armorOffHandWeaponSprite, armorBeltSprite: animationData.armorBeltSprite, armorCapeSprite: animationData.armorCapeSprite, armorWristguardsSprite: animationData.armorWristguardsSprite,
             });
             continue;
           }
@@ -3072,7 +3120,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           if (targetPlayer) {
 
             const poseSeen = poseMark(targetPlayer, animationData.poseRev);
-            const { initializeLayeredAnimation, changeLayeredAnimation } = await import('./layeredAnimation.js');
+            const { initializeLayeredAnimation, changeLayeredAnimation, wornExtras } = await import('./layeredAnimation.js');
 
             let animationState = sheetPoseState(targetPlayer, animationData.poseRev, animationData.animationState || 'idle');
 
@@ -3099,7 +3147,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
                 animationData.armorFeetSprite || null,
                 animationData.armorLegsSprite || null,
                 animationData.armorWeaponSprite || null,
-                animationState
+                animationState,
+                wornExtras(animationData)
               );
             } else {
 
@@ -3197,7 +3246,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           }
           // Re-initialize layered animation for the self-player to ensure armor layers are loaded
           if (data.id === cachedPlayerId && selfSpawn.rebuild) {
-            const { initializeLayeredAnimation, changeLayeredAnimation } = await import('./layeredAnimation.js');
+            const { initializeLayeredAnimation, changeLayeredAnimation, wornExtras } = await import('./layeredAnimation.js');
             const poseSeen = poseMark(existingByUsername);
             try {
               existingByUsername.layeredAnimation = await initializeLayeredAnimation(
@@ -3212,7 +3261,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
                 data.spriteData.armorFeetSprite || null,
                 data.spriteData.armorLegsSprite || null,
                 data.spriteData.armorWeaponSprite || null,
-                selfSpawn.keepPose || data.spriteData.animationState || 'idle'
+                selfSpawn.keepPose || data.spriteData.animationState || 'idle',
+                wornExtras(data.spriteData)
               );
               // Right after a handoff the pose from before the rebuild stands; a pose that arrived meanwhile wins.
               await reapplyPose(existingByUsername, poseSeen, changeLayeredAnimation);
@@ -4057,6 +4107,39 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "LOAD_MAP":
       {
+        // A reconnect (attemptReconnect) logs in again: its LOAD_MAP is quiet, and to the map already drawn it keeps the
+        // map, its chunks, the camera and the weather the login sent just before it (only what is on the map is sent again).
+        const quiet = reconnectingInPlace;
+        reconnectingInPlace = false;
+        const stay = quiet && loaded && !!window.mapData && shownMapKey === mapKeyOf(data);
+        if (stay) {
+          const kept = window.mapData as any;
+          for (const key of ["warps", "graveyards", "chests", "dungeonPortals", "summoningStones"]) kept[key] = data?.[key] ?? null;
+          kept.spawnX = data?.spawnX || 0;
+          kept.spawnY = data?.spawnY || 0;
+          // The node took the login, as below: the switches that led here were not a loop.
+          lastHandoffDoneAt = null;
+          lastHandoffDoneStamp = null;
+          clearSwitches();
+          endHandoffGap();
+          cancelKeptWalk();
+          requestClusterRefresh();
+          cancelHandoffSweep();
+          hideReviveOfferPopup();
+          loaded = false;
+          movementAllowed = false;
+          selfPlayerSpriteLoaded = false;
+          snapshotApplied = false;
+          clearMapEntities();
+          const { loadingScreen } = await import('./ui.js');
+          if (loadingScreen) loadingScreen.style.display = 'none';
+          (window as any).__suppressLoadingScreen = true;
+          loaded = true;
+          requestWakeLock();
+          (window as any).__firstFrameRendered = false;
+          hideLoadingScreen();
+          break;
+        }
         // A player by a portal walks on into it, and is not drawn until the next map is shown (portaltransit.ts). That
         // walk is seen to its end, into the portal's opening, before the last map goes.
         const { transit } = await import("./portaltransit.js");
@@ -4106,7 +4189,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         const teWasActive = te?.isActive;
 
         if (isTransition) {
-          (window as any).__pendingWeather = null;
+          // A reconnect's login sent the weather before this LOAD_MAP: it is applied with the self spawn, as a warp's is.
+          (window as any).__pendingWeather = quiet ? lastWeather : null;
           appliedWeatherKey = null;
 
           const mapName = data?.name || '';
@@ -4149,11 +4233,14 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           cached += cacheResults.filter(Boolean).length;
           const mostChunksCached = cached > 0;
           const hasWorld = data?.hasWeather === true;
-          const useBlackFade = !hasWorld && mostChunksCached;
+          // A reconnect to another map loads it in place: no loading screen and no fade (attemptReconnect).
+          const useBlackFade = quiet || (!hasWorld && mostChunksCached);
 
           const { weatherCanvas, weatherCtx, loadingScreen } = await import('./ui.js');
 
-          if (useBlackFade) {
+          if (quiet) {
+            if (loadingScreen) loadingScreen.style.display = 'none';
+          } else if (useBlackFade) {
             if (loadingScreen) loadingScreen.style.display = 'none';
 
             const blackOverlay = document.createElement('div');
@@ -4175,18 +4262,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           setStormAmbience(false);
           setDarknessAmbience(false);
 
-          if (cache?.pendingPlayers) cache.pendingPlayers.clear();
-          clearCreatures();
-          clearGatherNodes();
-          clearFishing();
-          closeTimingBar();
-          clearFootprints();
-          if (cache?.npcs) cache.npcs = [];
-          if (cache?.projectiles) cache.projectiles = [];
-          cache.activeGroundAoeZones = {};
-          cache.groundAoeCastingPreviews = {};
-          cache.groundTargetingSpell = null;
-          document.body.style.cursor = '';
+          clearMapEntities();
 
           const { resetCameraInitialized } = await import('./renderer.js');
           resetCameraInitialized();
@@ -4202,6 +4278,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         import("./skeletons.js").then((m) => m.clearSkeletons());
         hideReviveOfferPopup();
         loaded = await loadMap(data);
+        shownMapKey = loaded ? mapKeyOf(data) : null;
         // NPCs sent ahead for this map while nearing its warp (held by addStreamedNpc)
         if (loaded) applyPreloadedNpcs();
         // The player faces the way the server puts them (down, out of a portal) from the first frame there, not the
@@ -4317,6 +4394,28 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         sessionStorage.setItem("chatDecryptionKey", chatDecryptionKey);
       }
       break;
+    // Log Out and Switch Character away from an inn count down (engine socket/logoutflow.ts).
+    case "LOGOUT_COUNTDOWN": {
+      stopMovementForLogout();
+      startLogoutCountdown(data?.mode === "character" ? "character" : "logout", Number(data?.seconds) || 0, cancelLogout);
+      break;
+    }
+    case "LOGOUT_CANCELLED": {
+      endLogoutCountdown();
+      break;
+    }
+    // The logout happens: the node closes the connection next, which is not a lost connection.
+    case "LOGOUT_DONE": {
+      endLogoutCountdown();
+      if (data?.mode === "character") {
+        void leaveForCharacterList();
+      } else {
+        closeHandled = true;
+        transportReady = false;
+        window.location.href = "/";
+      }
+      break;
+    }
     case "LOGIN_FAILED":
       {
         window.location.href = "/";
@@ -5491,12 +5590,12 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         setFarPartyTarget(inParty && !loaded ? data : null);
         const s = data.sprites;
         if (inParty && !loaded && s && (s.bodySprite || s.headSprite)) {
-          const { initializeLayeredAnimation } = await import('./layeredAnimation.js');
+          const { initializeLayeredAnimation, wornExtras } = await import('./layeredAnimation.js');
           const anim = await initializeLayeredAnimation(
             s.mountSprite || null, s.bodySprite || null, s.headSprite || null, s.armorHelmetSprite || null,
             s.armorShoulderguardsSprite || null, s.armorNeckSprite || null, s.armorHandsSprite || null,
             s.armorChestSprite || null, s.armorFeetSprite || null, s.armorLegsSprite || null,
-            s.armorWeaponSprite || null, s.animationState || 'idle_down'
+            s.armorWeaponSprite || null, s.animationState || 'idle_down', wornExtras(s)
           );
           setFarPartyTargetAnim(data.id, anim);
         }
@@ -6297,6 +6396,7 @@ function getIsLoaded() {
 }
 
 function getMovementAllowed() {
+  if (isLoggingOut()) return false;
   return movementAllowed && !cutsceneHoldsInput();
 }
 

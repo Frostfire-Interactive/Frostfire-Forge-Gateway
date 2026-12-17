@@ -15,6 +15,7 @@ import { inventoryUI, spellBookUI, friendsListUI, pauseMenu, menuElements, guild
 import { screenToWorld } from "./worldzoom.js";
 import { closeProfessions, isProfessionsOpen, toggleProfessions } from "./professions.js";
 import { closeAchievements, isAchievementsOpen, toggleAchievements } from "./achievements.js";
+import { endLogoutCountdown, isLoggingOut } from "./logoutcountdown.js";
 let userHasInteracted: boolean = false;
 let lastSentDirection = "";
 let stickDirection = "";
@@ -312,6 +313,13 @@ function clearKeyCooldown(key: string) {
 function handleEscapeKey() {
   stopMovement();
   chatInput.blur();
+
+  // A logout counting down: Esc cancels it, before anything else (logoutcountdown.ts).
+  if (isLoggingOut()) {
+    endLogoutCountdown();
+    sendRequest({ type: "LOGOUT_CANCEL", data: null });
+    return;
+  }
 
   if (isWorldMapOpen()) {
     closeWorldMap();

@@ -1,4 +1,4 @@
-import { sendRequest, sendViewSizeSoon, leaveForCharacterList, getIsLoaded, getMovementAllowed, cachedPlayerId, itemsByName, showNotification } from "./socket.js";
+import { sendRequest, sendViewSizeSoon, getIsLoaded, getMovementAllowed, cachedPlayerId, itemsByName, showNotification } from "./socket.js";
 import { teleportsHome } from "./consumables.js";
 import { isSelfDead, isSelfActionLocked, isSelfGhost, showGraveyardOfferPopup } from "./death.js";
 import { spiritHealerAt } from "./spirithealer.js";
@@ -657,8 +657,10 @@ profileButton?.addEventListener("click", () => {
 
 // Saves like Logout but sends DISCONNECT, which keeps the web login (LOGOUT clears the token); then the character list.
 const changeCharacterButton = document.getElementById("pause-menu-action-change-character") as HTMLButtonElement | null;
+// Away from an inn the server counts down first (LOGOUT_COUNTDOWN); it answers LOGOUT_DONE when the player may go.
 changeCharacterButton?.addEventListener("click", () => {
-  void leaveForCharacterList();
+  pauseMenu.style.display = "none";
+  sendRequest({ type: "DISCONNECT", data: null });
 });
 
 if (profileButton || changeCharacterButton) {
@@ -674,11 +676,12 @@ if (profileButton || changeCharacterButton) {
 document
   .getElementById("pause-menu-action-exit")
   ?.addEventListener("click", () => {
+    // Away from an inn the server counts down first; LOGOUT_DONE takes the player to the start page (socket.ts).
+    pauseMenu.style.display = "none";
     sendRequest({
       type: "LOGOUT",
-          data: null,
+      data: null,
     });
-    window.location.href = "/";
   });
 
 document

@@ -1,6 +1,6 @@
 import Cache from "./cache.js";
 import { cachedPlayerId } from "./socket.js";
-import { initializeLayeredAnimation, updateLayeredAnimation, getVisibleLayersSorted } from "./layeredAnimation.js";
+import { initializeLayeredAnimation, updateLayeredAnimation, getVisibleLayersSorted, wornExtras } from "./layeredAnimation.js";
 
 // Character sheet player preview: a dedicated idle LayeredAnimation built
 // from the current player's spriteData (live equipment), drawn onto
@@ -49,7 +49,12 @@ function templatesFromLiveAnim(live: any): any | null {
     armorChestSprite: L.armor_chest?.spriteSheet ?? null,
     armorFeetSprite: L.armor_feet?.spriteSheet ?? null,
     armorLegsSprite: L.armor_legs?.spriteSheet ?? null,
-    armorWeaponSprite: L.armor_weapon?.spriteSheet ?? null,
+    // The weapon layer carries the off hand item too; alone, the layer's own sheet is the off hand's (layeredAnimation.ts).
+    armorWeaponSprite: L.armor_weapon?.offHandOnly ? null : L.armor_weapon?.spriteSheet ?? null,
+    armorOffHandWeaponSprite: (L.armor_weapon?.offHandOnly ? L.armor_weapon.spriteSheet : L.armor_weapon?.offHand?.spriteSheet) ?? null,
+    armorBeltSprite: L.armor_belt?.spriteSheet ?? null,
+    armorCapeSprite: L.armor_cape?.spriteSheet ?? null,
+    armorWristguardsSprite: L.armor_wristguards?.spriteSheet ?? null,
   };
 }
 
@@ -68,7 +73,8 @@ async function rebuild(spriteData: any, key: any): Promise<void> {
       spriteData.armorFeetSprite || null,
       spriteData.armorLegsSprite || null,
       spriteData.armorWeaponSprite || null,
-      "idle"
+      "idle",
+      wornExtras(spriteData)
     );
     buildInFlight = false;
     if (token !== buildToken || rafId === null) return;
@@ -190,6 +196,10 @@ const SPRITE_FIELDS = [
   "armorFeetSprite",
   "armorLegsSprite",
   "armorWeaponSprite",
+  "armorOffHandWeaponSprite",
+  "armorBeltSprite",
+  "armorCapeSprite",
+  "armorWristguardsSprite",
 ] as const;
 
 export function noteSelfSpritesChanged(sprites: any): void {

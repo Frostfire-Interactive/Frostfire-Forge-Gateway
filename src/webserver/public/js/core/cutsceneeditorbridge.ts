@@ -37,11 +37,12 @@ const SHORTCUTS = [
 ];
 
 const NAME_RULE = /^[A-Za-z0-9 _-]+$/;
-const SLOTS = ["body", "head", "helmet", "shoulderguards", "neck", "hands", "chest", "feet", "legs", "weapon"] as const;
+const SLOTS = ["body", "head", "helmet", "shoulderguards", "neck", "hands", "chest", "feet", "legs", "weapon", "off_hand_weapon", "belt", "cape", "wristguards"] as const;
 /** What is worn over the body and head, in the NPC editor's words. */
 const WORN: Array<{ slot: (typeof SLOTS)[number]; label: string }> = [
   { slot: "helmet", label: "Helmet" }, { slot: "shoulderguards", label: "Shoulders" }, { slot: "neck", label: "Neck" }, { slot: "hands", label: "Gloves" },
   { slot: "chest", label: "Chest" }, { slot: "feet", label: "Boots" }, { slot: "legs", label: "Pants" }, { slot: "weapon", label: "Weapon" },
+  { slot: "off_hand_weapon", label: "Off Hand" }, { slot: "belt", label: "Belt" }, { slot: "cape", label: "Cape" }, { slot: "wristguards", label: "Wristguards" },
 ];
 const DRAWN_AS: Option[] = [{ value: "animated", label: "Animated" }, { value: "static", label: "Still image" }];
 const DRAWN_HOW: Record<string, string> = {
@@ -1267,7 +1268,7 @@ class CutsceneEditorBridge {
   private setLook(actor: Actor, kind: Look["kind"]): void {
     if (kind === "npc") actor.look = { kind, npcId: this.npcHere()?.id ?? 0 };
     else if (kind === "viewer") actor.look = { kind };
-    else actor.look = { kind, sprite_type: "animated", body: null, head: null, helmet: null, shoulderguards: null, neck: null, hands: null, chest: null, feet: null, legs: null, weapon: null };
+    else actor.look = { kind, sprite_type: "animated", body: null, head: null, helmet: null, shoulderguards: null, neck: null, hands: null, chest: null, feet: null, legs: null, weapon: null, off_hand_weapon: null, belt: null, cape: null, wristguards: null };
     this.rebuilt();
   }
 

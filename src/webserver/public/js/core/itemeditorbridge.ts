@@ -10,12 +10,12 @@ const BINDING_CHOICES = [{ value: "none", label: "Does not bind" }, { value: "so
 const DEFAULT_QUALITIES = ["common", "uncommon", "rare", "epic", "legendary"];
 const DEFAULT_SLOTS = [
   "helmet", "necklace", "shoulderguards", "cape", "chestplate", "wristguards", "gloves",
-  "belt", "pants", "boots", "ring_1", "ring_2", "trinket_1", "trinket_2", "weapon", "bag",
+  "belt", "pants", "boots", "ring_1", "ring_2", "trinket_1", "trinket_2", "weapon", "off_hand_weapon", "bag",
 ];
 /** The slots whose item is drawn on its wearer, and the sprite sheet slot its sheet is picked from. */
 const DEFAULT_DRAWN_SLOTS: Record<string, string> = {
   helmet: "helmet", shoulderguards: "shoulderguards", necklace: "neck", gloves: "hands",
-  chestplate: "chest", boots: "feet", pants: "legs", weapon: "weapon",
+  chestplate: "chest", boots: "feet", pants: "legs", weapon: "weapon", off_hand_weapon: "off_hand_weapon", belt: "belt", cape: "cape", wristguards: "wristguards",
 };
 
 const TABS = [

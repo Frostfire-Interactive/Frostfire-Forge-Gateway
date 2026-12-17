@@ -250,7 +250,8 @@ async function reinitNpcSprite(npc: any) {
         layers.feet || null,
         layers.legs || null,
         layers.weapon || null,
-        `idle_${npc.direction || 'down'}`
+        `idle_${npc.direction || 'down'}`,
+        { armorOffHandWeaponSprite: layers.offHandWeapon || null, armorBeltSprite: layers.belt || null, armorCapeSprite: layers.cape || null, armorWristguardsSprite: layers.wristguards || null }
       );
       if (npc.spriteLoad === load) npc.layeredAnimation = anim;
     } else if (npc.sprite_type === 'static' && layers?.body?.imageUrl) {

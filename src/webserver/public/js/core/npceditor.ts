@@ -18,6 +18,7 @@ const EDITOR_HEIGHT = 820;
 const SPRITE_KEYS = [
   "sprite_type", "sprite_body", "sprite_head", "sprite_helmet", "sprite_shoulderguards",
   "sprite_neck", "sprite_hands", "sprite_chest", "sprite_feet", "sprite_legs", "sprite_weapon",
+  "sprite_off_hand_weapon", "sprite_belt", "sprite_cape", "sprite_wristguards",
   "sound_npc", "sound", "sound_radius",
 ];
 /** What a sound NPC plays and how far, as the editor sends it: shown and heard in the world at once. */
@@ -648,6 +649,7 @@ class NpcEditor {
       sprite_body: null, sprite_head: null, sprite_helmet: null,
       sprite_shoulderguards: null, sprite_neck: null, sprite_hands: null,
       sprite_chest: null, sprite_feet: null, sprite_legs: null, sprite_weapon: null,
+      sprite_off_hand_weapon: null, sprite_belt: null, sprite_cape: null, sprite_wristguards: null,
       name: null,
       subname: null,
     };

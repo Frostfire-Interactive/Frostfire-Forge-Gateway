@@ -145,6 +145,9 @@ declare interface LayeredAnimation {
     armor_feet: Nullable<AnimationLayer>;
     armor_legs: Nullable<AnimationLayer>;
     armor_weapon: Nullable<AnimationLayer>;
+    armor_belt?: Nullable<AnimationLayer>;
+    armor_cape?: Nullable<AnimationLayer>;
+    armor_wristguards?: Nullable<AnimationLayer>;
   };
   currentAnimationName: string;
   _animAppliedAt?: number;
@@ -229,7 +232,7 @@ declare interface SpriteSheetTemplate {
 }
 
 declare interface AnimationLayer {
-  type: 'mount' | 'body' | 'head' | 'armor_helmet' | 'armor_shoulderguards' | 'armor_neck' | 'armor_hands' | 'armor_chest' | 'armor_feet' | 'armor_legs' | 'armor_weapon';
+  type: 'mount' | 'body' | 'head' | 'armor_helmet' | 'armor_shoulderguards' | 'armor_neck' | 'armor_hands' | 'armor_chest' | 'armor_feet' | 'armor_legs' | 'armor_weapon' | 'armor_belt' | 'armor_cape' | 'armor_wristguards';
   spriteSheet: Nullable<SpriteSheetTemplate>;
   /** The sheet the server named for this layer; a worn item's template carries a shared base name (layersheets.ts). */
   sheetName?: Nullable<string>;
@@ -238,6 +241,12 @@ declare interface AnimationLayer {
   lastFrameTime: number;
   zIndex: number;
   visible: boolean;
+  /** On the weapon layer: the off hand item (a shield), drawn in the weapon's place just under it. */
+  offHand?: Nullable<AnimationLayer>;
+  /** On the weapon layer: no weapon is worn, and the layer's own sheet is the off hand item. */
+  offHandOnly?: boolean;
+  /** On the off hand item's layer: the sheet the server named for it (layersheets.ts). */
+  offHandSheetName?: Nullable<string>;
 }
 
 declare interface SpriteSheetCache {

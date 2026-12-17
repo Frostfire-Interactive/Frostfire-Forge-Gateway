@@ -32,6 +32,10 @@ const WORN: Array<{ key: string; label: string; slot: string }> = [
   { key: "sprite_feet", label: "Boots", slot: "feet" },
   { key: "sprite_legs", label: "Pants", slot: "legs" },
   { key: "sprite_weapon", label: "Weapon", slot: "weapon" },
+  { key: "sprite_off_hand_weapon", label: "Off Hand", slot: "off_hand_weapon" },
+  { key: "sprite_belt", label: "Belt", slot: "belt" },
+  { key: "sprite_cape", label: "Cape", slot: "cape" },
+  { key: "sprite_wristguards", label: "Wristguards", slot: "wristguards" },
 ];
 /** How far a new sound NPC is heard, and the least and most it can be (the server's limit), in pixels. */
 const SOUND_RADIUS = 256, SOUND_RADIUS_MIN = 16, SOUND_RADIUS_MAX = 2048;
@@ -984,6 +988,10 @@ class NpcEditorBridge {
       sprite_feet: d?.sprite_feet ?? null,
       sprite_legs: d?.sprite_legs ?? null,
       sprite_weapon: d?.sprite_weapon ?? null,
+      sprite_off_hand_weapon: d?.sprite_off_hand_weapon ?? null,
+      sprite_belt: d?.sprite_belt ?? null,
+      sprite_cape: d?.sprite_cape ?? null,
+      sprite_wristguards: d?.sprite_wristguards ?? null,
       sound_npc: sound,
       sound: sound ? text(d?.sound) : null,
       sound_radius: sound ? radiusOf(d?.sound_radius) : 0,
@@ -995,6 +1003,7 @@ class NpcEditorBridge {
         questsGiven: [], questsEnded: [], vendor_items: [], particles: [],
         sprite_type: "none", sprite_body: null, sprite_head: null, sprite_helmet: null, sprite_shoulderguards: null,
         sprite_neck: null, sprite_hands: null, sprite_chest: null, sprite_feet: null, sprite_legs: null, sprite_weapon: null,
+        sprite_off_hand_weapon: null, sprite_belt: null, sprite_cape: null, sprite_wristguards: null,
       });
     }
     return data;

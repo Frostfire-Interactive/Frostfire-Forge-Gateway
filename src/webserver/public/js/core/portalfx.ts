@@ -222,7 +222,7 @@ async function dress(f: PeekFigure): Promise<void> {
     const anim = await layered.initializeLayeredAnimation(
       look.mountSprite || null, look.bodySprite || null, look.headSprite || null, look.armorHelmetSprite || null,
       look.armorShoulderguardsSprite || null, look.armorNeckSprite || null, look.armorHandsSprite || null, look.armorChestSprite || null,
-      look.armorFeetSprite || null, look.armorLegsSprite || null, look.armorWeaponSprite || null, pose);
+      look.armorFeetSprite || null, look.armorLegsSprite || null, look.armorWeaponSprite || null, pose, layered.wornExtras(look));
     if (f.look !== look) return;
     f.anim = anim;
     f.pose = pose;

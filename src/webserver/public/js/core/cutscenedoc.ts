@@ -12,7 +12,7 @@ export interface Settings {
 export type Look =
   | { kind: "npc"; npcId: number }
   | { kind: "viewer" }
-  | { kind: "layers"; sprite_type: "animated" | "static"; body: string | null; head: string | null; helmet: string | null; shoulderguards: string | null; neck: string | null; hands: string | null; chest: string | null; feet: string | null; legs: string | null; weapon: string | null };
+  | { kind: "layers"; sprite_type: "animated" | "static"; body: string | null; head: string | null; helmet: string | null; shoulderguards: string | null; neck: string | null; hands: string | null; chest: string | null; feet: string | null; legs: string | null; weapon: string | null; off_hand_weapon?: string | null; belt?: string | null; cape?: string | null; wristguards?: string | null };
 
 export interface Actor {
   id: string; name: string; showName: boolean; look: Look;
