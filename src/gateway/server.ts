@@ -3,7 +3,9 @@ import query from "../controllers/sqldatabase";
 import player from "../systems/player";
 import { brandHtmlText } from "../modules/branding";
 import crypto from "crypto";
-import { BlockRoutes, handleBlocks, handleRoute, liveNodesOf } from "./blockroute";
+import { BlockRoutes, handleBlocks, handleRoute, liveNodesOf, regionReady } from "./blockroute";
+import { LoginQueue, loginQueueSettings } from "./loginqueue";
+import { handleLoginTurn, handleLoginsDone } from "./loginqueueroutes";
 import { hiddenOf, shownConnections } from "./onlinecount";
 
 const httpPort = parseInt(process.env.GATEWAY_PORT || "9999");
@@ -39,6 +41,16 @@ const blockRoutes = new BlockRoutes();
 function liveNodeIds(regionId: string): Set<string> {
   return liveNodesOf(gameServers.values(), regionId, Date.now(), config.serverTimeout);
 }
+
+// Each node takes only so many logins at a time; the rest wait in that node's line (loginqueue.ts).
+// No login is let in on a realm until all its nodes are up (regionReady): they wait in line.
+const loginQueue = new LoginQueue(
+  loginQueueSettings,
+  (realm, node) => liveNodeIds(realm).has(node),
+  undefined,
+  (realm) => regionReady(gameServers.values(), realm, Date.now(), config.serverTimeout),
+);
+setInterval(() => loginQueue.sweep(), 1000);
 
 const clientSessions: Map<string, ClientSession> = new Map();
 
@@ -307,7 +319,7 @@ const serverConfig: any = {
     if (url.pathname === "/register" && req.method === "POST") {
       try {
         const body = await req.json();
-        const { id, host, publicHost, port, wtPort, wtEnabled, useSSL, maxConnections, authKey, description, whitelisted, pvp, nodeId, regionId } = body;
+        const { id, host, publicHost, port, wtPort, wtEnabled, useSSL, maxConnections, authKey, description, whitelisted, pvp, nodeId, regionId, clusterReady } = body;
 
         if (!isValidAuthKey(authKey)) {
           console.warn(`[Gateway] Registration attempt with invalid auth key from ${host}`);
@@ -346,6 +358,7 @@ const serverConfig: any = {
         // Sent by game servers in cluster mode only.
         if (typeof nodeId === "string" && nodeId) server.nodeId = nodeId;
         if (typeof regionId === "string" && regionId) server.regionId = regionId;
+        if (typeof clusterReady === "boolean") server.clusterReady = clusterReady;
 
         // The first node back into a region whose other nodes are gone starts its block owners again.
         blockRoutes.dropRegionIfAlone(server.regionId, id, gameServers.values(), Date.now(), config.serverTimeout);
@@ -371,7 +384,7 @@ const serverConfig: any = {
     if (url.pathname === "/heartbeat" && req.method === "POST") {
       try {
         const body = await req.json();
-        const { id, activeConnections, hiddenConnections, cpuUsage, ramUsage, authKey, rtt, whitelisted } = body;
+        const { id, activeConnections, hiddenConnections, cpuUsage, ramUsage, authKey, rtt, whitelisted, clusterReady } = body;
 
         if (!isValidAuthKey(authKey)) {
           return new Response(JSON.stringify({ error: "Invalid authentication key" }), {
@@ -392,6 +405,8 @@ const serverConfig: any = {
 
           // A realm's whitelist can be switched while it runs; older game servers do not send it here.
           if (typeof whitelisted === "boolean") server.whitelisted = whitelisted;
+          // Cluster mode: whether the region's nodes are all up (the login queue holds the realm until they are).
+          if (typeof clusterReady === "boolean") server.clusterReady = clusterReady;
 
           if (rtt !== undefined) {
             server.latency = Math.round(rtt / 2);
@@ -425,6 +440,16 @@ const serverConfig: any = {
     // Which live node of a region owns a point of a map (the webserver asks, with the key in a header).
     if (url.pathname === "/route" && req.method === "GET") {
       return handleRoute({ routes: blockRoutes, isValidAuthKey, liveNodes: liveNodeIds }, req);
+    }
+
+    // A page's turn in the login queue (the webserver asks, as the page asks for its connection token).
+    if (url.pathname === "/login-turn" && req.method === "POST") {
+      return handleLoginTurn({ queue: loginQueue, isValidAuthKey }, req);
+    }
+
+    // The logins an engine finished: their places go to the next players in line.
+    if (url.pathname === "/logins-done" && req.method === "POST") {
+      return handleLoginsDone({ queue: loginQueue, isValidAuthKey }, req);
     }
 
     if (url.pathname === "/unregister" && req.method === "POST") {

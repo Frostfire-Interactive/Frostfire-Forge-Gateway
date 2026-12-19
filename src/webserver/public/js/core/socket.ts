@@ -1,8 +1,11 @@
 import { config } from "../web/global.js";
+import { QUEUE_ASK_MS, queueHint } from "./loginqueuetext.js";
 const version = config?.VERSION;
 import "./events.ts";
 import pako from "../libs/pako.js";
 import packet from "./packetencoder.ts";
+import { netStats, pingMeter } from "./netstats.js";
+import { setPingSender } from "./netmenu.js";
 import Cache from "./cache.ts";
 import { updateTime, setHasWeather, setStormAmbience, setDarknessAmbience } from "./ambience.ts";
 import { startCutscene, stopCutscene, holdWeather, repeatCutsceneState } from "./cutscene.js";
@@ -16,6 +19,7 @@ import { setupItemTooltip, removeItemTooltip, hideItemTooltip, setupSpellTooltip
 import { BIND_CONFIRM, equipData, needsBindConfirm, rowOf } from "./inventoryrows.ts";
 import { confirmDialog } from "./toolkit.js";
 import { startPersistentSpellCooldown } from "./ui.js";
+import { selfPrediction, moveData as numberedMove, takesUnnumbered } from "./selfpredict.ts";
 import { sampleTime, pushSample, pushEcho, setServerTickRate, noteBatch, seedSamples, resetClockEpoch, lastRenderTime, renderHeadroom, getClockOffset, getTickMs, TELEPORT_PX } from "./movementsmoothing.ts";
 import { renderMessageParts } from "./itemlinks.ts";
 import { keepReconnecting, reconnectDelay } from "./reconnect.ts";
@@ -139,7 +143,6 @@ import {
   autoLootCheckbox,
   epilepsyCheckbox,
   statUI,
-  packetsSentReceived,
   onlinecount,
   progressBarContainer,
   inventoryGrid,
@@ -193,6 +196,7 @@ import { hasDesktopHost, reportRealm } from "./desktophost.js";
 import { zonesOfKind } from "./zonelogic.js";
 import { widestView } from "./worldzoom.js";
 import { sameName } from "./names.js";
+import { heldMapHashes, wholeLoadMap } from "./mapmeta.js";
 
 let socket: WebTransport;
 let streamWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
@@ -255,8 +259,6 @@ async function buildWebTransportOptions(server: any): Promise<any> {
   return { serverCertificateHashes: [{ algorithm: "sha-256", value: base64ToBytes(hash) }] };
 }
 
-let sentRequests: number = 0,
-  receivedResponses: number = 0;
 
 let lastInventorySlotCount = 25;
 
@@ -371,8 +373,16 @@ function rebuildInventoryGrid() {
 function sendRequest(data: any) {
   // A logout counting down: moves, casts and activities are not sent (logoutcountdown.ts); the server refuses them too.
   if (blockedWhileLoggingOut(data?.type)) return;
-  sentRequests++;
-  sendRawFrame(packet.encode(JSON.stringify(data)));
+  // Every walk input is numbered while the walk is played here (selfpredict.ts), whichever part of the game sends it
+  // (keys, the stick, a stop on chat focus or a stealth change, the handoff): the walk here follows it too.
+  if (data?.type === "MOVEXY" && typeof data.data === "string" && selfPrediction.active) {
+    const self = Array.from(cache.players).find((player: any) => player.id === cachedPlayerId);
+    data = { ...data, data: numberedMove(data.data, performance.now(), self) };
+  }
+  const encoded = packet.encode(JSON.stringify(data));
+  // What is sent, by size, for the network overlay (F3, netstats.ts).
+  netStats.sent(encoded.byteLength);
+  sendRawFrame(encoded);
 }
 
 /** The view's size, so the server sends creatures from past its edges and they come and go off screen. */
@@ -798,17 +808,34 @@ async function connectThroughGateway(): Promise<WebTransport | undefined> {
   try {
     // The realm picked at realm selection: a ticket for a cluster realm is bound to one of its nodes.
     const realm = localStorage.getItem('selectedServerId');
-    const tokenResponse = await fetch(realm ? `/api/gateway/connection-token?realm=${encodeURIComponent(realm)}` : '/api/gateway/connection-token');
-    if (!tokenResponse.ok) {
-      // A realm that locks Log In to subscribers: the character page says so.
-      if (tokenResponse.status === 403 && (await tokenResponse.json().catch(() => null))?.subscription) {
-        subscriptionRequired = true;
-        window.location.href = '/character';
-        return undefined;
+    const tokenUrl = realm ? `/api/gateway/connection-token?realm=${encodeURIComponent(realm)}` : '/api/gateway/connection-token';
+    for (;;) {
+      const tokenResponse = await fetch(tokenUrl);
+      if (!tokenResponse.ok) {
+        // A realm that locks Log In to subscribers: the character page says so.
+        if (tokenResponse.status === 403 && (await tokenResponse.json().catch(() => null))?.subscription) {
+          subscriptionRequired = true;
+          window.location.href = '/character';
+          return undefined;
+        }
+        throw new Error('Failed to obtain connection token from gateway');
       }
-      throw new Error('Failed to obtain connection token from gateway');
+      const answer = await tokenResponse.json();
+      // The node takes only so many logins at a time (the gateway's login queue): the page waits its turn, asking every
+      // second, which also keeps its place.
+      if (answer?.queued === true) {
+        const { setLoadingEyebrow, setLoadingHint } = await import('./ui.js');
+        setLoadingEyebrow("In queue");
+        setLoadingHint(queueHint(Number(answer.position), Number(answer.waiting), answer.etaSeconds ?? null, answer.starting === true));
+        await new Promise((resolve) => setTimeout(resolve, QUEUE_ASK_MS));
+        continue;
+      }
+      const { setLoadingEyebrow, setLoadingHint } = await import('./ui.js');
+      setLoadingEyebrow("Loading");
+      setLoadingHint("Connecting to the server");
+      connectionToken = answer;
+      break;
     }
-    connectionToken = await tokenResponse.json();
   } catch (error) {
     console.error("Error obtaining connection token:", error);
   }
@@ -1048,7 +1075,8 @@ function sendLogin() {
     ? (gapLog.started ? gapLog.report() : { segments: [], held: gapDirection(pressedKeys, getStickDirection()) })
     : null;
   sendRequest({ type: "LOGIN", data: null });
-  sendRequest({ type: "AUTH", data: sessionToken, language, ...(gap ? { gap } : {}) });
+  // The maps this page keeps (mapmeta.ts): one the node finds unchanged comes as its spawn only.
+  sendRequest({ type: "AUTH", data: sessionToken, language, mapMeta: heldMapHashes(), ...(gap ? { gap } : {}) });
   sendViewSize();
   gapSeq = 0;
   if (gap && gapUpdates) gapSentHeld = gap.held;
@@ -1527,7 +1555,7 @@ function stayAfterHandoffBegin(at: any) {
     self.moveSamples = seedSamples(x, y, performance.now());
     if (predicting && shown) startEase(self, shown, { x, y }, performance.now());
     else self.handoffWalk = undefined;
-    positionText.innerText = `Position: ${x}, ${y}`;
+    positionText.textContent = `${x}, ${y}`;
   }
   movementAllowed = true;
 }
@@ -1590,8 +1618,13 @@ function settleHandoff(data: any) {
       self.lastDirection = direction;
     }
     self.lastServerUpdate = performance.now();
-    positionText.innerText = `Position: ${x}, ${y}`;
+    positionText.textContent = `${x}, ${y}`;
     if (!keep && predicting && shown && !stopFrom) startEase(self, shown, { x, y }, performance.now());
+    // The walk played here through the gap: the new node's point is taken (eased) when standing, or when it is a jump;
+    // a walk going on is checked by its numbered answers.
+    if (selfPrediction.active && (!selfPrediction.walking() || Math.hypot(x - selfPrediction.x, y - selfPrediction.y) > TELEPORT_PX)) {
+      selfPrediction.place(x, y, performance.now());
+    }
   }
   movementAllowed = true;
   const send = doneSend({
@@ -1873,7 +1906,7 @@ async function handleLoadPlayersPacket(data: any) {
             player.lastDirection = movement._data.dr;
           }
           if (movement.id === cachedPlayerId) {
-            positionText.innerText = `Position: ${player.position.x}, ${player.position.y}`;
+            positionText.textContent = `${player.position.x}, ${player.position.y}`;
           }
         }
       }
@@ -2057,6 +2090,7 @@ async function receiveLoop() {
         if (reader !== streamReader) return;
         try {
           const decoded = decodeIncomingBytes(frame);
+          netStats.received(frame.byteLength, "stream");
           await dispatchMessage(decoded.type, decoded.data, frame, decoded.envelope);
         } catch (error) {
           if (!closeHandled) {
@@ -2083,6 +2117,7 @@ async function receiveDatagrams() {
       const bytes = new Uint8Array(value);
       try {
         const decoded = decodeIncomingBytes(bytes);
+        netStats.received(bytes.byteLength, "datagram");
         await dispatchMessage(decoded.type, decoded.data, bytes, decoded.envelope);
       } catch (error) {
         if (!closeHandled) {
@@ -2096,7 +2131,6 @@ async function receiveDatagrams() {
 }
 
 async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envelope?: any) {
-  receivedResponses++;
 
   switch (type) {
     case "AUTH_CONNECT_SUCCESS": {
@@ -2971,7 +3005,9 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
             const { initializeLayeredAnimation, changeLayeredAnimation, wornExtras } = await import('./layeredAnimation.js');
 
             let animationState = sheetPoseState(player, data.poseRev, data.animationState || 'idle');
-            if (data.id === cachedPlayerId && gapReports && getHandoffGap()) {
+            // The local player's walk and stand are shown as the walk here has them (a gap's walk, or selfpredict.ts):
+            // the server's walk or stand pose comes a trip later and is not put over them. Other poses are taken.
+            if (data.id === cachedPlayerId && ((gapReports && getHandoffGap()) || selfPrediction.active)) {
               animationState = keepGapPose(player.layeredAnimation?.currentAnimationName, animationState);
             }
 
@@ -3174,9 +3210,10 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     // The login no longer starts with a PING (sendLogin): a PONG starts nothing.
     case "PONG":
+      pingMeter.answer(data);
       break;
     case "CONNECTION_COUNT": {
-      onlinecount.innerText = `${data} online`;
+      onlinecount.textContent = `${data}`;
       break;
     }
     case "SPAWN_PLAYER": {
@@ -3902,6 +3939,12 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           t: sentAt,
           w: walksOn
         };
+        // The answer to a numbered walk input (the engine's socket/selfecho.ts):
+        // [u16 input number][u32 ms walked since it was applied][u16 speed px/s x 10][u8 flags: 1 the walk stopped].
+        if (bytes.length >= 30) {
+          const tail = new DataView(bytes.buffer, bytes.byteOffset, 30);
+          data.q = { seq: tail.getUint16(21, true), elapsed: tail.getUint32(23, true), speed: tail.getUint16(27, true) / 10, stopped: (bytes[29] & 1) === 1 };
+        }
       }
 
       if (data._data === "abort") {
@@ -3928,6 +3971,23 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         const sentAt = typeof data.t === "number" ? data.t : null;
         if (playerId == cachedPlayerId && handoffBegun) break;
         if (playerId == cachedPlayerId && (gapDoneWait || (sentAt !== null && sentAt < ownEchoesFrom))) break;
+        // The local player's walk is played here (selfpredict.ts): the engine's point checks it, it is not drawn.
+        if (playerId == cachedPlayerId && selfPrediction.active) {
+          const warpedHere = !!player.serverPosition && Math.hypot(sx - player.serverPosition.x, sy - player.serverPosition.y) >= TELEPORT_PX;
+          const now = performance.now();
+          if (data.q) selfPrediction.answer({ seq: data.q.seq, elapsed: data.q.elapsed, x: sx, y: sy, speed: data.q.speed, stopped: data.q.stopped }, now, player);
+          else if (takesUnnumbered(selfPrediction, warpedHere)) selfPrediction.place(sx, sy, now);
+          handoffSettle.cancel();
+          if (player.serverPosition) {
+            player.serverPosition.x = sx;
+            player.serverPosition.y = sy;
+          }
+          player.lastServerUpdate = now;
+          if (warpedHere) void import('./layeredAnimation.js').then(({ changeLayeredAnimation }) => faceArrival(player, moveData?.dr, changeLayeredAnimation, data.w === 1));
+          positionText.textContent = `${sx}, ${sy}`;
+          noteFirstPosition();
+          break;
+        }
         const echoAt = playerId == cachedPlayerId
           ? keptWalkDating.date(player.moveSamples ??= [], sx, sy, sampleTime(sentAt), performance.now(), { renderAt: lastRenderTime(), headroom: renderHeadroom(), offset: getClockOffset() }, player.lastDirection, speedMultiplierOf(player))
           : sampleTime(sentAt);
@@ -3947,7 +4007,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         if (warped) void import('./layeredAnimation.js').then(({ changeLayeredAnimation }) => faceArrival(player, moveData?.dr, changeLayeredAnimation, data.w === 1));
 
         if (playerId == cachedPlayerId) {
-          positionText.innerText = `Position: ${player.serverPosition.x}, ${player.serverPosition.y}`;
+          positionText.textContent = `${player.serverPosition.x}, ${player.serverPosition.y}`;
           noteFirstPosition();
         }
       } else if (!snapshotApplied) {
@@ -4107,6 +4167,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "LOAD_MAP":
       {
+        // A map this page keeps comes as its spawn only: the kept part makes it whole (and one sent whole is kept).
+        data = wholeLoadMap(data);
         // A reconnect (attemptReconnect) logs in again: its LOAD_MAP is quiet, and to the map already drawn it keeps the
         // map, its chunks, the camera and the weather the login sent just before it (only what is on the map is sent again).
         const quiet = reconnectingInPlace;
@@ -6438,16 +6500,8 @@ async function isLoaded() {
 
 initializeSocket();
 
-setInterval(() => {
-  if (
-    packetsSentReceived.innerText ===
-    `Sent: ${sentRequests}, Received: ${receivedResponses}`
-  )
-    return;
-  packetsSentReceived.innerText = `Sent: ${sentRequests}, Received: ${receivedResponses}`;
-  sentRequests = 0;
-  receivedResponses = 0;
-}, 1000);
+// The network overlay's round trip pings (F3, netmenu.ts), answered by the server's PONG.
+setPingSender((data) => sendRequest({ type: "PING", data }));
 
 async function openAnimationDB() {
   return new Promise<IDBDatabase>((resolve, reject) => {

@@ -277,6 +277,7 @@ body:has(> #staff-toolbar) {
 #stat-screen,
 #full-map,
 #debug-container,
+#network-container,
 #server-time-container,
 #party-container,
 #context-menu {
@@ -2327,52 +2328,88 @@ html:not(.ui-scaled) #loading-screen > * {
   line-height: 1.1;
 }
 
-/* The debug overlay (F2): the options menu's frame (ui-book.png in nine slices), rows, checkboxes and slider. */
-#debug-container {
+/* The debug overlay (F2) and the network overlay (F3, netmenu.ts), drawn as the professions window (professions.ts):
+   the book behind it, a title, and its readings and switches in dark boxes, two to a row, so the book keeps its shape. */
+.debug-window {
   display: none;
   position: fixed;
   z-index: 101;
   box-sizing: border-box;
-  min-width: 240px;
-  max-width: 500px;
-  /* inside the frame's edges (33 17 14 22) */
-  padding: 34px 26px 20px 30px;
-  /* below the minimap (top 25px, 273px tall), with a gap */
-  top: 310px;
-  right: calc(10px + var(--staff-bar) / var(--ui-scale, 1));
-  background: none;
-  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 33px 17px 14px 22px stretch;
-  color: #FFF1DA;
+  max-width: calc(100vw - 16px);
+  padding: 30px 28px 24px;
+  background: url("../img/ui/ui-book.png") no-repeat;
+  background-size: 100% 100%;
+  border-radius: 6px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
   font-family: 'Comic Relief', sans-serif;
   font-size: 13px;
-}
-
-#debug-container div {
-  line-height: 20px;
   color: #FFF1DA;
-  font-weight: 600;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
   user-select: none;
-  text-align: left;
 }
 
-/* A row with a checkbox, slider or button: the name on the left, the control on the right, as a settings row. */
-#debug-container div:has(> input, > button) {
+.debug-window h2 {
+  margin: 0 0 10px;
+  font-family: 'Comic Relief';
+  font-size: 1.4em;
+  font-weight: 600;
+  text-align: center;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.debug-window .debug-pages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.debug-window .debug-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.debug-window .debug-heading {
+  color: #ffd98a;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.debug-window .debug-heading:not(:first-child) {
+  margin-top: 6px;
+}
+
+/* A reading or a switch: its name on the left, its value or box on the right. */
+.debug-window .debug-row,
+.debug-window .debug-toggle,
+.debug-window .debug-slider {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-top: 4px;
+  min-height: 22px;
+  line-height: 20px;
 }
 
-#debug-container label {
+.debug-window .debug-value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.debug-window label {
   margin: 0;
   padding: 0;
   cursor: pointer;
   white-space: nowrap;
 }
 
-#debug-container input[type="checkbox"] {
+.debug-window input[type="checkbox"] {
   width: 18px;
   height: 18px;
   margin: 0;
@@ -2385,19 +2422,65 @@ html:not(.ui-scaled) #loading-screen > * {
   box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.6);
 }
 
-#time-override-container {
-  margin-top: 6px;
+#debug-container #cluster-nodes-text {
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
-.debug-separator {
-  border: none;
-  border-top: 1px solid rgba(255, 241, 218, 0.25);
-  margin: 8px 0 2px;
+#debug-container #cluster-nodes-text:empty {
+  display: none;
 }
 
 #debug-container #timelapse-toggle {
+  display: flex;
   justify-content: center;
-  margin-top: 10px;
+  margin-top: 6px;
+}
+
+/* The debug overlay: below the minimap (top 25px, 273px tall), with a gap. */
+#debug-container {
+  width: 480px;
+  top: 310px;
+  right: calc(10px + var(--staff-bar) / var(--ui-scale, 1));
+}
+
+/* The network overlay: on the left, below the FPS readout, wide enough for its graph and table. */
+#network-container {
+  width: 620px;
+  top: 30px;
+  left: 10px;
+}
+
+/* A box the width of the window. */
+.debug-window .debug-wide {
+  grid-column: 1 / -1;
+}
+
+.debug-window .debug-legend {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.debug-window .debug-legend span {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.debug-window .net-in {
+  color: #ffd98a;
+}
+
+.debug-window .net-out {
+  color: #a9e89f;
+}
+
+#net-graph {
+  display: block;
+  width: 100%;
+  height: 120px;
 }
 
 body.timelapse-active .ui-hidden-in-timelapse {
@@ -2407,6 +2490,8 @@ body.timelapse-active .ui-hidden-in-timelapse {
 #time-override-slider {
   -webkit-appearance: none;
   appearance: none;
+  flex: 1 1 auto;
+  min-width: 0;
   width: 100px;
   height: 3px;
   margin: 0;

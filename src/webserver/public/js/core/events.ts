@@ -320,6 +320,8 @@ window.addEventListener("keydown", async (e) => {
   }
 
   const action = actionFor(e.code);
+  // The network overlay's key: F3 is the browser's "find next" by default.
+  if (action === "network") e.preventDefault();
 
   if (blacklistedKeys.has(e.code)) {
 

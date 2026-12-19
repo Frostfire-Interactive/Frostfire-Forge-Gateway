@@ -19,6 +19,8 @@ async function openLogin(search: string) {
     getElementById: (id: string) => (elements[id] ??= element(id)),
     addEventListener() {},
     activeElement: null,
+    // No sign-in cookie: the page is for a visitor who is not signed in.
+    cookie: "",
     body: {},
   };
   const location = { search, pathname: "/", hash: "", href: `/${search}` };

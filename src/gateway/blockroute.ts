@@ -222,6 +222,17 @@ export function liveNodesOf(servers: Iterable<{ regionId?: string; nodeId?: stri
   return live;
 }
 
+/**
+ * Whether the region's cluster is up: no live node of it says otherwise (clusterReady false, sent until every node the
+ * region starts is live). The login queue lets no one in on the realm until then. Nodes that do not send it count as up.
+ */
+export function regionReady(servers: Iterable<{ regionId?: string; nodeId?: string; lastHeartbeat: number; clusterReady?: boolean }>, regionId: string, now: number, timeoutMs: number): boolean {
+  for (const server of servers) {
+    if (server.regionId === regionId && server.nodeId && now - server.lastHeartbeat < timeoutMs && server.clusterReady === false) return false;
+  }
+  return true;
+}
+
 export interface RouteDeps {
   routes: BlockRoutes;
   isValidAuthKey(key: unknown): boolean;

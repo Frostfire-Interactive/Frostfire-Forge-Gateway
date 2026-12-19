@@ -116,7 +116,8 @@ test("socket.ts: the cluster overlay waits during a switch or a disconnect, forg
   // Kept as it was: the data case, the requester, and the refresh lines.
   expect(client).toContain('case "CLUSTER_DEBUG_DATA": {');
   expect(client).toContain("setClusterDebugRequester(() => sendRequest({ type: \"CLUSTER_DEBUG\", data: {} }));");
-  expect(client.match(/requestClusterRefresh\(\);/g)).toHaveLength(2);
+  // HANDOFF_DONE, LOAD_MAP, and LOAD_MAP of a reconnect that keeps the map drawn.
+  expect(client.match(/requestClusterRefresh\(\);/g)).toHaveLength(3);
   // Paused when the switch starts (a handoff keeps the grid drawn, any other switch clears it), the socket closes and switching stops.
   expect(client.slice(client.indexOf("async function switchNode("), client.indexOf("async function switchNode(") + 1200)).toContain("pauseClusterRefresh(handoff);");
   expect(client.slice(client.indexOf("async function handleSocketClose("), client.indexOf("async function handleSocketClose(") + 400)).toContain("pauseClusterRefresh();");

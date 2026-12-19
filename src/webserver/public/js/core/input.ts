@@ -1,3 +1,4 @@
+import { isNetworkMenuOpen, toggleNetworkMenu } from "./netmenu.js";
 import { sendRequest, getIsLoaded, cachedPlayerId } from "./socket.js";
 import { isSelfDead, isSelfActionLocked } from "./death.js";
 import Cache from "./cache.js";
@@ -83,6 +84,7 @@ export const keyHandlers = {
   F2: () => {
     toggleDebugContainer();
   },
+  F3: () => toggleNetworkMenu(),
   Escape: () => handleEscapeKey(),
   KeyB: () => {
     closeOtherPanels("inventory");
@@ -196,7 +198,6 @@ const blacklistedKeys = new Set([
   'ControlRight',
   'ShiftRight',
   'F1',
-  'F3',
   'F4',
   'F5',
   'F6',
@@ -822,6 +823,7 @@ const CLOSABLE: Array<[element: HTMLElement | null, close: () => void]> = [
   // looked up here, not imported: the X is added while the modules are still loading
   [document.getElementById("achievements-container"), () => closeAchievements()],
   [document.getElementById("debug-container"), () => { if (document.getElementById("debug-container")!.style.display === "block") toggleDebugContainer(); }],
+  [document.getElementById("network-container"), () => { if (isNetworkMenuOpen()) toggleNetworkMenu(); }],
 ];
 for (const [element, close] of CLOSABLE) {
   if (!element || element.querySelector(":scope > .panel-close")) continue;

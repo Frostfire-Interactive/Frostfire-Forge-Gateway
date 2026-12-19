@@ -19,6 +19,7 @@ import { formatDuration } from "./tooltip.js";
 import { NUMBER_FONT, TEXT_FONT } from "./fonts.js";
 import { inPartyOf } from "./partytarget.js";
 import { hasName } from "./names.js";
+import { drawPlateText } from "./nameplatecache.js";
 
 // A ghost floats: lifted GHOST_FLOAT_BASE px off the ground, bobbing GHOST_FLOAT_BOB px more over GHOST_FLOAT_PERIOD_MS.
 const GHOST_FLOAT_BASE = 4;
@@ -36,7 +37,7 @@ function ghostLift(id: unknown): number {
 async function createPlayer(data: any) {
 
   if (data.id === cachedPlayerId) {
-    positionText.innerText = `Position: ${Math.round(data.location.x)}, ${Math.round(data.location.y)}`;
+    positionText.textContent = `${Math.round(data.location.x)}, ${Math.round(data.location.y)}`;
     // Everyone else is told by UPDATE_ONLINE_STATUS: seeing a player says nothing about the ones out of sight.
     cache.onlinePlayers.add(data.username.toLowerCase());
     updateGuildMemberOnlineStatus(data.username, true);
@@ -714,20 +715,19 @@ async function createPlayer(data: any) {
         }
       }
 
-      context.strokeText(
+      // Drawn once with its stroke and shadow and kept as an image (nameplatecache.ts): each frame only stamps it.
+      const nameHalf = drawPlateText(
+        context,
         data.username,
         this.renderPosition.x,
-        this.renderPosition.y + 40 + uiOffset
-      );
-      context.fillText(
-        data.username,
-        this.renderPosition.x,
-        this.renderPosition.y + 40 + uiOffset
+        this.renderPosition.y + 40 + uiOffset,
+        context.font,
+        nameColor,
+        2
       );
 
       const guildOffset = this.guild_name ? 16 : 0;
 
-      const nameHalf = context.measureText(data.username).width / 2;
       let plateLeft = nameHalf;
       let plateRight = plateLeft;
       let plateBottom = 54 + uiOffset;
@@ -736,18 +736,16 @@ async function createPlayer(data: any) {
         context.font = "12px 'Comic Relief'";
         context.fillStyle = "#c9a655";
         context.shadowBlur = 1;
-        context.strokeText(
+        const guildHalf = drawPlateText(
+          context,
           `<${this.guild_name}>`,
           this.renderPosition.x,
-          this.renderPosition.y + 56 + uiOffset
-        );
-        context.fillText(
-          `<${this.guild_name}>`,
-          this.renderPosition.x,
-          this.renderPosition.y + 56 + uiOffset
+          this.renderPosition.y + 56 + uiOffset,
+          context.font,
+          "#c9a655",
+          1
         );
         context.shadowBlur = 2;
-        const guildHalf = context.measureText(`<${this.guild_name}>`).width / 2;
         plateLeft = Math.max(plateLeft, guildHalf);
         plateRight = Math.max(plateRight, guildHalf);
         plateBottom = 70 + uiOffset;

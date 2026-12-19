@@ -284,7 +284,7 @@ test("madeUpPoint moves HANDOFF_DONE's point on along the walk by the catch-up, 
 
 test("socket.ts weighs the kept walk at HANDOFF_DONE against the point the catch-up moves on to", async () => {
   const src = (await Bun.file(new URL("../webserver/public/js/core/socket.ts", import.meta.url)).text()).split(String.fromCharCode(13)).join("");
-  expect(src).toContain("const target = madeUpPoint({ x, y }, doneWalk(data?.walk), data?.catchUpMs, atMountSpeed(self));");
+  expect(src).toContain("const target = madeUpPoint({ x, y }, doneWalk(data?.walk), data?.catchUpMs, speedMultiplierOf(self));");
   expect(src).toContain("planHandoffDone(predicting, moving, self, target, hasAnchor(self.moveSamples)) === \"keep\"");
 });
 
@@ -1423,7 +1423,7 @@ test("a hold that times out by heldUntil with a 3-8 px overshoot: no back-step f
 
 test("renderer.ts takes the position of a timed-out held spot through releaseHeld", async () => {
   const src = (await Bun.file(new URL("../webserver/public/js/core/renderer.ts", import.meta.url)).text()).split(String.fromCharCode(13)).join("");
-  expect(src).toContain("releaseHeld(samples, player.position.x, player.position.y, at, atMountSpeed(player));");
+  expect(src).toContain("releaseHeld(samples, player.position.x, player.position.y, at, speedMultiplierOf(player));");
 });
 
 test("a warp far beyond HANDOFF_KEEP_PX onto a timed-out held spot snaps at once, and the next echoes are accepted and drawn", () => {
@@ -1504,7 +1504,7 @@ test("gapStepMs walks all the time since the echo when the walk at the switch is
 
 test("renderer.ts dates the gap walk's steps by their walking time and walks the first one from the last echo", async () => {
   const src = (await Bun.file(new URL("../webserver/public/js/core/renderer.ts", import.meta.url)).text()).split(String.fromCharCode(13)).join("");
-  expect(src).toContain("gapSampleTime(now, last.t, getLateness(), stepWalkMs(last, player.position.x, player.position.y, atMountSpeed(player)))");
+  expect(src).toContain("gapSampleTime(now, last.t, getLateness(), stepWalkMs(last, player.position.x, player.position.y, speedMultiplierOf(player)))");
   expect(src).toContain("const walkedOn = direction !== \"\" && (reports || direction === getWalkAtSwitch());");
   expect(src).toContain("const started = currentPlayer.handoffWalk !== undefined || (reports && gapWalkStarted());");
   expect(src).toContain("gapStepMs(deltaTime * 1000, started, now, newest, getLateness(), walkedOn)");
@@ -1514,7 +1514,7 @@ test("renderer.ts dates the gap walk's steps by their walking time and walks the
 
 test("socket.ts dates a ghost's echoes at the mounted speed, as the engine steps a ghost", async () => {
   const src = (await Bun.file(new URL("../webserver/public/js/core/socket.ts", import.meta.url)).text()).split(String.fromCharCode(13)).join("");
-  expect(src).toContain("player.lastDirection, atMountSpeed(player))");
+  expect(src).toContain("player.lastDirection, speedMultiplierOf(player))");
 });
 
 test("atMountSpeed: the engine steps a mounted player and a ghost at the mounted speed", () => {
@@ -1555,11 +1555,11 @@ test("socket.ts takes the mounted state from the mount sheet of each pose, where
   expect(src).toContain("if (typeof anim.mounted === \"boolean\") player.mounted = anim.mounted;");
 });
 
-test("the handoff walk reads the mounted speed through atMountSpeed everywhere", async () => {
+test("the handoff walk reads the mount and ghost speed through speedMultiplierOf everywhere", async () => {
   const renderer = (await Bun.file(new URL("../webserver/public/js/core/renderer.ts", import.meta.url)).text()).split(String.fromCharCode(13)).join("");
   const socket = (await Bun.file(new URL("../webserver/public/js/core/socket.ts", import.meta.url)).text()).split(String.fromCharCode(13)).join("");
   for (const src of [renderer, socket]) expect(src).not.toMatch(/(player|self)\.mounted === true/);
-  expect(renderer).toContain("handoffPace.stepFor(eased, now, pressedKeys, getStickDirection(), atMountSpeed(player),");
+  expect(renderer).toContain("handoffPace.stepFor(eased, now, pressedKeys, getStickDirection(), speedMultiplierOf(player),");
 });
 
 // M-1 of the burst review: after a floored pair the lateness the floor added only ever shrinks.
@@ -2195,7 +2195,7 @@ test("renderer.ts and socket.ts call HandoffPace as the tests above drive it (ba
   const read = async (name: string) => (await Bun.file(new URL(`../webserver/public/js/core/${name}`, import.meta.url)).text()).split(String.fromCharCode(13)).join("");
   const renderer = await read("renderer.ts");
   const socket = await read("socket.ts");
-  expect(renderer).toContain("player.id === cachedPlayerId ? handoffPace.stepFor(eased, now, pressedKeys, getStickDirection(), atMountSpeed(player), (x, y) => blockedAt(window.mapData, x, y)) : eased");
+  expect(renderer).toContain("player.id === cachedPlayerId ? handoffPace.stepFor(eased, now, pressedKeys, getStickDirection(), speedMultiplierOf(player), (x, y) => blockedAt(window.mapData, x, y)) : eased");
   expect(socket).toContain("const paceFrom = planPaceArm(predicting, moving, shown);\n    if (paceFrom) handoffPace.arm(performance.now(), paceFrom);");
   expect(socket).toContain("const stopFrom = planStopPace(predicting, moving, shown);\n    if (stopFrom) {\n      handoffPace.arm(performance.now(), stopFrom);\n      handoffPace.release();\n    }");
   // The stop is not eased as well (the ease would be the pace's target and crawl the last px).

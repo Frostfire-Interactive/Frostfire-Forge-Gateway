@@ -19,6 +19,8 @@ import { renderFootprints } from "./footprints.js";
 import { drawStoneShadows, standingStones } from "./summonstones.js";
 import { drawStanding, renderDungeonPortalGround, setPortalWalkers, standingDungeonPortals, type PortalWalker } from "./portalfx.js";
 import { stopAfterMapLoad } from "./mapstop.js";
+import { selfPrediction, selfStunned } from "./selfpredict.js";
+import { chestsOn } from "./chestblock.js";
 import { hotbarCover } from "./hotbarcover.js";
 import { heldThroughWarp, portalRects, steerWaitPose, steerWalkInPose, steerWalkOutPose, transit, type PortalRect } from "./portaltransit.js";
 import { renderBodyHint, renderCorpseLootHint, updateCreatureLootProximity } from "./creatureloot.js";
@@ -59,7 +61,7 @@ import { friendsListSearch } from "./friends.js";
 import { animationManager } from "./animationStateManager.js";
 import { updateLayeredAnimation, changeLayeredAnimation, warmPoses, setGhostPose } from "./layeredAnimation.js";
 import { gapPose } from "./gappose.js";
-import { renderTime, pushSample, pushPredicted, getLateness, positionAt, needsPositionSample, type MoveSample } from "./movementsmoothing.js";
+import { renderTime, pushSample, pushPredicted, getLateness, positionAt, needsPositionSample, seedSamples, type MoveSample } from "./movementsmoothing.js";
 const times = [] as number[];
 let lastFpsUpdate = 0;
 let lastDirection = "";
@@ -136,10 +138,110 @@ function showAt(p: any, x: number, y: number, into: CanvasRenderingContext2D, cu
   try { p.show(into, currentPlayer); } finally { p.renderPosition = was; }
 }
 
+/** The map the local player's walk is played on (selfpredict.ts): another map starts it again from the server's point. */
+let predictedMap: string | null = null;
+/** The walk pose last set here for the local player and when, so a pose still loading is not asked for again each frame. */
+let localPose = "";
+let localPoseAt = 0;
+
+/**
+ * The local player's walk, played here at once (selfpredict.ts): on while the player can move, not in a cluster handoff
+ * gap (handoffwalk.ts walks that), not dead. Off, the player is drawn from the server's points as before.
+ */
+/** The handoff gap had the walk played here last frame: its end sends the held walk to the new node. */
+let gapPredicted = false;
+
+/** The walk keys held, "" while typing in chat. */
+function heldWalk(): string {
+  return document.activeElement !== chatInput && document.activeElement !== friendsListSearch ? gapDirection(pressedKeys, getStickDirection()) : "";
+}
+
+/**
+ * Whether the walk is played here through a handoff gap: when the new node walks the gap as it is reported
+ * (getGapReports). The walk goes on as before the gap, with no freeze while the player moves to the other node.
+ */
+function predictsGap(): boolean {
+  return getHandoffGap() && getGapReports();
+}
+
+function stepSelfPrediction(currentPlayer: any, dtMs: number, now: number): void {
+  const map = window.mapData ? String(window.mapData.name ?? "") : null;
+  const gap = predictsGap();
+  const on = map !== null && ((getMovementAllowed() && !getHandoffGap()) || gap) && !isSelfDead() && !!currentPlayer?.position;
+  if (!on || predictedMap !== map) {
+    if (selfPrediction.active) {
+      selfPrediction.stop();
+      // Drawn from the server's points from here: they start where the player stands.
+      if (currentPlayer?.position) currentPlayer.moveSamples = seedSamples(currentPlayer.position.x, currentPlayer.position.y, now);
+    }
+    localPose = "";
+    predictedMap = on ? map : null;
+    if (!on) return;
+  }
+  if (!selfPrediction.active) {
+    // Eased from where the player is drawn (the gap walk of a handoff): a restart does not snap.
+    selfPrediction.start(currentPlayer.position.x, currentPlayer.position.y, now, currentPlayer.renderPosition);
+    // A walk key held through a handoff or a warp: walked here at once and sent numbered, so the walk goes on (not an
+    // idle pose until the next key) and the node, a new one after a handoff, answers it numbered.
+    const held = document.activeElement !== chatInput && document.activeElement !== friendsListSearch ? gapDirection(pressedKeys, getStickDirection()) : "";
+    if (held) sendRequest({ type: "MOVEXY", data: held.toUpperCase() });
+  }
+  if (gap) {
+    // The node takes no moves in the gap (it is reported to it, socket.ts noteGapFrame): the keys held walk here, and
+    // the node to come has numbered nothing of this walk yet.
+    if (!gapPredicted) selfPrediction.numbered = false;
+    const held = heldWalk();
+    if (held !== selfPrediction.direction) selfPrediction.input(held, now, currentPlayer);
+  } else if (gapPredicted) {
+    // The gap is over: the held walk is sent numbered, with where the walk has the player (h: 1), so the new node walks
+    // it on from there when near (the engine's handoffAgreementPx) and answers it numbered: no slip back after the swap.
+    const held = heldWalk();
+    if (held) {
+      const q = selfPrediction.input(held, now, currentPlayer);
+      sendRequest({ type: "MOVEXY", data: { d: held.toUpperCase(), q, x: Math.round(selfPrediction.x), y: Math.round(selfPrediction.y), h: 1 } });
+    }
+  }
+  gapPredicted = gap;
+  // What the engine stops the walk for that the map does not show: chests, and a stun or a drag holding the player.
+  selfPrediction.chests = chestsOn(Cache.getInstance().lootChests, map);
+  selfPrediction.frozen = currentPlayer.canmove === false || selfStunned(currentPlayer, Date.now());
+  selfPrediction.advance(dtMs, now, window.mapData, currentPlayer);
+  // A walk input the server did not answer in time is sent again, numbered anew (not in a gap: no node takes it).
+  if (!gap && selfPrediction.takeResend(now)) {
+    const walking = selfPrediction.walking();
+    if (walking) sendRequest({ type: "MOVEXY", data: walking.toUpperCase() });
+  }
+  currentPlayer.position.x = Math.round(selfPrediction.x);
+  currentPlayer.position.y = Math.round(selfPrediction.y);
+  const drawn = selfPrediction.drawn(now);
+  if (!currentPlayer.renderPosition) currentPlayer.renderPosition = { x: drawn.x, y: drawn.y };
+  else {
+    currentPlayer.renderPosition.x = drawn.x;
+    currentPlayer.renderPosition.y = drawn.y;
+  }
+  // Walking or standing as the walk here is (a key held into a wall stands), not when the server says so a trip later.
+  const animation = currentPlayer.layeredAnimation;
+  if (animation) {
+    const walking = selfPrediction.walking() && selfPrediction.movedWithin(now, 100) ? selfPrediction.walking() : "";
+    const pose = gapPose(animation.currentAnimationName, walking);
+    if (pose && (pose !== localPose || now - localPoseAt > 250)) {
+      localPose = pose;
+      localPoseAt = now;
+      currentPlayer.lastDirection = pose.slice(pose.indexOf("_") + 1);
+      currentPlayer.animation = null;
+      void changeLayeredAnimation(animation, pose);
+    } else if (!pose) {
+      localPose = "";
+    }
+  }
+}
+
 function smoothPlayerRenderPositions(players: any[], now: number) {
   const at = renderTime(now);
   for (const player of players) {
     if (!player?.position) continue;
+    // The local player's walk is played here (stepSelfPrediction).
+    if (player.id === cachedPlayerId && selfPrediction.active) continue;
     const samples: MoveSample[] = player.moveSamples ??= [];
     const last = samples[samples.length - 1];
     if (needsPositionSample(last, player.position, now)) {
@@ -1474,14 +1576,15 @@ function animationLoop() {
     const stepMs = gapStepMs(deltaTime * 1000, started, now, newest, getLateness(), walkedOn);
     // A turn or a key let go first walks the walk going on to the end of its tick, where the node ends it (socket.ts finishGapWalk).
     const finished = finishGapWalk(direction);
-    if (finished) advanceSelf(currentPlayer, finished.walk, finished.ms, window.mapData);
+    if (finished && !predictsGap()) advanceSelf(currentPlayer, finished.walk, finished.ms, window.mapData);
     // The keys held walk only the part of the frame a finish did not already walk (socket.ts gapFrameMs).
     const walkMs = gapFrameMs(stepMs);
     // Counted from the last echo's time, the time gapStepMs measures the first step from.
     noteGapFrame(direction, direction ? walkMs : 0, now, newest && !newest.predicted ? newest.t + Math.max(0, getLateness()) : null);
-    advanceSelf(currentPlayer, direction, walkMs, window.mapData);
+    // The walk played here walks and poses the player through the gap (stepSelfPrediction): only the report is made here.
+    if (!predictsGap()) advanceSelf(currentPlayer, direction, walkMs, window.mapData);
     // Posed as the node will pose the walk it reports: a key let go stands the player, a turn faces the new way (gappose.ts).
-    const pose = reports && currentPlayer.layeredAnimation ? gapPose(currentPlayer.layeredAnimation.currentAnimationName, direction) : null;
+    const pose = reports && !predictsGap() && currentPlayer.layeredAnimation ? gapPose(currentPlayer.layeredAnimation.currentAnimationName, direction) : null;
     if (pose) {
       currentPlayer.lastDirection = pose.slice(pose.indexOf("_") + 1);
       currentPlayer.animation = null;
@@ -1489,6 +1592,7 @@ function animationLoop() {
     }
   }
 
+  stepSelfPrediction(currentPlayer, deltaTime * 1000, now);
   smoothPlayerRenderPositions(playersArray, now);
 
   // Who is going into or coming out of a portal: drawn walking on into it, or out of it (portaltransit.ts). Seen before
@@ -2728,7 +2832,9 @@ function animationLoop() {
   }
 
   if (window.mapData && window.mapData.loadedChunks) {
-    loadedChunksText.innerText = `Loaded Chunks: ${window.mapData.loadedChunks.size}`;
+    // Written only when the count changes: this runs every frame.
+    const loadedChunks = String(window.mapData.loadedChunks.size);
+    if (loadedChunksText.textContent !== loadedChunks) loadedChunksText.textContent = loadedChunks;
   }
 
   // Additive light map: glowing emitters brighten the darkened night scene.

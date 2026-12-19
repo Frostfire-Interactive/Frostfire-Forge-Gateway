@@ -19,6 +19,8 @@ interface GameServer {
   ramUsage?: number;
   latency?: number;
   whitelisted?: boolean;
+  /** Cluster mode: false while the region's nodes are not all up (the login queue holds the realm's logins). */
+  clusterReady?: boolean;
   pvp?: boolean;
   /** Cluster mode: this process's node id (equal to `id`) and the region it serves. The nodes of one region are one realm. */
   nodeId?: string;

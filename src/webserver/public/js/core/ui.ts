@@ -49,7 +49,6 @@ const autoLootCheckbox = document.getElementById("auto-loot-checkbox") as HTMLIn
 /** Settings: no lightning flashes or other flicker (accessibility.ts). */
 const epilepsyCheckbox = document.getElementById("epilepsy-checkbox") as HTMLInputElement;
 const overlay = document.getElementById("overlay") as HTMLDivElement;
-const packetsSentReceived = document.getElementById("packets-sent-received") as HTMLDivElement;
 const optionsMenu = document.getElementById("options-menu-container") as HTMLDivElement;
 const friendsList = document.getElementById("friends-list-content") as HTMLDivElement;
 const friendsListSearch = document.getElementById("friends-list-search") as HTMLInputElement;
@@ -61,6 +60,12 @@ const loadingHint = document.querySelector<HTMLSpanElement>("#loading-screen .lo
 /** What the loading screen says it is loading, under "Loading". */
 function setLoadingHint(text: string): void {
   if (loadingHint && loadingHint.textContent !== text) loadingHint.textContent = text;
+}
+const loadingEyebrow = document.querySelector<HTMLSpanElement>("#loading-screen .loading-eyebrow");
+
+/** The loading screen's heading over the hint: "Loading", or "In queue" while the login waits its turn. */
+function setLoadingEyebrow(text: string): void {
+  if (loadingEyebrow && loadingEyebrow.textContent !== text) loadingEyebrow.textContent = text;
 }
 const inventoryGrid = document.getElementById("grid") as HTMLDivElement;
 const chatMessages = document.getElementById("chat-messages") as HTMLDivElement;
@@ -2230,7 +2235,7 @@ export {
     toggleUI, toggleDebugContainer, handleStatsUI, createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus, updatePartyMemberStats, updateHealthBar, updateStaminaBar, updateAbsorptionBar, updateBuffBar, startSpellCooldown, startPersistentSpellCooldown, startSpellLockout, castSpell, positionText,
     friendsListUI, inventoryUI, spellBookUI, questFrameUI, questLogUI, questTrackerUI, pauseMenu, menuElements, chatInput, canvas, ctx, fpsSlider, healthBar,
     staminaBar, xpBar, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, epilepsyCheckbox, statUI, overlay,
-    packetsSentReceived, optionsMenu, friendsList, friendsListSearch, onlinecount, progressBar, progressBarContainer, setLoadingHint,
+    optionsMenu, friendsList, friendsListSearch, onlinecount, progressBar, progressBarContainer, setLoadingHint, setLoadingEyebrow,
     inventoryGrid, chatMessages, loadingScreen, usernameLabel, levelLabel, healthLabel, manaLabel, damageLabel, armorLabel, critChanceLabel, critDamageLabel, avoidanceLabel,
     serverTime, ambience, ambienceCool, sunFlare, weatherCanvas, weatherCtx, lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, guildContainer, guildName, guildRank, guildMembersList,
     guildMemberCount, guildMemberInviteInput, guildMemberInviteButton, collisionDebugCheckbox, chunkOutlineDebugCheckbox,

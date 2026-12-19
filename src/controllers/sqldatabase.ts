@@ -1,6 +1,7 @@
 import log from "../modules/logger";
 import path from "node:path";
 import { GuardError, type TransactionStatement } from "./sqltransaction";
+import { retryDeadlocks } from "./deadlock.ts";
 
 export { GuardError, type TransactionStatement };
 
@@ -106,5 +107,6 @@ export default async function query<T>(sql: string, values?: any[]): Promise<T[]
 
 export async function transaction(statements: TransactionStatement[]): Promise<any[]> {
   if (statements.length === 0) return [];
-  return ask<any[]>({ transaction: statements });
+  // A deadlock's victim was rolled back whole: it is run again (controllers/deadlock.ts).
+  return retryDeadlocks(() => ask<any[]>({ transaction: statements }));
 }

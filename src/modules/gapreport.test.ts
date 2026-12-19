@@ -200,7 +200,7 @@ test("the gap walk finishes the walk going on at a change of key, in the frame a
   expect(finish).toContain("gapLog.finish(left.ms);");
   // The renderer finishes before the frame is noted (and its report sent), and walks the finish before the frame's step.
   const frame = renderer.slice(renderer.indexOf("const finished = finishGapWalk(direction);"), renderer.indexOf("smoothPlayerRenderPositions(playersArray, now);"));
-  expect(frame).toContain("if (finished) advanceSelf(currentPlayer, finished.walk, finished.ms, window.mapData);");
+  expect(frame).toContain("if (finished && !predictsGap()) advanceSelf(currentPlayer, finished.walk, finished.ms, window.mapData);");
   expect(frame.indexOf("finishGapWalk(direction)")).toBeLessThan(frame.indexOf("noteGapFrame("));
   expect(frame.indexOf("advanceSelf(currentPlayer, finished.walk")).toBeLessThan(frame.indexOf("advanceSelf(currentPlayer, direction, walkMs"));
   // ... and the keys held walk only what is left of the frame after the finish's time.

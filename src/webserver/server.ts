@@ -1,5 +1,6 @@
 const now = performance.now();
 import log from "../modules/logger";
+import { askLoginTurn } from "./loginturn";
 import sendEmail, { buildEmailBody, buildLinkAction, buildCodeAction, censorEmail } from "../services/email";
 import player, { ensureTokenExpiryColumn, TOKEN_LIFETIME_MS } from "../systems/player";
 import verify from "../services/verification";
@@ -304,6 +305,10 @@ const askGatewayRoute = (realm: string, point: SavedPoint, signal: AbortSignal) 
 
 const regionHerd = new HerdSpread();
 
+/** The login's turn in the gateway's login queue for the node it was given (loginturn.ts). */
+const askTurn = (realm: string, account: string, token: string, nodeId: string) =>
+  askLoginTurn({ fetch: serverFetch, base: gatewayInternalUrl(), key: process.env.GATEWAY_AUTH_KEY }, realm, account, token, nodeId);
+
 function pickRegionNode(realm: string | null, saved: SavedPoint | null = null): Promise<any | null | "unavailable"> {
   return pickNode(realm, saved, {
     fetchStatus: fetchGatewayStatus,
@@ -456,7 +461,8 @@ const routes = {
             headers: { "Content-Type": "application/json" }
           });
         }
-        const node = await pickRegionNode(tryParseURL(req.url)?.searchParams.get("realm") ?? null, savedPointOf(accountRow[0]));
+        const realm = tryParseURL(req.url)?.searchParams.get("realm") ?? null;
+        let node = await pickRegionNode(realm, savedPointOf(accountRow[0]));
         if (node === "unavailable") {
           return new Response(JSON.stringify({
             message: "No server of this realm is available"
@@ -464,6 +470,19 @@ const routes = {
             status: 503,
             headers: { "Content-Type": "application/json" }
           });
+        }
+        // Each node takes only so many logins at a time: the rest wait in its line, and the page asks again every second.
+        if (node && realm) {
+          const turn = await askTurn(realm, username, token, node.nodeId);
+          if ("queued" in turn) {
+            return new Response(JSON.stringify(turn), { status: 200, headers: { "Content-Type": "application/json" } });
+          }
+          // Let in on the node whose line it waited in (the pick may differ by now): the place was counted there.
+          if (turn.nodeId && turn.nodeId !== node.nodeId) {
+            const status = await fetchGatewayStatus().catch(() => null);
+            const waitedOn = (status?.servers ?? []).find((server: any) => server.nodeId === turn.nodeId && server.status === "online");
+            if (waitedOn) node = waitedOn;
+          }
         }
         const signature = crypto
           .createHmac("sha256", sharedSecret)

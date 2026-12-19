@@ -7,6 +7,8 @@ interface ClusterDebugData {
   allowed?: boolean;
   self?: string;
   map?: string;
+  /** The layer whose block table this is (each layer of a map is laid out over the nodes on its own). */
+  layer?: number;
   blockPx?: number;
   blocksX?: number;
   blocksY?: number;
@@ -87,6 +89,7 @@ function showStatus(): void {
   }
   const nodes = answer.nodes ?? [];
   let text = `Cluster: connected to ${answer.self ?? "?"}`;
+  if (Number.isInteger(answer.layer)) text += ` | layer ${answer.layer}`;
   const here = answer.here;
   if (here) {
     const owner = here.owner >= 0 ? nodes[here.owner] : null;
