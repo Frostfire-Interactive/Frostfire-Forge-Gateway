@@ -2,6 +2,7 @@ import Cache from "./cache.js";
 import { cachedPlayerId } from "./socket.js";
 import { serverTime } from "./ui.js";
 import { getCorpseMarkerTarget, getCorpseWarpTarget } from "./death.js";
+import { drawQuestSpot, questMarks, questSpotsHere } from "./questmarkers.js";
 import { getCachedImage } from "./images.js";
 import { getSkeletonSpriteUrl } from "./skeletons.js";
 import { renderMinimapMap } from "./glmap/index.js";
@@ -310,6 +311,24 @@ function renderMinimap() {
     ctx.strokeStyle = "#FFFFFF";
     ctx.lineWidth = 1.5;
     ctx.stroke();
+  }
+
+  // The tracked quests (questmarkers.ts): each spot in view, and each quest's nearest spot held to the rim when it is
+  // farther, as the body is.
+  const QUEST_ICON = 18;
+  const questRim = radius - 6 - QUEST_ICON / 2;
+  for (const spot of questSpotsHere()) {
+    const ix = halfSize + (spot.x - playerX) / minimapZoom;
+    const iy = halfSize + (spot.y - playerY) / minimapZoom;
+    if (Math.hypot(ix - halfSize, iy - halfSize) > questRim) continue;
+    drawQuestSpot(ctx, spot, ix, iy, QUEST_ICON, spot.radius ? spot.radius / minimapZoom : 0);
+  }
+  for (const mark of questMarks()) {
+    const dx = (mark.x - playerX) / minimapZoom;
+    const dy = (mark.y - playerY) / minimapZoom;
+    const dist = Math.hypot(dx, dy);
+    if (dist <= questRim || dist === 0) continue;
+    drawQuestSpot(ctx, mark, halfSize + (dx / dist) * questRim, halfSize + (dy / dist) * questRim, QUEST_ICON);
   }
 
   // Current player marker

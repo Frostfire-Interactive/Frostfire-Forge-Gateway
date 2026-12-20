@@ -173,7 +173,7 @@ function updateWarpPointer(pos: { x: number; y: number }): void {
     el = document.createElement("div");
     el.id = "corpse-warp";
     el.innerHTML = `<div></div>`;
-    el.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:600;";
+    el.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:53;";
     const arrow = el.firstChild as HTMLElement;
     arrow.style.cssText =
       "width:0;height:0;" +
@@ -305,7 +305,7 @@ function updateCorpseEdge(m: { x: number; y: number }, pos: { x: number; y: numb
   }
   (el as any)._edgeKey = `${rx}:${ry}:${ra}`;
   el.style.cssText =
-    "position:fixed;left:0;top:0;pointer-events:none;z-index:600;text-align:center;" +
+    "position:fixed;left:0;top:0;pointer-events:none;z-index:53;text-align:center;" +
     `transform:translate(${rx}px, ${ry}px) translate(-50%, -50%);`;
   const arrow = el.firstChild as HTMLElement | null;
   if (arrow) {

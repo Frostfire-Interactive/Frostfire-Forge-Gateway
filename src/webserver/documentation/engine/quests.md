@@ -163,7 +163,7 @@ An NPC has two text fields:
 | `dialog` | A single line. Sent as `gossipText` in the `NPC_GOSSIP` packet |
 | `gossip` | A gossip chain: one line per step, separated by line breaks |
 
-The gossip chain is played by the client. When a player talks to the NPC the chain starts from its first line in the NPC's overhead speech bubble, each line stays up for `2500 + 45 * length` milliseconds, and the bubble clears after the last line. Talking again while it plays jumps to the next line. Talking after it finished replays it.
+The gossip chain is played by the client, one line per talk. The first talk shows the first line in the NPC's overhead speech bubble for `2500 + 45 * length` milliseconds, then the bubble clears. Each talk after that, during the line or later, shows the next line, and the talk after the last line starts again from the first.
 
 ```text title="A gossip chain in the NPC editor"
 Welcome back, ${player.name}.
@@ -301,6 +301,8 @@ A quest can grant four things at turn-in:
 | XP | `quests.xp_reward` |
 | Currency | `quests.copper_reward`, added as copper |
 
+Each reward is sent to the client with its item's details (`item`: quality, icon, description, price), so the quest windows show an item the player does not hold with its quality color, icon and tooltip, as the bags would.
+
 Before anything is given the server checks that every reward item exists, that the quantities are valid, and that the items fit in the player's bags. If any check fails the turn-in is refused and nothing is granted, so rewards are never handed out in part.
 
 ```ts title="src/systems/quests/rewards.ts"
@@ -361,6 +363,25 @@ The server sends `QUEST_MARKERS` with one marker for each NPC on the player's ma
 | `none` | Nothing to show | Nothing |
 
 When an NPC has several quests the highest one in that table wins. Locked quests (level, prerequisite, full log, daily cooldown) put no marker above an NPC's head.
+
+### Tracked quest markers
+
+The quests the player tracks (the quest log's Track button, up to 5) are marked the way a ghost's body is, always with the quest `?`:
+
+| What | Where the marker points |
+|------|-------------------------|
+| A `kill` objective not done yet | Every spawn point of the creature template (a spawn pool's copies left out) |
+| An `explore` objective not done yet | Its point, with its area as a ring on the minimap and the world map. A whole-map objective points to the warps toward that map |
+| A quest that is `ready` | The NPCs that end it, instead of its objectives |
+
+`talk` and `collect` objectives are not marked.
+
+- On the minimap and the world map, each spot on the player's map shows as a gold `?`. On the minimap, each quest's nearest spot is held to the rim when it is farther away.
+- On the game screen, each tracked quest's nearest spot gets the `?` at the screen's edge, with the quest's name and the distance, while it is off screen. While it is on screen the `?` bobs over it, unless it is an NPC: the NPC shows its own `?` over its head, so nothing more is drawn.
+- A quest with no spot on the player's map points to the warps on this map that lead to a map where it has one.
+- Nothing is marked while the player is dead or a ghost.
+
+The client asks for the places with `QUEST_PLACES`, naming its tracked quests, whenever they change and whenever the quest log changes. The server answers for the quests in the player's log, read from the live spawn points and NPC list each time, so editor changes show at the next ask.
 
 ## Events
 

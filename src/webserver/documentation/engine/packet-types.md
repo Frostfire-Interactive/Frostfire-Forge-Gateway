@@ -294,6 +294,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `QUEST_COMPLETED` | To client | Quests | A turn-in succeeded, with the rewards |
 | `QUEST_ERROR` | To client | Quests | A quest request was refused, with a code and message |
 | `QUEST_MARKERS` | To client | Quests | The marker to draw above each NPC |
+| `QUEST_PLACES` | Both | Quests | To server: the tracked quests to mark (`questIds`). To client: each one's places, by objective (`objectives`) and where the NPCs that end it stand (`turnIn`) |
 | `QUEST_SELECT` | To server | Quests | Pick one quest from an NPC's list |
 | `QUEST_ACCEPT` | To server | Quests | Accept a quest |
 | `QUEST_DECLINE` | To server | Quests | Decline an offer. No server-side effect |

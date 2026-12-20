@@ -15,12 +15,32 @@ export interface QuestObjectiveDef {
   description: string | null;
 }
 
+/** Where a tracked quest sends the player (the server's QUEST_PLACES): a creature's spawn point or an explore point for an objective, or an NPC that ends it. */
+export interface QuestPlace {
+  map: string;
+  /** No point (x and y null): a whole-map explore objective. */
+  x: number | null;
+  y: number | null;
+  /** An explore objective's area, in pixels. */
+  radius: number | null;
+  /** Where an NPC stands. */
+  npcId?: number;
+}
+
+export interface QuestPlacesDef {
+  questId: number;
+  objectives: Array<{ objectiveId: number; places: QuestPlace[] }>;
+  turnIn: QuestPlace[];
+}
+
 export interface QuestRewardDef {
   id: number;
   quest_id: number;
   item_name: string;
   quantity: number;
   is_choice: boolean;
+  /** The item's details, sent with the quest: shown for an item the player does not hold, as the bags would. */
+  item?: any;
 }
 
 export interface QuestDef {
@@ -61,6 +81,8 @@ const state = {
   markers: new Map<number, string>(),
   markerMap: "",
   tracked: new Set<number>(),
+  // Where each tracked quest sends the player, as the server last sent it (handleQuestPlaces).
+  places: new Map<number, QuestPlacesDef>(),
   selectedQuestId: null as number | null,
   lastNpcId: null as number | null,
   nearestNpcId: null as number | null,
@@ -152,7 +174,68 @@ export function toggleTracked(questId: number): void {
       state.tracked.delete(oldest);
     }
   }
+  askForPlaces();
   renderTracker();
+}
+
+// ------------------------------------------------------------ places (quest markers, questmarkers.ts)
+
+let placesAskedFor = "";
+let placesTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Asks the server where the tracked quests send the player, a moment after the last change so a burst of changes
+ * (a login, a quest accepted and tracked) is one ask. `again` asks even when the tracked quests are the ones last asked
+ * for: a quest that changed state or was replaced keeps its id.
+ */
+function askForPlaces(again = false): void {
+  const ids = [...state.tracked].sort((a, b) => a - b);
+  const key = ids.join(",");
+  if (!again && key === placesAskedFor) return;
+  placesAskedFor = key;
+  for (const id of state.places.keys()) if (!state.tracked.has(id)) state.places.delete(id);
+  if (placesTimer) clearTimeout(placesTimer);
+  placesTimer = setTimeout(() => {
+    placesTimer = null;
+    if (ids.length === 0) return;
+    sendRequest({ type: "QUEST_PLACES", data: { questIds: ids } });
+  }, 300);
+}
+
+export function handleQuestPlaces(data: any): void {
+  for (const quest of Array.isArray(data?.quests) ? data.quests : []) {
+    const id = Number(quest?.questId);
+    if (!state.tracked.has(id)) continue;
+    state.places.set(id, {
+      questId: id,
+      objectives: Array.isArray(quest.objectives) ? quest.objectives : [],
+      turnIn: Array.isArray(quest.turnIn) ? quest.turnIn : [],
+    });
+  }
+}
+
+/**
+ * Each tracked quest and where it sends the player now: the NPCs that end it once it is ready to turn in, otherwise
+ * the places of its kill and explore objectives not done yet. A quest with nowhere to go is left out.
+ */
+export function trackedQuestPlaces(): Array<{ questId: number; name: string; turnIn: boolean; places: QuestPlace[] }> {
+  const out: Array<{ questId: number; name: string; turnIn: boolean; places: QuestPlace[] }> = [];
+  for (const id of state.tracked) {
+    const entry = getEntry(id);
+    const known = state.places.get(id);
+    if (!entry || !known) continue;
+    const name = getQuest(id)?.name ?? "";
+    if (entry.state === "ready") {
+      if (known.turnIn.length) out.push({ questId: id, name, turnIn: true, places: known.turnIn });
+      continue;
+    }
+    const required = new Map((getQuest(id)?.objectives ?? []).map((o) => [Number(o.id), Number(o.required_count) || 1]));
+    const places = known.objectives
+      .filter((o) => (Number(entry.progress?.[o.objectiveId]) || 0) < (required.get(Number(o.objectiveId)) ?? 1))
+      .flatMap((o) => (Array.isArray(o.places) ? o.places : []));
+    if (places.length) out.push({ questId: id, name, turnIn: false, places });
+  }
+  return out;
 }
 
 function ensureTrackedDefaults(): void {
@@ -197,20 +280,22 @@ export function iconUrlForItem(itemName: string): string {
   return `${config.ASSET_SERVER_URL}/icon?name=${encodeURIComponent(itemName)}`;
 }
 
-export function rewardItemDetails(itemName: string, quantity: number): any {
-  const details = findItemDetails(itemName);
+export function rewardItemDetails(itemName: string, quantity: number, item?: any): any {
+  const details = findItemDetails(itemName) ?? item;
   if (details) return { ...details, quantity };
   return { name: itemName, quantity };
 }
 
 // Reward icon slot reusing the .slot markup so item tooltips work for free.
-export function makeRewardSlot(itemName: string, quantity: number, opts?: { choice?: boolean; selected?: boolean; onClick?: () => void }): HTMLDivElement {
+export function makeRewardSlot(itemName: string, quantity: number, opts?: { choice?: boolean; selected?: boolean; onClick?: () => void; item?: any }): HTMLDivElement {
+  // The item as the bags have it, else as the quest was sent with it (an item the player does not hold).
+  const details = findItemDetails(itemName) ?? opts?.item;
   const slot = document.createElement("div");
   slot.className = "quest-reward-slot ui" + (opts?.choice ? " choice" : "") + (opts?.selected ? " selected" : "");
   // Same quality border as inventory and loot windows.
-  applyItemFrame(slot, findItemDetails(itemName)?.quality);
+  applyItemFrame(slot, details?.quality);
   slot.dataset.itemName = itemName;
-  const img = getCachedImage(iconUrlForItem(itemName));
+  const img = getCachedImage(details?.iconUrl || iconUrlForItem(itemName));
   slot.appendChild(img);
   if (quantity > 1) {
     const qty = document.createElement("span");
@@ -218,7 +303,7 @@ export function makeRewardSlot(itemName: string, quantity: number, opts?: { choi
     qty.textContent = String(quantity);
     slot.appendChild(qty);
   }
-  setupItemTooltip(slot, () => rewardItemDetails(itemName, quantity));
+  setupItemTooltip(slot, () => rewardItemDetails(itemName, quantity, opts?.item));
   if (opts?.onClick) {
     slot.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -465,6 +550,7 @@ export function handleQuestLog(data: any): void {
     if (quest && quest.id !== undefined) state.defs.set(Number(quest.id), quest);
   }
   ensureTrackedDefaults();
+  askForPlaces(true);
   refreshViews();
 }
 
@@ -483,6 +569,7 @@ export function handleQuestLogEntry(data: any): void {
     state.tracked.delete(id);
   }
   ensureTrackedDefaults();
+  askForPlaces(true);
   refreshViews();
   if (entry && (entry.state === "active" || entry.state === "ready")) {
     import("./questframe.js").then((m) => {
@@ -507,6 +594,7 @@ export function handleQuestProgress(data: any): void {
   if (quest && !state.tracked.has(questId) && state.tracked.size < MAX_TRACKED) {
     state.tracked.add(questId);
   }
+  askForPlaces();
   refreshViews();
 }
 

@@ -5,6 +5,7 @@ import { getCachedImage } from "./images.js";
 import { markerAt, markerIconUrl, markersVersion } from "./mapmarkers.js";
 import { drawMapPicture } from "./mappin.js";
 import { tornadoSpots } from "./tornado.js";
+import { drawQuestSpot, questSpotsHere } from "./questmarkers.js";
 import { zoneAt, zoneLabelPoint, type ClientZone } from "./zonelogic.js";
 
 const cache = Cache.getInstance();
@@ -477,6 +478,14 @@ function draw() {
       const sx = toX(tx), sy = toY(ty);
       if (sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40) continue;
       drawTornadoMark(ctx, sx, sy, labelled);
+    }
+    // the tracked quests' spots (questmarkers.ts), explore areas as rings: over the places, under the player
+    for (const spot of questSpotsHere()) {
+      const qx = spot.x / tw, qy = spot.y / th;
+      if (qx < b.x || qy < b.y || qx >= b.x + b.w || qy >= b.y + b.h) continue;
+      const sx = toX(qx), sy = toY(qy);
+      if (sx < -60 || sy < -60 || sx > w + 60 || sy > h + 60) continue;
+      drawQuestSpot(ctx, spot, sx, sy, 22, spot.radius ? (spot.radius / tw) * zoom : 0);
     }
     drawZoneNames(ctx, w, h, zoneFrame);
     ctx.restore();

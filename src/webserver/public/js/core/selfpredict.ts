@@ -68,6 +68,8 @@ export type AnswerResult = "kept" | "corrected" | "snapped" | "settled" | "unkno
 export interface PredictedPlayer {
   mounted?: boolean;
   isGhost?: boolean;
+  /** An admin with noclip on walks through walls and chests on the engine, and so here. */
+  isNoclip?: boolean;
 }
 
 /** The px a second the engine walks at before it says: its 30 Hz step is a whole px (tickrate.ts scaledStep). */
@@ -219,6 +221,8 @@ export class SelfPredictor {
     const nx = this.x + ux * distance;
     const ny = this.y + uy * distance;
     const from = { x: this.x, y: this.y };
+    // With noclip on nothing stops the walk, as on the engine (handlers/movement.ts takeStep).
+    if (player?.isNoclip) return this.moveTo(nx, ny, t);
     const blocked = (x: number, y: number) => blockedAt(map ?? null, x, y, from) || (this.chests.length > 0 && chestBlocksStep(this.chests, from, { x: Math.round(x), y: Math.round(y) }));
     if (!blocked(nx, ny)) return this.moveTo(nx, ny, t);
     // Against a wall a diagonal slides along it (stepslide.ts): the x step, else the y step.

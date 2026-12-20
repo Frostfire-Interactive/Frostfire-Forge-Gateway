@@ -384,7 +384,7 @@ body:has(> #staff-toolbar) {
 #inventory #grid .slot .quantity-label {
   position: absolute;
   bottom: 2px;
-  right: 4px;
+  right: 30px;
   font-size: 10px;
   color: #FFF1DA;
   text-shadow: 1px 1px 2px rgba(0,0,0,1);
@@ -8861,7 +8861,7 @@ body.ios-device #mobile-chat-peek .message {
 }
 
 /* Quest frame + quest log: two-page book panels sharing .book-panel chrome. */
-#quest-frame-pages, #quest-log-pages {
+#quest-frame-pages {
   display: flex;
   width: 100%;
   height: 100%;
@@ -8869,7 +8869,7 @@ body.ios-device #mobile-chat-peek .message {
   padding: 24px 26px 22px 26px;
   gap: 16px;
 }
-#quest-frame-left, #quest-log-left {
+#quest-frame-left {
   flex: 1 1 50%;
   min-width: 0;
   overflow-y: auto;
@@ -8884,7 +8884,7 @@ body.ios-device #mobile-chat-peek .message {
   overflow: hidden;
   min-height: 0;
 }
-#quest-frame-right, #quest-log-right {
+#quest-frame-right {
   flex: 1 1 50%;
   min-width: 0;
   min-height: 0;
@@ -8931,25 +8931,25 @@ body.ios-device #mobile-chat-peek .message {
   height: 14px;
 }
 #quest-frame-left::-webkit-scrollbar, #quest-frame-right .quest-scroll::-webkit-scrollbar,
-#quest-log-left::-webkit-scrollbar, #quest-log-right .quest-scroll::-webkit-scrollbar,
+#quest-log-left::-webkit-scrollbar, #quest-log-right .ql-scroll::-webkit-scrollbar,
 #quest-tracker::-webkit-scrollbar {
   width: 4px;
 }
 #quest-frame-left::-webkit-scrollbar-thumb, #quest-frame-right .quest-scroll::-webkit-scrollbar-thumb,
-#quest-log-left::-webkit-scrollbar-thumb, #quest-log-right .quest-scroll::-webkit-scrollbar-thumb,
+#quest-log-left::-webkit-scrollbar-thumb, #quest-log-right .ql-scroll::-webkit-scrollbar-thumb,
 #quest-tracker::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #ffab25 0%, #e08900 100%);
   border-radius: 4px;
   border: 1px solid #b87100;
 }
 #quest-frame-left::-webkit-scrollbar-track, #quest-frame-right .quest-scroll::-webkit-scrollbar-track,
-#quest-log-left::-webkit-scrollbar-track, #quest-log-right .quest-scroll::-webkit-scrollbar-track,
+#quest-log-left::-webkit-scrollbar-track, #quest-log-right .ql-scroll::-webkit-scrollbar-track,
 #quest-tracker::-webkit-scrollbar-track {
   background: rgba(101, 59, 29, 0.35);
   border-radius: 4px;
 }
 #quest-frame-left::-webkit-scrollbar-thumb:hover, #quest-frame-right .quest-scroll::-webkit-scrollbar-thumb:hover,
-#quest-log-left::-webkit-scrollbar-thumb:hover, #quest-log-right .quest-scroll::-webkit-scrollbar-thumb:hover,
+#quest-log-left::-webkit-scrollbar-thumb:hover, #quest-log-right .ql-scroll::-webkit-scrollbar-thumb:hover,
 #quest-tracker::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, #ffc25e 0%, #ffab25 100%);
 }
@@ -8981,17 +8981,8 @@ body.ios-device #mobile-chat-peek .message {
   min-height: 0;
   height: auto;
 }
-#quest-log-pages {
-  padding-top: 44px;
-  min-height: 0;
-}
-#quest-log-container .quest-title {
-  text-align: center;
-  font-size: 17px;
-}
 /* Parchment divider below parchment titles (quest names, NPC names). */
-#quest-frame-title::after,
-#quest-log-container .quest-title::after {
+#quest-frame-title::after {
   content: "";
   display: block;
   width: 70%;
@@ -9133,23 +9124,6 @@ body.ios-device #mobile-chat-peek .message {
   cursor: default;
   transform: none;
 }
-.quest-log-zone {
-  font-size: 13px;
-  font-weight: 700;
-  color: #5a4318;
-  margin: 8px 0 2px 0;
-}
-.quest-log-row {
-  cursor: pointer;
-  padding: 2px 4px;
-  border-radius: 3px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.quest-log-row.selected {
-  text-decoration: underline;
-}
 .quest-marker-icon {
   width: 16px;
   height: 16px;
@@ -9158,24 +9132,6 @@ body.ios-device #mobile-chat-peek .message {
 .quest-marker-icon.grey {
   filter: grayscale(1);
   opacity: 0.8;
-}
-.quest-back-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  align-self: flex-start;
-  font-family: 'Comic Relief', sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-  color: #5a4318;
-  padding: 0 0 6px 0;
-}
-.quest-back-btn:hover {
-  text-decoration: underline;
-}
-.quest-log-row .complete-tag {
-  color: #2f7a2f;
-  font-weight: 700;
 }
 .quest-gossip-row {
   cursor: pointer;
@@ -9187,6 +9143,382 @@ body.ios-device #mobile-chat-peek .message {
 .quest-gossip-row:hover {
   background: rgba(139, 112, 48, 0.35);
 }
+/* Quest log (key L, js/core/questlog.ts): a two-page book, the list on the left, the chosen quest on the right.
+   The book art is drawn as a nine-slice frame so its pixel edges stay sharp at this wider size. */
+#quest-log-container {
+  width: 640px;
+  height: 420px;
+  box-sizing: border-box;
+  background: none;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+}
+#quest-log-head {
+  position: absolute;
+  top: 0;
+  left: 8px;
+  right: 8px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#quest-log-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #8b7030 15%, #8b7030 85%, transparent);
+  border-radius: 2px;
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+}
+#quest-log-title {
+  font-size: 19px;
+  font-weight: 700;
+  color: #3d2b12;
+  letter-spacing: 0.5px;
+}
+#quest-log-count {
+  position: absolute;
+  right: 30px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7a5c2e;
+}
+#quest-log-pages {
+  position: absolute;
+  top: 44px;
+  left: 6px;
+  right: 6px;
+  bottom: 4px;
+  display: flex;
+  gap: 0;
+}
+#quest-log-left {
+  flex: 0 0 41%;
+  min-width: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0 10px 0 2px;
+  border-right: 2px solid rgba(139, 112, 48, 0.45);
+  box-shadow: 1px 0 0 rgba(255, 241, 218, 0.35);
+}
+#quest-log-right {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px 0 16px;
+}
+
+/* Left page */
+.ql-zone {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin: 6px 0 2px;
+  padding: 3px 4px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: #6b4f22;
+  text-align: left;
+}
+.ql-zone:first-child {
+  margin-top: 0;
+}
+.ql-zone:hover {
+  color: #3d2b12;
+}
+.ql-zone-chevron {
+  width: 0;
+  height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 6px solid currentColor;
+  transition: transform 0.15s ease;
+}
+.ql-zone.shut .ql-zone-chevron {
+  transform: rotate(-90deg);
+}
+.ql-zone-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ql-zone-count {
+  font-size: 11px;
+  color: #8b7030;
+}
+.ql-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  padding: 3px 8px 3px 6px;
+  margin: 1px 0;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  outline: none;
+}
+.ql-row:hover {
+  background: rgba(255, 241, 218, 0.22);
+}
+.ql-row:focus-visible {
+  border-color: rgba(139, 112, 48, 0.7);
+}
+.ql-row.selected {
+  background: linear-gradient(180deg, rgba(255, 244, 222, 0.6) 0%, rgba(255, 236, 204, 0.38) 100%);
+  border-color: rgba(139, 112, 48, 0.45);
+  box-shadow: 0 1px 2px rgba(61, 43, 18, 0.18);
+}
+/* Track toggle: a small round seal, hollow when the quest is not tracked and gold when it is. */
+.ql-track {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ql-track::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  border: 1.5px solid rgba(122, 92, 46, 0.45);
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.ql-row:hover .ql-track::before,
+.ql-track:hover::before {
+  border-color: #7a5c2e;
+}
+.ql-track:hover::before {
+  transform: scale(1.2);
+}
+.ql-track.on::before {
+  border: 1px solid #8a5a0c;
+  background: radial-gradient(circle at 35% 35%, #ffe08a 0%, #f0a91e 55%, #b87100 100%);
+  box-shadow: 0 0 3px rgba(240, 169, 30, 0.55);
+}
+.ql-level {
+  flex: 0 0 auto;
+  min-width: 14px;
+  color: #8b7030;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+}
+.ql-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #2a1c10;
+}
+.ql-row.selected .ql-name {
+  color: #1e140a;
+  font-weight: 700;
+}
+.ql-progress {
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: #9a7c48;
+}
+.ql-ready {
+  flex: 0 0 auto;
+  height: 16px;
+  width: auto;
+  image-rendering: pixelated;
+}
+.ql-empty {
+  text-align: center;
+  padding: 70px 10px 0;
+}
+.ql-empty-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #3d2b12;
+  margin-bottom: 6px;
+}
+.ql-empty-text {
+  font-size: 12px;
+  color: #7a5c2e;
+  line-height: 1.4;
+}
+
+/* Right page */
+.ql-page-empty {
+  margin: auto;
+  max-width: 220px;
+  text-align: center;
+  font-size: 13px;
+  color: #7a5c2e;
+}
+.ql-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 8px;
+}
+.ql-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #3d2b12;
+  line-height: 1.2;
+}
+.ql-meta {
+  font-size: 12px;
+  color: #7a5c2e;
+  margin: 2px 0 8px;
+}
+.ql-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  margin: 0 0 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(47, 122, 47, 0.45);
+  background: rgba(98, 168, 72, 0.18);
+  color: #2f6a24;
+  font-weight: 700;
+}
+.ql-banner img {
+  height: 18px;
+  width: auto;
+  image-rendering: pixelated;
+}
+.ql-text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  line-height: 1.4;
+  margin-bottom: 10px;
+}
+.ql-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #6b4f22;
+}
+.ql-heading::after {
+  content: "";
+  flex: 1 1 auto;
+  height: 1px;
+  background: linear-gradient(90deg, #8b7030, transparent);
+}
+.ql-objective {
+  margin: 0 0 6px;
+}
+.ql-objective-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ql-check {
+  flex: 0 0 auto;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #8b7030;
+  border-radius: 3px;
+  background: rgba(255, 241, 218, 0.4);
+  position: relative;
+}
+.ql-objective.done .ql-check {
+  background: #4f8f3a;
+  border-color: #2f6a24;
+}
+.ql-objective.done .ql-check::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: -1px;
+  width: 3px;
+  height: 7px;
+  border: solid #fff1da;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.ql-objective-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ql-objective.done .ql-objective-label {
+  color: #2f6a24;
+}
+.ql-objective-count {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: #5a4318;
+}
+.ql-objective.done .ql-objective-count {
+  color: #2f6a24;
+}
+.ql-bar {
+  height: 5px;
+  margin: 3px 0 0 20px;
+  border-radius: 3px;
+  background: rgba(61, 43, 18, 0.18);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.2);
+  overflow: hidden;
+}
+.ql-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #ffc25e 0%, #e08900 100%);
+  transition: width 0.25s ease;
+}
+.ql-objective.done .ql-bar-fill {
+  background: linear-gradient(180deg, #7cc35a 0%, #4f8f3a 100%);
+}
+.ql-reward-note {
+  font-size: 12px;
+  color: #5a4318;
+  margin: 4px 0 0;
+}
+.ql-payout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 4px;
+  font-weight: 700;
+  color: #5a4318;
+}
+.ql-buttons {
+  flex: 0 0 auto;
+  margin-top: 6px;
+}
+
 /* Objective tracker HUD: always-visible panel under the minimap. */
 #quest-tracker {
   position: fixed;
@@ -10895,6 +11227,72 @@ body.ios-device #mail-window .mail-postage-amount {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* The window with no profession (and while it loads): its parts in grey under a note (js/core/professions.ts skeleton). */
+#professions-window .profession-ghost-bar,
+#professions-window .profession-ghost-icon {
+  display: block;
+  flex: none;
+  border-radius: 4px;
+  background: rgba(255, 241, 218, 0.11);
+}
+#professions-window .profession-ghost-bar {
+  height: 10px;
+}
+#professions-window .profession-ghost-bar.thin {
+  height: 7px;
+}
+#professions-window .profession-ghost-bar.tall {
+  height: 14px;
+}
+#professions-window .profession-ghost-icon {
+  box-sizing: border-box;
+  border: 2px dashed rgba(255, 241, 218, 0.2);
+  background: rgba(255, 241, 218, 0.05);
+}
+#professions-window .profession-ghost .profession-words {
+  gap: 6px;
+}
+#professions-window .profession-ghost-pick {
+  cursor: default;
+  border-style: dashed;
+}
+#professions-window .profession-ghost-pick:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+#professions-window .profession-ghost-line {
+  display: flex;
+  gap: 8px;
+}
+#professions-window .profession-ghost .craft-list {
+  overflow: hidden;
+}
+#professions-window .profession-ghost-row {
+  min-height: 48px;
+  box-sizing: border-box;
+}
+#professions-window .profession-ghost-row .craft-body {
+  gap: 7px;
+}
+#professions-window .profession-ghost-skill {
+  border-color: rgba(255, 241, 218, 0.18);
+  color: rgba(255, 241, 218, 0.4);
+}
+/* While loading the grey parts shimmer. */
+#professions-window .profession-ghost.loading :is(.profession-ghost-bar, .profession-ghost-icon) {
+  background: linear-gradient(90deg, rgba(255, 241, 218, 0.08) 0%, rgba(255, 241, 218, 0.2) 50%, rgba(255, 241, 218, 0.08) 100%);
+  background-size: 300% 100%;
+  animation: profession-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes profession-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #professions-window .profession-ghost.loading :is(.profession-ghost-bar, .profession-ghost-icon) {
+    animation: none;
+  }
 }
 
 /* A phone held upright: the professions over the one picked. */

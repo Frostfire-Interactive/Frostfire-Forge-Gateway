@@ -5449,6 +5449,10 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       import("./quest.js").then((m) => m.handleQuestMarkers(data));
       break;
     }
+    case "QUEST_PLACES": {
+      import("./quest.js").then((m) => m.handleQuestPlaces(data));
+      break;
+    }
     case "NPC_GOSSIP": {
       import("./questframe.js").then((m) => m.onGossip(data));
       break;
@@ -5666,7 +5670,11 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       break;
     }
     case "NOCLIP": {
-      // Nothing to draw: the control panel shows the switch, from the server's answer to it.
+      // Nothing to draw: the control panel shows the switch, from the server's answer to it. Kept on the player so the
+      // walk is not played ahead while it is on (renderer.ts stepSelfPrediction): the walls here would stop it.
+      cache.players.forEach((player) => {
+        if (player.id === data?.id) player.isNoclip = !!data.isNoclip;
+      });
       break;
     }
     case "STEALTH": {

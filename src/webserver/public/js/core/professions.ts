@@ -172,6 +172,76 @@ function about(profession: HeldProfession): HTMLElement {
   return box;
 }
 
+/** A grey stand-in for a line of text, `width` wide. */
+function ghostBar(width: string, className = ""): HTMLElement {
+  const bar = el("span", `profession-ghost-bar${className ? ` ${className}` : ""}`);
+  bar.style.width = width;
+  return bar;
+}
+
+/** A grey stand-in for an icon, `size` pixels square. */
+function ghostIcon(size: number): HTMLElement {
+  const icon = el("span", "profession-ghost-icon");
+  icon.style.width = icon.style.height = `${size}px`;
+  return icon;
+}
+
+/** A stand-in for a line of the list on the left. */
+function ghostPick(): HTMLElement {
+  const made = el("div", "profession-pick profession-ghost-pick");
+  const words = el("span", "profession-words");
+  words.append(ghostBar("70%"), ghostBar("45%", "thin"));
+  made.append(ghostIcon(34), words);
+  return made;
+}
+
+/** A stand-in for a recipe. */
+function ghostRecipe(nameWidth: string): HTMLElement {
+  const row = el("div", "craft-row craft-recipe profession-ghost-row");
+  const body = el("div", "craft-body");
+  const materials = el("div", "profession-ghost-line");
+  materials.append(ghostBar("28%", "thin"), ghostBar("22%", "thin"));
+  body.append(ghostBar(nameWidth), materials);
+  row.append(ghostIcon(34), body);
+  return row;
+}
+
+/**
+ * The window laid out as it is with a profession, its parts in grey and `title` and `text` where its name and rank go: while the professions
+ * load (shimmering) and when the player has none. The left page keeps the real kinds and the room left in each.
+ */
+function skeleton(now: ProfessionsView | null, title: string, text: string): HTMLElement {
+  const list = el("div", "profession-list");
+  const groups = now ? professionGroups(now) : [];
+  for (const group of groups.length ? groups : [{ title: "Primary", count: "", held: [], free: 1 }]) {
+    const head = el("div", "profession-group", group.title);
+    if (group.count) head.append(el("span", "", group.count));
+    list.append(head);
+    // one stand-in for each profession there is room for
+    for (let slot = 0; slot < Math.max(1, group.free); slot++) list.append(ghostPick());
+  }
+
+  const about = el("div", "profession-about");
+  const head = el("div", "craft-head");
+  // the words stand where a profession's name and rank are
+  const words = el("div", "profession-words");
+  words.setAttribute("role", "status");
+  words.append(el("span", "profession-title", title), el("span", "profession-note", text));
+  head.append(ghostIcon(46), words);
+  const bar = el("div", "profession-bar profession-ghost-skill");
+  bar.append(el("span", "", "Skill"));
+  about.append(head, ghostBar("90%", "thin"), ghostBar("65%", "thin"), bar);
+
+  const recipes = el("div", "craft-list");
+  recipes.append(...["60%", "48%", "66%", "40%", "54%"].map(ghostRecipe));
+
+  const detail = el("div", "profession-detail");
+  detail.append(about, el("div", "profession-group", "Recipes"), recipes);
+  const pages = el("div", "profession-pages profession-ghost" + (now ? "" : " loading"));
+  pages.append(list, detail);
+  return pages;
+}
+
 function render(): void {
   if (!popup) return;
   const now = view();
@@ -185,11 +255,11 @@ function render(): void {
   close.setAttribute("aria-label", "Close");
   popup.replaceChildren(close, el("h2", "", "Professions"));
   if (!now) {
-    popup.append(el("p", "craft-none", "Loading your professions."));
+    popup.append(skeleton(null, "Loading", "Loading your professions."));
     return;
   }
   if (now.professions.length === 0 && !any) {
-    popup.append(el("p", "craft-none", "You have no profession yet. Talk to a trainer to learn one."));
+    popup.append(skeleton(now, "No profession yet", "Talk to a trainer to learn one."));
     return;
   }
   const recipes = shown ? recipesOf(now.recipes, shown.name) : other;

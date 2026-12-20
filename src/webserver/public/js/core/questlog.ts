@@ -7,57 +7,55 @@ import {
   setSelectedQuestId,
   isTracked,
   toggleTracked,
-  objectiveText,
+  objectiveLabel,
   makeRewardSlot,
 } from "./quest.js";
 
-function container(): HTMLElement | null {
-  return document.getElementById("quest-log-container");
+/**
+ * The quest log (key L): a two-page book. The left page lists the quests in the log by zone (a zone folds), each with
+ * a box that tracks it on screen, its level, and how far along it is; the right page reads the quest chosen there:
+ * its text, objectives, rewards, and the buttons to track or abandon it.
+ */
+
+const READY_PICTURE = "/img/ui/ui-quest-complete.png";
+
+/** Zones folded shut on the left page, kept while the log is closed and opened again. */
+const folded = new Set<string>();
+
+function byId(id: string): HTMLElement | null {
+  return document.getElementById(id);
 }
 
-function leftEl(): HTMLElement | null {
-  return document.getElementById("quest-log-left");
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
-
-function rightEl(): HTMLElement | null {
-  return document.getElementById("quest-log-right");
-}
-
-let logView: "list" | "details" = "list";
 
 export function isQuestLogOpen(): boolean {
-  return container()?.style.display === "block";
+  return byId("quest-log-container")?.style.display === "block";
 }
 
 export function openQuestLog(questId?: number | null): void {
-  const el = container();
-  if (!el) return;
-  el.style.display = "block";
-  el.classList.add("open");
-  if (questId !== undefined && questId !== null) {
-    setSelectedQuestId(questId);
-    logView = "details";
-  } else {
-    logView = "list";
-  }
-  renderCurrentView();
+  const box = byId("quest-log-container");
+  if (!box) return;
+  box.style.display = "block";
+  box.classList.add("open");
+  if (questId !== undefined && questId !== null) setSelectedQuestId(questId);
+  render();
 }
 
-// Re-render when open (called after log/entry/progress packets).
+/** Drawn again when open (after the log, an entry or progress arrives). */
 export function refreshOpenLog(): void {
-  if (isQuestLogOpen()) renderCurrentView();
-}
-
-function renderCurrentView(): void {
-  if (logView === "details") renderDetailsView();
-  else renderQuestLog();
+  if (isQuestLogOpen()) render();
 }
 
 export function closeQuestLog(): void {
-  const el = container();
-  if (!el) return;
-  el.style.display = "none";
-  el.classList.remove("open");
+  const box = byId("quest-log-container");
+  if (!box) return;
+  box.style.display = "none";
+  box.classList.remove("open");
 }
 
 export function toggleQuestLog(): boolean {
@@ -69,213 +67,264 @@ export function toggleQuestLog(): boolean {
   return true;
 }
 
-function renderQuestLog(): void {
-  const left = leftEl();
-  const right = rightEl();
-  if (!left || !right) return;
-  const entries = getActiveQuests().slice().sort((a, b) => a.quest_id - b.quest_id);
-  left.innerHTML = "";
-  right.innerHTML = "";
-  // List view always takes the full book width.
-  left.style.flex = "1 1 100%";
-  left.style.textAlign = "";
-  left.style.paddingTop = "";
-  left.style.display = "";
-  right.style.display = "none";
-  if (entries.length === 0) {
-    // Centered empty state.
-    left.style.textAlign = "center";
-    left.style.paddingTop = "72px";
-    left.innerHTML = `<div class="quest-text ui">There are no accepted quests.</div>`;
-  }
-  // Group by zone, preserving quest order.
-  const zones = new Map<string, typeof entries>();
-  for (const entry of entries) {
-    const quest = getQuest(entry.quest_id);
-    const zone = quest?.zone || "General";
-    const list = zones.get(zone) || [];
-    list.push(entry);
-    zones.set(zone, list);
-  }
-
-  for (const [zone, list] of zones) {
-    const zoneEl = document.createElement("div");
-    zoneEl.className = "quest-log-zone ui";
-    zoneEl.textContent = zone;
-    left.appendChild(zoneEl);
-    for (const entry of list) {
-      const quest = getQuest(entry.quest_id);
-      if (!quest) continue;
-      const row = document.createElement("div");
-      row.className = "quest-log-row ui";
-      const nameSpan = document.createElement("span");
-      nameSpan.textContent = quest.name;
-      row.appendChild(nameSpan);
-      if (entry.state === "ready") {
-        const tag = document.createElement("span");
-        tag.className = "complete-tag";
-        tag.textContent = " (Complete)";
-        row.appendChild(tag);
-      }
-      if (!isTracked(entry.quest_id)) {
-        row.style.opacity = "0.75";
-      }
-      row.addEventListener("click", () => {
-        setSelectedQuestId(entry.quest_id);
-        logView = "details";
-        renderDetailsView();
-      });
-      row.addEventListener("dblclick", () => {
-        setSelectedQuestId(entry.quest_id);
-        toggleTracked(entry.quest_id);
-        renderQuestLog();
-      });
-      left.appendChild(row);
-    }
-  }
+interface ObjectiveRow {
+  label: string;
+  count: number;
+  required: number;
+  done: boolean;
 }
 
-function renderDetailsView(): void {
-  const left = leftEl();
-  const right = rightEl();
+function objectiveRows(questId: number): ObjectiveRow[] {
+  const quest = getQuest(questId);
+  const entry = getEntry(questId);
+  return (quest?.objectives || []).map((o) => {
+    const required = Math.max(1, Number(o.required_count) || 1);
+    const count = Math.min(Number(entry?.progress?.[o.id]) || 0, required);
+    return { label: objectiveLabel(o), count, required, done: count >= required };
+  });
+}
+
+/** The quests in the log, by zone in the order they were first met, each zone's quests by id. */
+function questsByZone(): Map<string, number[]> {
+  const zones = new Map<string, number[]>();
+  const ids = getActiveQuests().map((e) => e.quest_id).filter((id) => getQuest(id)).sort((a, b) => a - b);
+  for (const id of ids) {
+    const zone = getQuest(id)?.zone || "Other";
+    zones.set(zone, [...(zones.get(zone) || []), id]);
+  }
+  return zones;
+}
+
+/** The quest the right page reads: the one chosen if it is still in the log, else the first. */
+function shownQuest(zones: Map<string, number[]>): number | null {
+  const all = [...zones.values()].flat();
+  const chosen = getSelectedQuestId();
+  if (chosen !== null && all.includes(chosen)) return chosen;
+  const first = all[0] ?? null;
+  setSelectedQuestId(first);
+  return first;
+}
+
+function render(): void {
+  const left = byId("quest-log-left");
+  const right = byId("quest-log-right");
+  const count = byId("quest-log-count");
   if (!left || !right) return;
-  const selected = getSelectedQuestId();
-  const quest = selected === null || selected === undefined ? undefined : getQuest(selected);
-  if (!quest) {
-    // Details target gone (e.g. just abandoned): fall back to the list.
-    logView = "list";
-    renderQuestLog();
+  const zones = questsByZone();
+  const total = [...zones.values()].reduce((n, list) => n + list.length, 0);
+  if (count) count.textContent = total === 1 ? "1 quest" : `${total} quests`;
+  const shown = shownQuest(zones);
+  renderList(left, zones, shown);
+  renderPage(right, shown);
+}
+
+// ------------------------------------------------------------ left page: the list
+
+function renderList(left: HTMLElement, zones: Map<string, number[]>, shown: number | null): void {
+  const keepScroll = left.scrollTop;
+  left.innerHTML = "";
+  if (zones.size === 0) {
+    const empty = el("div", "ql-empty ui");
+    empty.appendChild(el("div", "ql-empty-title ui", "No quests yet"));
+    empty.appendChild(el("div", "ql-empty-text ui", "Townsfolk with a quest for you have a gold ! over their heads."));
+    left.appendChild(empty);
     return;
   }
-  left.style.display = "none";
-  right.style.display = "";
-  right.style.flex = "1 1 100%";
-  renderQuestDetails(right, selected);
+  for (const [zone, ids] of zones) {
+    const shut = folded.has(zone);
+    const head = el("button", "ql-zone ui" + (shut ? " shut" : ""));
+    head.type = "button";
+    head.appendChild(el("span", "ql-zone-chevron ui"));
+    head.appendChild(el("span", "ql-zone-name ui", zone));
+    head.appendChild(el("span", "ql-zone-count ui", String(ids.length)));
+    head.addEventListener("click", () => {
+      if (folded.has(zone)) folded.delete(zone);
+      else folded.add(zone);
+      render();
+    });
+    left.appendChild(head);
+    if (shut) continue;
+    for (const id of ids) left.appendChild(listRow(id, id === shown));
+  }
+  left.scrollTop = keepScroll;
 }
 
-function renderQuestDetails(right: HTMLElement, selected: number | null): void {
-  right.innerHTML = "";
-  if (selected === null || selected === undefined) return;
-  const quest = getQuest(selected);
-  if (!quest) return;
-  const entry = getEntry(selected);
-  const back = document.createElement("button");
-  back.type = "button";
-  back.className = "ui quest-back-btn";
-  back.textContent = "‹ Quests";
-  back.addEventListener("click", () => {
-    logView = "list";
-    renderQuestLog();
+function listRow(id: number, selected: boolean): HTMLElement {
+  const quest = getQuest(id)!;
+  const entry = getEntry(id);
+  const ready = entry?.state === "ready";
+  const row = el("div", "ql-row ui" + (selected ? " selected" : "") + (ready ? " ready" : ""));
+  row.tabIndex = 0;
+
+  const track = el("button", "ql-track ui" + (isTracked(id) ? " on" : ""));
+  track.type = "button";
+  track.title = isTracked(id) ? "Shown on screen. Click to hide." : "Click to show on screen.";
+  track.setAttribute("aria-pressed", String(isTracked(id)));
+  track.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleTracked(id);
+    render();
   });
-  right.appendChild(back);
-  const scroll = document.createElement("div");
-  scroll.className = "quest-scroll ui";
-  const title = document.createElement("div");
-  title.className = "quest-title ui";
-  title.textContent = quest.name;
-  scroll.appendChild(title);
-  const desc = document.createElement("div");
-  desc.className = "quest-text ui";
-  desc.textContent = quest.description;
-  scroll.appendChild(desc);
-  const objHeader = document.createElement("div");
-  objHeader.className = "quest-text ui";
-  objHeader.style.fontWeight = "700";
-  objHeader.textContent = "Objectives:";
-  scroll.appendChild(objHeader);
-  for (const line of objectiveText(quest, entry)) {
-    const row = document.createElement("div");
-    row.className = "quest-objective ui" + (line.endsWith("✓") ? " done" : "");
-    row.textContent = `• ${line}`;
-    scroll.appendChild(row);
+  row.appendChild(track);
+
+  row.appendChild(el("span", "ql-level ui", String(quest.quest_level || 1)));
+  row.appendChild(el("span", "ql-name ui", quest.name));
+
+  if (ready) {
+    const done = el("img", "ql-ready ui");
+    done.src = READY_PICTURE;
+    done.alt = "Ready to turn in";
+    done.title = "Ready to turn in";
+    row.appendChild(done);
+  } else {
+    const rows = objectiveRows(id);
+    if (rows.length) {
+      const have = rows.reduce((n, r) => n + r.count, 0);
+      const need = rows.reduce((n, r) => n + r.required, 0);
+      row.appendChild(el("span", "ql-progress ui", `${have}/${need}`));
+    }
   }
+
+  const choose = () => {
+    setSelectedQuestId(id);
+    render();
+  };
+  row.addEventListener("click", choose);
+  row.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      choose();
+    }
+  });
+  return row;
+}
+
+// ------------------------------------------------------------ right page: the quest
+
+function renderPage(right: HTMLElement, id: number | null): void {
+  right.innerHTML = "";
+  const quest = id === null ? undefined : getQuest(id);
+  if (id === null || !quest) {
+    right.appendChild(el("div", "ql-page-empty ui", "Choose a quest on the left to read it here."));
+    return;
+  }
+  const entry = getEntry(id);
+  const ready = entry?.state === "ready";
+
+  const scroll = el("div", "ql-scroll ui");
+  scroll.appendChild(el("div", "ql-title ui", quest.name));
+  const meta = [`Level ${quest.quest_level || 1}`, quest.zone].filter(Boolean).join("  ·  ");
+  scroll.appendChild(el("div", "ql-meta ui", meta));
+
+  if (ready) {
+    const banner = el("div", "ql-banner ui");
+    const pic = el("img", "ui");
+    pic.src = READY_PICTURE;
+    pic.alt = "";
+    banner.appendChild(pic);
+    banner.appendChild(el("span", "ui", "Ready to turn in"));
+    scroll.appendChild(banner);
+  }
+
+  if (quest.description) scroll.appendChild(el("div", "ql-text ui", quest.description));
+
+  const rows = objectiveRows(id);
+  if (rows.length) {
+    scroll.appendChild(el("div", "ql-heading ui", "Objectives"));
+    const list = el("div", "ql-objectives ui");
+    for (const r of rows) {
+      const line = el("div", "ql-objective ui" + (r.done ? " done" : ""));
+      const top = el("div", "ql-objective-top ui");
+      top.appendChild(el("span", "ql-check ui"));
+      top.appendChild(el("span", "ql-objective-label ui", r.label));
+      top.appendChild(el("span", "ql-objective-count ui", `${r.count}/${r.required}`));
+      line.appendChild(top);
+      if (r.required > 1) {
+        const bar = el("div", "ql-bar ui");
+        const fill = el("div", "ql-bar-fill ui");
+        fill.style.width = `${Math.round((r.count / r.required) * 100)}%`;
+        bar.appendChild(fill);
+        line.appendChild(bar);
+      }
+      list.appendChild(line);
+    }
+    scroll.appendChild(list);
+  }
+
   const guaranteed = (quest.rewards || []).filter((r) => !r.is_choice);
   const choices = (quest.rewards || []).filter((r) => r.is_choice);
-  if (choices.length > 0 || guaranteed.length > 0) {
-    const box = document.createElement("div");
-    box.className = "quest-rewards ui";
-    const rewardsHeader = document.createElement("div");
-    rewardsHeader.className = "quest-rewards-title ui";
-    rewardsHeader.textContent = "Rewards";
-    box.appendChild(rewardsHeader);
-    const row = document.createElement("div");
-    row.className = "quest-rewards-row ui";
-    for (const reward of [...choices, ...guaranteed]) {
-      row.appendChild(makeRewardSlot(reward.item_name, reward.quantity));
+  const coins = coinParts(Number(quest.copper_reward) || 0);
+  if (guaranteed.length || choices.length || quest.xp_reward > 0 || coins.length) {
+    scroll.appendChild(el("div", "ql-heading ui", "Rewards"));
+    if (choices.length) {
+      scroll.appendChild(el("div", "ql-reward-note ui", "Choose one of:"));
+      const row = el("div", "quest-rewards-row ui");
+      for (const reward of choices) row.appendChild(makeRewardSlot(reward.item_name, reward.quantity, { item: reward.item }));
+      scroll.appendChild(row);
     }
-    box.appendChild(row);
-    scroll.appendChild(box);
-  }
-  right.appendChild(scroll);
-  // Payout and actions pin to the bottom of the page.
-  const foot = document.createElement("div");
-  foot.className = "quest-foot ui";
-  {
-    const total = Math.max(0, Math.floor(Number(quest.copper_reward) || 0));
-    const coins: Array<{ cls: string; amount: number }> = [];
-    if (total > 0) {
-      const gold = Math.floor(total / 10000);
-      const silver = Math.floor((total % 10000) / 100);
-      const copper = total % 100;
-      if (gold > 0) coins.push({ cls: "gold", amount: gold });
-      if (silver > 0) coins.push({ cls: "silver", amount: silver });
-      if (copper > 0 || coins.length === 0) coins.push({ cls: "copper", amount: copper });
+    if (guaranteed.length) {
+      scroll.appendChild(el("div", "ql-reward-note ui", choices.length ? "You will also receive:" : "You will receive:"));
+      const row = el("div", "quest-rewards-row ui");
+      for (const reward of guaranteed) row.appendChild(makeRewardSlot(reward.item_name, reward.quantity, { item: reward.item }));
+      scroll.appendChild(row);
     }
-    if (quest.xp_reward > 0 || coins.length > 0) {
-      const payout = document.createElement("div");
-      payout.className = "quest-payout ui";
-      if (quest.xp_reward > 0) {
-        const xp = document.createElement("span");
-        xp.textContent = `${quest.xp_reward} XP`;
-        payout.appendChild(xp);
-      }
+    if (quest.xp_reward > 0 || coins.length) {
+      const payout = el("div", "ql-payout ui");
+      if (quest.xp_reward > 0) payout.appendChild(el("span", "ql-xp ui", `${quest.xp_reward} XP`));
       for (const coin of coins) {
-        const wrap = document.createElement("span");
-        wrap.className = "quest-coin ui";
-        const icon = document.createElement("span");
-        icon.className = `currency-icon currency-icon-${coin.cls}`;
-        wrap.appendChild(icon);
+        const wrap = el("span", "quest-coin ui");
+        wrap.appendChild(el("span", `currency-icon currency-icon-${coin.cls}`));
         wrap.appendChild(document.createTextNode(String(coin.amount)));
         payout.appendChild(wrap);
       }
-      foot.appendChild(payout);
+      scroll.appendChild(payout);
     }
   }
-  const buttons = document.createElement("div");
-  buttons.className = "quest-buttons ui";
-  const trackBtn = document.createElement("button");
-  trackBtn.type = "button";
-  trackBtn.className = "ui";
-  trackBtn.textContent = isTracked(selected) ? "Untrack" : "Track";
-  trackBtn.addEventListener("click", () => {
-    toggleTracked(selected);
-    renderDetailsView();
+  right.appendChild(scroll);
+  right.appendChild(pageButtons(id));
+}
+
+function coinParts(total: number): Array<{ cls: string; amount: number }> {
+  const copperTotal = Math.max(0, Math.floor(total));
+  if (copperTotal === 0) return [];
+  const parts: Array<{ cls: string; amount: number }> = [];
+  const gold = Math.floor(copperTotal / 10000);
+  const silver = Math.floor((copperTotal % 10000) / 100);
+  const copper = copperTotal % 100;
+  if (gold > 0) parts.push({ cls: "gold", amount: gold });
+  if (silver > 0) parts.push({ cls: "silver", amount: silver });
+  if (copper > 0) parts.push({ cls: "copper", amount: copper });
+  return parts;
+}
+
+function pageButtons(id: number): HTMLElement {
+  const buttons = el("div", "quest-buttons ql-buttons ui");
+  const track = el("button", "ui", isTracked(id) ? "Untrack" : "Track");
+  track.type = "button";
+  track.addEventListener("click", () => {
+    toggleTracked(id);
+    render();
   });
-  buttons.appendChild(trackBtn);
-  const abandonBtn = document.createElement("button");
-  abandonBtn.type = "button";
-  abandonBtn.className = "ui danger";
-  abandonBtn.textContent = "Abandon";
-  abandonBtn.addEventListener("click", () => {
-    if (abandonBtn.dataset.confirm === "1") {
-      sendRequest({ type: "QUEST_ABANDON", data: { questId: selected } });
-      delete abandonBtn.dataset.confirm;
-      abandonBtn.textContent = "Abandon";
-      // Back to the main list immediately; the server echo re-renders it.
-      logView = "list";
-      renderQuestLog();
+  buttons.appendChild(track);
+
+  const abandon = el("button", "ui danger", "Abandon");
+  abandon.type = "button";
+  abandon.addEventListener("click", () => {
+    if (abandon.dataset.confirm === "1") {
+      sendRequest({ type: "QUEST_ABANDON", data: { questId: id } });
+      // The next quest in the list is read at once; the server's answer draws the log again.
+      setSelectedQuestId(null);
       return;
     }
-    abandonBtn.dataset.confirm = "1";
-    abandonBtn.textContent = "Really abandon?";
+    abandon.dataset.confirm = "1";
+    abandon.textContent = "Really abandon?";
     window.setTimeout(() => {
-      if (abandonBtn.isConnected) {
-        delete abandonBtn.dataset.confirm;
-        abandonBtn.textContent = "Abandon";
+      if (abandon.isConnected) {
+        delete abandon.dataset.confirm;
+        abandon.textContent = "Abandon";
       }
     }, 4000);
   });
-  buttons.appendChild(abandonBtn);
-  foot.appendChild(buttons);
-  right.appendChild(foot);
+  buttons.appendChild(abandon);
+  return buttons;
 }

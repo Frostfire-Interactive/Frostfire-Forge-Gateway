@@ -106,6 +106,7 @@ function mountRewardSlots(quest: QuestDef, mode: FrameMode): void {
   if (choiceRow) {
     choices.forEach((reward, index) => {
       const slot = makeRewardSlot(reward.item_name, reward.quantity, {
+        item: reward.item,
         choice: true,
         selected: frameState.choiceIndex === index,
         onClick: mode === "turnin" ? () => {
@@ -119,7 +120,7 @@ function mountRewardSlots(quest: QuestDef, mode: FrameMode): void {
   const guaranteedRow = document.getElementById("quest-guaranteed-row");
   if (guaranteedRow) {
     for (const reward of guaranteed) {
-      guaranteedRow.appendChild(makeRewardSlot(reward.item_name, reward.quantity));
+      guaranteedRow.appendChild(makeRewardSlot(reward.item_name, reward.quantity, { item: reward.item }));
     }
   }
 }

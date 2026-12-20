@@ -341,34 +341,22 @@ export function tickNpcGossip(npc: any, now: number = performance.now()): void {
   if (!npc || lines.length === 0) return;
   if ((npc as any).gossipActive !== true) return;
   if ((npc as any).gossipUntil !== undefined && now < (npc as any).gossipUntil) return;
-  const next = ((npc as any).gossipIndex ?? -1) + 1;
-  if (next >= lines.length) {
-    (npc as any).gossipActive = false;
-    (npc as any).gossipUntil = undefined;
-    (npc as any).gossipIndex = undefined;
-    npc.dialog = (npc as any).gossipReturnTo ?? "";
-    (npc as any).gossipReturnTo = undefined;
-    return;
-  }
-  (npc as any).gossipIndex = next;
-  npc.dialog = lines[next];
-  (npc as any).gossipUntil = now + gossipDurationMs(lines[next]);
+  // The line has had its time: it clears. The next line waits for the next talk (gossipIndex is kept for it).
+  (npc as any).gossipActive = false;
+  (npc as any).gossipUntil = undefined;
+  npc.dialog = (npc as any).gossipReturnTo ?? "";
+  (npc as any).gossipReturnTo = undefined;
 }
 
 export function advanceNpcGossip(npcId: number): boolean {
   const npc = (cache.npcs || []).find((n: any) => Number(n.id) === Number(npcId));
   const lines = gossipLinesOf(npc);
   if (!npc || lines.length === 0) return false;
-  let next: number;
-  if ((npc as any).gossipActive !== true) {
-    // Remember what to restore when the chain ends.
-    (npc as any).gossipReturnTo = npc.dialog;
-    next = 0;
-  } else {
-    const current = lines.indexOf(npc.dialog);
-    next = current >= 0 ? current + 1 : 0;
-    if (next >= lines.length) next = 0;
-  }
+  // Remember what to restore when the line clears (not again while one is showing: that is a line, not what it had).
+  if ((npc as any).gossipActive !== true) (npc as any).gossipReturnTo = npc.dialog;
+  // Each talk says the line after the last one said, back to the first after the last.
+  const last = Number((npc as any).gossipIndex);
+  const next = Number.isInteger(last) && last >= 0 && last + 1 < lines.length ? last + 1 : 0;
   (npc as any).gossipActive = true;
   (npc as any).gossipIndex = next;
   npc.dialog = lines[next];

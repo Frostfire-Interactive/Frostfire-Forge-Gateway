@@ -45,6 +45,7 @@ import { clearGameCanvas } from './gamecanvas.js';
 import { renderLoot, renderLootInteractionHint } from './loot.js';
 import { renderSkeletons } from './skeletons.js';
 import { isSelfDead, isSelfGhost, isReleaseHidden, tickDeathOffer, tickReleaseCinematic, tickCorpseMarker, tickDeathWisps, tickGraveyardOffer } from './death.js';
+import { tickQuestMarkers } from './questmarkers.js';
 import { drawSpiritHealer, spiritHealerHere } from './spirithealer.js';
 import { renderLightMap } from './lightmap.js';
 import { applyWorldTransform, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldToScreen, worldZoom } from './worldzoom.js';
@@ -258,7 +259,7 @@ function smoothPlayerRenderPositions(players: any[], now: number) {
     // The local player's difference to the new node's position after a handoff is eased out (handoffwalk.ts).
     const eased = player.handoffEase && player.id === cachedPlayerId ? applyEase(player, smoothed, now) : smoothed;
     // For a second after a handoff in which the client walked the player, the draw is played at the walking pace (handoffwalk.ts HandoffPace).
-    const p = player.id === cachedPlayerId ? handoffPace.stepFor(eased, now, pressedKeys, getStickDirection(), speedMultiplierOf(player), (x, y) => blockedAt(window.mapData, x, y)) : eased;
+    const p = player.id === cachedPlayerId ? handoffPace.stepFor(eased, now, pressedKeys, getStickDirection(), speedMultiplierOf(player), (x, y) => !player.isNoclip && blockedAt(window.mapData, x, y)) : eased;
     if (!player.renderPosition) {
       player.renderPosition = { x: p.x, y: p.y };
     } else {
@@ -1836,6 +1837,7 @@ function animationLoop() {
     tickDeathOffer();
     tickReleaseCinematic();
     tickCorpseMarker();
+    tickQuestMarkers();
     tickDeathWisps();
     tickGraveyardOffer();
 

@@ -110,6 +110,8 @@ async function createPlayer(data: any) {
     velocity: { x: 0, y: 0 },
     chat: "",
     isStealth: data.isStealth,
+    // An admin walking through walls: the walk is not played ahead here then (renderer.ts stepSelfPrediction).
+    isNoclip: !!data.isNoclip,
     isVanished: data.isVanished || false,
     isDead: data.isDead || false,
     isGhost: data.isGhost || false,

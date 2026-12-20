@@ -64,12 +64,18 @@ When your party defeats a creature, members who are close by get credit for thei
 
 ## The quest log
 
-Press **L** to open the quest log. It lists your active quests, grouped by zone. A quest that is ready to hand in is marked **(Complete)**.
+Press **L** to open the quest log. It is a book with two pages, and the top shows how many quests you hold.
 
-- Select a quest to read its description, objectives and rewards.
-- Select **‹ Quests** to go back to the list.
-- Select **Track** or **Untrack** to choose whether the quest is shown on your screen.
-- Double-click a quest in the list to switch tracking quickly.
+The left page lists your active quests, grouped by zone. Select a zone's name to fold its quests away or show them again. Each quest shows:
+
+| Part | Meaning |
+|------|---------|
+| Box | Ticked when the quest is tracked on your screen. Select it to track or untrack the quest. |
+| Number | The quest's level |
+| Count | How far along you are, for example **4/7** |
+| Gold question mark | The quest is ready to hand in |
+
+The right page reads the quest you select on the left: its story, its objectives with a progress bar for each one that needs more than one, and its rewards. A quest that is ready to hand in says **Ready to turn in** at the top. The **Track** or **Untrack** and **Abandon** buttons are at the bottom.
 
 You can hold several active quests at once. A full quest log refuses new ones.
 
@@ -83,7 +89,7 @@ Open the quest in the log and select **Abandon**. The button changes to **Really
 
 ## Handing in a quest
 
-1. Finish every objective. The quest is marked **(Complete)**.
+1. Finish every objective. The quest log marks the quest with a gold question mark.
 2. Go to the character with the gold question mark and talk to them.
 3. If the quest has a **Choose one** reward, select the item you want.
 4. Select **Complete**.
