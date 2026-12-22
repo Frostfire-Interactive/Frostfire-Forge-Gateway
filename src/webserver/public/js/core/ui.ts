@@ -72,8 +72,6 @@ const chatMessages = document.getElementById("chat-messages") as HTMLDivElement;
 const loadingScreen = document.getElementById("loading-screen");
 const usernameLabel = document.getElementById("stats-screen-username-label") as HTMLDivElement;
 const levelLabel = document.getElementById("stats-screen-level-label") as HTMLDivElement;
-const healthLabel = document.getElementById("stats-screen-health-label") as HTMLDivElement;
-const manaLabel = document.getElementById("stats-screen-mana-label") as HTMLDivElement;
 const damageLabel = document.getElementById("stats-screen-damage-label") as HTMLDivElement;
 const armorLabel = document.getElementById("stats-screen-armor-label") as HTMLDivElement;
 const critChanceLabel = document.getElementById("stats-screen-crit-chance-label") as HTMLDivElement;
@@ -103,8 +101,6 @@ const guildName = document.getElementById("guild-name") as HTMLDivElement;
 const guildRank = document.getElementById("guild-rank") as HTMLDivElement;
 const guildMembersList = document.getElementById("guild-members-list") as HTMLDivElement;
 const guildMemberCount = document.getElementById("guild-member-count") as HTMLDivElement;
-const guildMemberInviteInput = document.getElementById("guild-invite-input") as HTMLInputElement;
-const guildMemberInviteButton = document.getElementById("guild-invite-button") as HTMLButtonElement;
 const guildCreateInput = document.getElementById("guild-create-input") as HTMLInputElement;
 const guildCreateButton = document.getElementById("guild-create-button") as HTMLButtonElement;
 const guildCreateSection = document.getElementById("guild-create-section") as HTMLDivElement;
@@ -1302,8 +1298,6 @@ function createGuildUI(guildMembers: string[], guildNameValue: string | null) {
     if (guildRank) guildRank.style.display = "none";
     if (guildMemberCount) guildMemberCount.style.display = "none";
     if (guildMembersList) guildMembersList.style.display = "none";
-    if (guildMemberInviteInput) guildMemberInviteInput.style.display = "none";
-    if (guildMemberInviteButton) guildMemberInviteButton.style.display = "none";
     if (guildCreateSection) guildCreateSection.style.display = "block";
     if (guildCreateButton) guildCreateButton.style.display = "block";
 
@@ -1356,16 +1350,6 @@ function createGuildUI(guildMembers: string[], guildNameValue: string | null) {
   if (guildMemberCount) {
     guildMemberCount.textContent = `${guildMembers.length}`;
     guildMemberCount.style.display = "block";
-  }
-
-  if (guildMemberInviteInput && guildMemberInviteButton) {
-    if (guildCan(GuildBit.INVITE)) {
-      guildMemberInviteInput.style.display = "block";
-      guildMemberInviteButton.style.display = "block";
-    } else {
-      guildMemberInviteInput.style.display = "none";
-      guildMemberInviteButton.style.display = "none";
-    }
   }
 
   const motdRow = document.getElementById("guild-motd-row");
@@ -2027,23 +2011,6 @@ async function loadHotbarConfiguration(hotbarConfig: any) {
   refreshHotbarItems();
 }
 
-if (guildMemberInviteButton) {
-  guildMemberInviteButton.addEventListener("click", () => {
-    const username = guildMemberInviteInput?.value.trim();
-    if (!username) return;
-    const cache = Cache.getInstance();
-    const targetPlayer = Array.from(cache.players).find(
-      (p: any) => p.username?.toLowerCase() === username.toLowerCase()
-    );
-    if (!targetPlayer) return;
-    sendRequest({
-      type: "INVITE_GUILD",
-      data: { id: targetPlayer.id },
-    });
-    guildMemberInviteInput.value = "";
-  });
-}
-
 // Member panel, MOTD and rank editor. Panels close only by their X.
 const byId = (id: string) => document.getElementById(id) as HTMLElement | null;
 
@@ -2236,9 +2203,9 @@ export {
     friendsListUI, inventoryUI, spellBookUI, questFrameUI, questLogUI, questTrackerUI, pauseMenu, menuElements, chatInput, canvas, ctx, fpsSlider, healthBar,
     staminaBar, xpBar, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, epilepsyCheckbox, statUI, overlay,
     optionsMenu, friendsList, friendsListSearch, onlinecount, progressBar, progressBarContainer, setLoadingHint, setLoadingEyebrow,
-    inventoryGrid, chatMessages, loadingScreen, usernameLabel, levelLabel, healthLabel, manaLabel, damageLabel, armorLabel, critChanceLabel, critDamageLabel, avoidanceLabel,
+    inventoryGrid, chatMessages, loadingScreen, usernameLabel, levelLabel, damageLabel, armorLabel, critChanceLabel, critDamageLabel, avoidanceLabel,
     serverTime, ambience, ambienceCool, sunFlare, weatherCanvas, weatherCtx, lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, guildContainer, guildName, guildRank, guildMembersList,
-    guildMemberCount, guildMemberInviteInput, guildMemberInviteButton, collisionDebugCheckbox, chunkOutlineDebugCheckbox,
+    guildMemberCount, collisionDebugCheckbox, chunkOutlineDebugCheckbox,
     collisionTilesDebugCheckbox, noPvpDebugCheckbox, wireframeDebugCheckbox, showGridCheckbox, astarDebugCheckbox, shadowsDebugCheckbox, loadedChunksText, clusterNodesDebugCheckbox, clusterNodesText, collectablesUI, timeOverrideSlider, timeOverrideLabel, timeOverrideCheckbox, timelapseBtn,
     hotbarSlots, saveHotbarConfiguration, loadHotbarConfiguration, equipmentLeftColumn, equipmentRightColumn, equipmentBottomCenter,
     saveInventoryConfiguration, loadInventoryConfiguration, saveInventorySlots, flushInventorySlots, setupInventorySlotHandlers, updateCurrencyDisplay,

@@ -1,3 +1,4 @@
+import { statLine } from "./statlines.js";
 import { config } from "../web/global.js";
 import { QUEUE_ASK_MS, queueHint } from "./loginqueuetext.js";
 const version = config?.VERSION;
@@ -149,8 +150,6 @@ import {
   chatMessages,
   usernameLabel,
   levelLabel,
-  healthLabel,
-  manaLabel,
   damageLabel,
   armorLabel,
   critChanceLabel,
@@ -174,6 +173,8 @@ import {
   flushInventorySlots,
 } from "./ui.ts";
 import { updateXp } from "./xp.ts";
+import { latestAnchor, walkOf, type WalkAnchor } from "./npcwalking.ts";
+import { keepAskingTime, serverClock } from "./serverclock.ts";
 import { createNPC, NPC_LONGEST_ARRIVAL_MS, npcsFadedIn, reinitNpcSprite, sellsThings, trainsPlayers } from "./npc.ts";
 import { applyCreatureSpawn, applyCreatureDespawn, applyCreatureMove, applyCreatureState, applyCreatureHealth, applyCreatureCombatText, applyCreatureTap, applyCreatureLootable, applyCreatureUses, applyCreatureXp, applyCreatureCast, applyCreatureCastEnd, applyCreatureAuras, clearCreatures, parseCreatureTarget, creaturePositionFor } from "./creature.ts";
 import { CREATURE_MOVE_HEADER, decodeCreatureMoves } from "./creaturemoves.ts";
@@ -1780,6 +1781,7 @@ function clearMapEntities(): void {
   closeTimingBar();
   clearFootprints();
   if (cache?.npcs) cache.npcs = [];
+  walkedBeforeMade.clear();
   if (cache?.projectiles) cache.projectiles = [];
   cache.activeGroundAoeZones = {};
   cache.groundAoeCastingPreviews = {};
@@ -2144,6 +2146,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     case "SERVER_TIME": {
       if (!data) return;
       updateTime(data, envelope?.utcOffset, inHandoffWindow());
+      // Read late while the game loads: the server is asked the time as well (serverclock.ts).
+      keepAskingTime((question) => sendRequest({ type: "PING", data: question }));
       break;
     }
     case "EDITOR_TILE_EDIT": {
@@ -2384,6 +2388,16 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       }
       break;
     }
+    case "NPC_WALK": {
+      // A walking NPC stopped for a player who talked to it, or walks on (npcwalking.ts).
+      if (!Number.isFinite(Number(data?.progress)) || !Number.isFinite(Number(data?.at))) break;
+      const anchor: WalkAnchor = { progress: Number(data.progress), at: Number(data.at), ...(typeof data.face === "string" ? { face: data.face } : {}) };
+      const walked = (cache.npcs || []).find((n: any) => Number(n.id) === Number(data.id));
+      if (walked) walked.walkAnchor = anchor;
+      // Sent but not made yet (NPCs wait for the game to load): it is made where it stopped since.
+      else walkedBeforeMade.set(Number(data.id), anchor);
+      break;
+    }
     case "NPC_UPDATED": {
 
       const updatedNpc = data.data ?? data;
@@ -2418,6 +2432,11 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           liveNpc.gossipReturnTo = undefined;
         }
         if (updatedNpc.hidden !== undefined) liveNpc.hidden = updatedNpc.hidden;
+        // The path it walks, and where on it it is.
+        if (updatedNpc.walk !== undefined) {
+          liveNpc.walk = walkOf(updatedNpc.walk);
+          liveNpc.walkAnchor = updatedNpc.walkAnchor ?? null;
+        }
         // Stock that was just given or taken away in the editor makes it a vendor, or no longer one.
         if (updatedNpc.vendor !== undefined || updatedNpc.vendor_items !== undefined) liveNpc.vendor = sellsThings(updatedNpc);
         // The same for an inn it was just given, or no longer keeps.
@@ -3211,6 +3230,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     // The login no longer starts with a PING (sendLogin): a PONG starts nothing.
     case "PONG":
       pingMeter.answer(data);
+      serverClock.answered(data, envelope?.time);
       break;
     case "CONNECTION_COUNT": {
       onlinecount.textContent = `${data}`;
@@ -5537,14 +5557,12 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       player.max_stamina = data.total_max_stamina;
 
       if (statUI.style.display === "block" && statUI.getAttribute("data-id") === String(data.id)) {
-        levelLabel!.innerText = `Level: ${data.level}`;
-        healthLabel!.innerText = `Health: ${data.health} / ${data.total_max_health}`;
-        manaLabel!.innerText = `Mana: ${data.stamina} / ${data.total_max_stamina}`;
-        damageLabel!.innerText = `Damage: ${data.stat_damage || 0}`;
-        armorLabel!.innerText = `Armor: ${data.stat_armor || 0}%`;
-        critChanceLabel!.innerText = `Critical Chance: ${data.stat_critical_chance || 0}%`;
-        critDamageLabel!.innerText = `Critical Damage: ${data.stat_critical_damage || 0}%`;
-        avoidanceLabel!.innerText = `Avoidance: ${data.stat_avoidance || 0}%`;
+        statLine(levelLabel, "Level", data.level);
+        statLine(damageLabel, "Damage", `${data.stat_damage || 0}`);
+        statLine(armorLabel, "Armor", `${data.stat_armor || 0}%`);
+        statLine(critChanceLabel, "Critical Chance", `${data.stat_critical_chance || 0}%`);
+        statLine(critDamageLabel, "Critical Damage", `${data.stat_critical_damage || 0}%`);
+        statLine(avoidanceLabel, "Avoidance", `${data.stat_avoidance || 0}%`);
       }
 
       const currentPlayer = Array.from(cache.players).find(
@@ -5789,17 +5807,13 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         if (statUI.style.display === "block" && statUI.getAttribute("data-id") === String(target)) {
           // Use existing player stats for fields not included in damage packet
           const displayLevel = stats.level !== undefined ? stats.level : t.stats.level;
-          const displayStamina = stats.stamina !== undefined ? stats.stamina : t.stats.stamina;
-          const displayMaxStamina = stats.total_max_stamina !== undefined ? stats.total_max_stamina : t.stats.total_max_stamina;
 
-          levelLabel!.innerText = `Level: ${displayLevel}`;
-          healthLabel!.innerText = `Health: ${stats.health} / ${stats.total_max_health}`;
-          manaLabel!.innerText = `Mana: ${displayStamina} / ${displayMaxStamina}`;
-          damageLabel!.innerText = `Damage: ${stats.stat_damage || 0}`;
-          armorLabel!.innerText = `Armor: ${stats.stat_armor || 0}%`;
-          critChanceLabel!.innerText = `Critical Chance: ${stats.stat_critical_chance || 0}%`;
-          critDamageLabel!.innerText = `Critical Damage: ${stats.stat_critical_damage || 0}%`;
-          avoidanceLabel!.innerText = `Avoidance: ${stats.stat_avoidance || 0}%`;
+          statLine(levelLabel, "Level", displayLevel);
+          statLine(damageLabel, "Damage", `${stats.stat_damage || 0}`);
+          statLine(armorLabel, "Armor", `${stats.stat_armor || 0}%`);
+          statLine(critChanceLabel, "Critical Chance", `${stats.stat_critical_chance || 0}%`);
+          statLine(critDamageLabel, "Critical Damage", `${stats.stat_critical_damage || 0}%`);
+          statLine(avoidanceLabel, "Avoidance", `${stats.stat_avoidance || 0}%`);
         }
 
         if (inPartyOf(currentPlayer, t.username)) {
@@ -5880,14 +5894,12 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       const username = data.username.charAt(0).toUpperCase() + data.username.slice(1);
       usernameLabel!.innerText = username;
 
-      levelLabel!.innerText = `Level: ${data.stats.level}`;
-      healthLabel!.innerText = `Health: ${data.stats.health} / ${data.stats.total_max_health}`;
-      manaLabel!.innerText = `Mana: ${data.stats.stamina} / ${data.stats.total_max_stamina}`;
-      damageLabel!.innerText = `Damage: ${data.stats.stat_damage || 0}`;
-      armorLabel!.innerText = `Armor: ${data.stats.stat_armor || 0}%`;
-      critChanceLabel!.innerText = `Critical Chance: ${data.stats.stat_critical_chance || 0}%`;
-      critDamageLabel!.innerText = `Critical Damage: ${data.stats.stat_critical_damage || 0}%`;
-      avoidanceLabel!.innerText = `Avoidance: ${data.stats.stat_avoidance || 0}%`;
+      statLine(levelLabel, "Level", data.stats.level);
+      statLine(damageLabel, "Damage", `${data.stats.stat_damage || 0}`);
+      statLine(armorLabel, "Armor", `${data.stats.stat_armor || 0}%`);
+      statLine(critChanceLabel, "Critical Chance", `${data.stats.stat_critical_chance || 0}%`);
+      statLine(critDamageLabel, "Critical Damage", `${data.stats.stat_critical_damage || 0}%`);
+      statLine(avoidanceLabel, "Avoidance", `${data.stats.stat_avoidance || 0}%`);
 
       if (String(data.id) !== String(cachedPlayerId) && data.equipment) {
 
@@ -6600,6 +6612,9 @@ export { sendRequest, sendViewSizeSoon, leaveForCharacterList, cachedPlayerId, g
 const preloadedNpcs = new Map<string, any[]>();
 const npcMapKey = (m: any) => String(m ?? "").replace(".json", "");
 
+/** Stops of walking NPCs told before the NPC was made, by its id. */
+const walkedBeforeMade = new Map<number, WalkAnchor>();
+
 function addStreamedNpc(npcData: any) {
   if (!npcData) return;
   const current = npcMapKey((window as any).mapData?.name);
@@ -6610,7 +6625,14 @@ function addStreamedNpc(npcData: any) {
     return;
   }
   handoffHeld?.seenNpcs.add(npcData.id);
-  if (cache.npcs.some((n: any) => n.id === npcData.id)) return;
+  const made = cache.npcs.find((n: any) => n.id === npcData.id);
+  if (made) {
+    // Sent again (a map entered anew, another node): it stands where the server has it now.
+    if (made.walk && npcData.walk) made.walkAnchor = npcData.walkAnchor ?? null;
+    return;
+  }
+  if (npcData.walk) npcData.walkAnchor = latestAnchor(npcData.walkAnchor, walkedBeforeMade.get(Number(npcData.id)));
+  walkedBeforeMade.delete(Number(npcData.id));
   if (npcData.particles) {
     npcData.particles = resolveParticles(npcData.particles);
   }

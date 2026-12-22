@@ -68,6 +68,10 @@ Walk speed times the larger of the mount and ghost multipliers must be at most 9
 | Sickness stat multiplier | 0.9 | 0.1 to 1 |
 | Instant spell time (seconds) | 1.5 | 0.5 to 10 |
 | Critical heal multiplier | 1.5 | 1 to 10 |
+| Creature spell damage per level (lowest) | 0.8 | 0 to 50 |
+| Creature spell damage per level (highest) | 1.8 | 0 to 50 |
+
+A spell a creature casts adds between the two creature spell amounts, times the creature's level past 1, to the spell's own damage or heal. Creatures fight only with their abilities, so these set how hard every creature hits.
 
 The instant spell time is not a cooldown and does not space casts apart. It is the cast time an instant spell counts as when its bonus from stats is worked out: a spell scales with max(this, its cast time) / 3.5.
 

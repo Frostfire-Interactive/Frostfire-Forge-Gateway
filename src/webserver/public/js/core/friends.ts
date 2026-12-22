@@ -39,6 +39,15 @@ function updateFriendsList(data: any) {
             friendsList.appendChild(friendElement);
         }
     });
+    refreshFriendsCount();
+}
+
+// "2 online" on the right of the list's heading, kept current as friends log in and out.
+function refreshFriendsCount() {
+  const count = document.getElementById("friends-online-count");
+  if (!count) return;
+  const online = friendsList.querySelectorAll(".friend-status.online").length;
+  count.textContent = friendsList.childElementCount ? `${online} online` : "";
 }
 
 function updateFriendOnlineStatus(friendName: string, isOnline: boolean) {
@@ -53,6 +62,7 @@ function updateFriendOnlineStatus(friendName: string, isOnline: boolean) {
       }
     }
   });
+  refreshFriendsCount();
 }
 
 function updateIgnoredList(names: string[]) {

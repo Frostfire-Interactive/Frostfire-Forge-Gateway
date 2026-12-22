@@ -73,4 +73,30 @@ function getLines(ctx: any, text: string, maxWidth: number) {
   return lines;
 }
 
-export { handleChatMessage, handleCommand, chatInput, getLines };
+/**
+ * Words spoken over a head, as a player's chat and an NPC's speech both are: 14 px lines with a soft black shadow, each
+ * on a faint dark strip, stacked upwards from `bottomY` 20 px apart.
+ */
+function drawSpeech(ctx: CanvasRenderingContext2D, text: string, x: number, bottomY: number, color = "white") {
+  if (!text || text.trim() === "") return;
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.shadowBlur = 1;
+  ctx.shadowColor = "black";
+  ctx.shadowOffsetX = 1;
+  ctx.shadowOffsetY = 1;
+  ctx.font = "14px 'Comic Relief'";
+  const lines = getLines(ctx, text, 500).reverse();
+  let y = bottomY;
+  for (const line of lines) {
+    y -= 20;
+    const width = ctx.measureText(line).width;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.2)";
+    ctx.fillRect(x - width / 2 - 5, y - 17, width + 10, 20);
+    ctx.fillStyle = color;
+    ctx.fillText(line, x, y);
+  }
+  ctx.restore();
+}
+
+export { handleChatMessage, handleCommand, chatInput, getLines, drawSpeech };

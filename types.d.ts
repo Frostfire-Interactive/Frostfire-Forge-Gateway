@@ -66,6 +66,9 @@ declare interface NPC {
   sound_npc?: boolean;
   sound?: string | null;
   sound_radius?: number;
+  /** A path it walks round, and where on it the server last said it stands (core/npcwalking.ts). */
+  walk?: { speed: number; points: Array<{ x: number; y: number; wait: number }> } | null;
+  walkAnchor?: { progress: number; at: number; face?: string } | null;
   particles?: Particle[];
   hidden?: boolean;
   quest_giver?: boolean;

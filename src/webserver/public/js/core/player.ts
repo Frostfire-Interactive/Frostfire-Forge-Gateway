@@ -6,7 +6,7 @@ import { updateFriendsList } from "./friends.js";
 import { getCameraX, getCameraY, setCameraX, setCameraY, getWeatherType } from "./renderer.js";
 import { createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus, positionText } from "./ui.js";
 import { updateXp } from "./xp.js";
-import { getLines } from "./chat.js";
+import { drawSpeech } from "./chat.js";
 import { getCachedImage } from "./images.js";
 import { config } from "../web/global.js";
 import { particlePool, getParticleSprite, particleBrightness } from "./npc.js";
@@ -365,46 +365,7 @@ async function createPlayer(data: any) {
       context.restore();
     },
     showChat: function (context: CanvasRenderingContext2D) {
-
-      if (this.chat) {
-        if (this.chat.trim() !== "") {
-
-          let chatColor = "white";
-          if (this.chatType === "party") {
-            chatColor = "#86b3ff";
-          }
-
-          context.fillStyle = "black";
-          context.fillStyle = chatColor;
-          context.textAlign = "center";
-          context.shadowBlur = 1;
-          context.shadowColor = "black";
-          context.shadowOffsetX = 1;
-          context.shadowOffsetY = 1;
-          context.font = "14px 'Comic Relief'";
-          const lines = getLines(context, this.chat, 500).reverse();
-          let startingPosition = this.renderPosition.y - 20;
-
-          for (let i = 0; i < lines.length; i++) {
-            startingPosition -= 20;
-            const textWidth = context.measureText(lines[i]).width;
-            context.fillStyle = "rgba(0, 0, 0, 0.2)";
-            context.fillRect(
-              this.renderPosition.x - textWidth/2 - 5,
-              startingPosition - 17,
-              textWidth + 10,
-              20
-            );
-            context.fillStyle = chatColor;
-            context.fillText(lines[i], this.renderPosition.x, startingPosition);
-          }
-        }
-      }
-
-      context.shadowColor = "transparent";
-      context.shadowBlur = 0;
-      context.shadowOffsetX = 0;
-      context.shadowOffsetY = 0;
+      if (this.chat) drawSpeech(context, this.chat, this.renderPosition.x, this.renderPosition.y - 20, this.chatType === "party" ? "#86b3ff" : "white");
     },
     showDamageNumbers: function (context: CanvasRenderingContext2D) {
       const now = performance.now();

@@ -120,6 +120,7 @@ function picker(now: ProfessionsView, other: string | null): HTMLElement {
     if (group.count) title.append(el("span", "", group.count));
     list.append(title, ...group.held.map((held) => pick(held.id, held.name, held)));
     if (group.free > 0) list.append(el("div", "profession-free", `Room for ${group.free} more. Talk to a trainer to learn one.`));
+    else if (group.held.length === 0) list.append(el("div", "profession-free", "None yet. Talk to a trainer to learn one."));
   }
   if (other) list.append(el("div", "profession-group", "Other"), pick(OTHER, other, null));
   return list;
@@ -213,7 +214,8 @@ function ghostRecipe(nameWidth: string): HTMLElement {
 function skeleton(now: ProfessionsView | null, title: string, text: string): HTMLElement {
   const list = el("div", "profession-list");
   const groups = now ? professionGroups(now) : [];
-  for (const group of groups.length ? groups : [{ title: "Primary", count: "", held: [], free: 1 }]) {
+  const kinds = [{ title: "Primary", count: "", held: [], free: 1 }, { title: "Secondary", count: "", held: [], free: 1 }];
+  for (const group of groups.length ? groups : kinds) {
     const head = el("div", "profession-group", group.title);
     if (group.count) head.append(el("span", "", group.count));
     list.append(head);

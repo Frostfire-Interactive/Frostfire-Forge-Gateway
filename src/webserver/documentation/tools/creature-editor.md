@@ -128,7 +128,7 @@ A creature has five tabs: General, Appearance, Rewards, Abilities and Spawns. Th
 
 ### Abilities tab
 
-What the creature casts in a fight, and when. "Add ability" adds one. Each ability folds open to its fields.
+What the creature casts in a fight, and when. A creature has no auto attack, so everything it deals comes from here: give each one a basic attack on a short timer as well as its specials. "Add ability" adds one. Each ability folds open to its fields.
 
 | Field | Notes |
 | --- | --- |

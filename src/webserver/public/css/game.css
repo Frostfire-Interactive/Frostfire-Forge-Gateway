@@ -646,24 +646,6 @@ body:has(> #staff-toolbar) {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
-#guild-invite-input-container {
-  position: absolute;
-  top: 146px;
-  left: 56px;
-  right: 56px;
-  display: flex;
-  gap: 6px;
-}
-
-#guild-invite-input {
-  flex: 1;
-}
-
-#guild-invite-button {
-  width: auto;
-  flex-shrink: 0;
-}
-
 .guild-label {
   display: block;
   font-family: 'Comic Relief';
@@ -2937,6 +2919,15 @@ body.timelapse-active .ui-hidden-in-timelapse {
   right: 15px;
 }
 
+/* The quest log's frame is a 22 px border (border-image), not a background as the others', and the X is placed from
+   inside that border: moved out by its width, it sits on the frame's corner as on every other window. */
+#quest-log-container > .panel-close,
+#quest-frame-container > .panel-close,
+#friends-list-container > .panel-close {
+  top: -31px;
+  right: -31px;
+}
+
 /*
  * On a phone the panels are drawn smaller, each by its own amount (--pz, set beside its zoom: the
  * bags at about four fifths, the others at about three fifths), and the X with them. Its sizes are
@@ -2955,6 +2946,13 @@ body.timelapse-active .ui-hidden-in-timelapse {
   #guild-container > .panel-close {
     top: calc(4px / var(--pz, 1));
     right: calc(5px / var(--pz, 1));
+  }
+
+  #quest-log-container > .panel-close,
+  #quest-frame-container > .panel-close,
+  #friends-list-container > .panel-close {
+    top: calc(-9px / var(--pz, 1) - 22px);
+    right: calc(-9px / var(--pz, 1) - 22px);
   }
 
   /* The character sheet is drawn at about two thirds: its X, in the bar across its top, the same. */
@@ -5006,10 +5004,13 @@ body.ios-device #auction-close {
   display: none;
   align-items: center;
   gap: 5px;
-  margin-top: 6px;
-  font-size: 0.8em;
-  color: #FFF1DA;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(139, 112, 48, 0.45);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6b5232;
+  text-shadow: none;
 }
 
 /* A vendor's goods, as a line of the things to talk to it about. */
@@ -5023,16 +5024,18 @@ body.ios-device #auction-close {
 /* What using an item does, in its tooltip between its stats and its description. */
 #tooltip-use {
   display: none;
-  font-size: 0.9em;
+  margin: 8px 0 0;
+  padding: 0;
+  border: none;
+  font-size: 12.5px;
   line-height: 1.5;
-  margin-bottom: 8px;
-  color: #4ade80;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  color: #556b2f;
+  text-shadow: none;
 }
 
 #tooltip-use .tooltip-use-limit {
-  color: #ff9f43;
-  font-size: 0.9em;
+  color: #9a4f24;
+  font-size: 11.5px;
 }
 
 /* A consumable on the hotbar: how many are left, and greyed when there are none. */
@@ -6438,85 +6441,65 @@ body.tiny-landscape .notification {
   }
 }
 
+/* The tooltip (js/core/tooltip.ts) as a small page of the book windows: ui-book.png in nine slices at its own size (as
+   the pause menu), the name and what it is as the title with the windows' diamond rule under them, then its sections
+   (stats, use, description, sale) on the page in the windows' ink, apart by spacing. The name keeps its quality's color;
+   the other line colors (.tt-damage, .tt-heal, ...) are the windows' muted earth tones. */
 #item-tooltip {
   position: fixed;
   z-index: 10000;
-  background: linear-gradient(135deg, rgba(20, 15, 30, 0.98), rgba(30, 20, 40, 0.98));
-  border: 2px solid rgba(255, 215, 0, 0.4);
-  border-radius: 8px;
-  padding: 12px;
-  min-width: 200px;
+  box-sizing: border-box;
+  min-width: 220px;
   max-width: 300px;
-  -webkit-box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8), 0 0 20px rgba(255, 215, 0, 0.2);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.8), 0 0 20px rgba(255, 215, 0, 0.2);
+  padding: 2px 8px 8px;
+  border-style: solid;
+  border-width: 24px 14px 10px 18px;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
+  border-radius: 0;
+  /* the page's color under the picture, so a slice landing on a fraction of a pixel shows the page, not the game */
+  background: linear-gradient(#c3997c, #c3997c) center / calc(100% - 18px) calc(100% - 18px) no-repeat border-box;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
   pointer-events: none;
-  font-family: 'Comic Relief';
 }
 
+/* The title: the name and what it is, centered, with the diamond rule under the last of them when anything follows
+   (tooltip.ts shows a section by its inline display). */
 #tooltip-name {
-  font-size: 1.1em;
-  font-weight: 700;
-  margin-bottom: 6px;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.9);
-  letter-spacing: 0.5px;
-  padding: 4px 8px;
+  margin: 0;
+  padding: 0;
   border: none;
   border-radius: 0;
+  background: none;
+  color: #2a1c10;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  line-height: 1.3;
+  text-align: center;
+  text-shadow: none;
 }
-
-#tooltip-type {
-  font-size: 0.85em;
-  color: #b8b8b8;
-  margin-bottom: 8px;
-  font-style: italic;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+#item-tooltip:has(#tooltip-type:empty):has(#tooltip-stats[style*="block"], #tooltip-use[style*="block"], #tooltip-description[style*="block"], #tooltip-sell[style*="flex"]) #tooltip-name::after,
+#item-tooltip:has(#tooltip-stats[style*="block"], #tooltip-use[style*="block"], #tooltip-description[style*="block"], #tooltip-sell[style*="flex"]) #tooltip-type::after {
+  content: "";
+  display: block;
+  height: 11px;
+  margin: 5px -4px 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
-
-#tooltip-stats {
-  font-size: 0.9em;
-  line-height: 1.6;
-  margin-bottom: 8px;
-  border-top: 1px solid rgba(255, 215, 0, 0.2);
-  border-bottom: 1px solid rgba(255, 215, 0, 0.2);
-  padding: 8px 0;
-}
-
-#tooltip-stats div {
-  color: #4ade80;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
-  margin: 2px 0;
-}
-
-#tooltip-description {
-  font-size: 0.85em;
-  color: #d4af37;
-  font-style: italic;
-  line-height: 1.4;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
-}
-
-#tooltip-name.common {
-  color: #ffffff;
-  background: linear-gradient(to left, transparent 0%, rgba(255, 255, 255, 0.15) 100%);
-}
-
-#tooltip-name.uncommon {
-  color: #34eb49;
-  background: linear-gradient(to left, transparent 0%, rgba(52, 235, 73, 0.15) 100%);
-}
-
-#tooltip-name.rare {
-  color: #347aeb;
-  background: linear-gradient(to left, transparent 0%, rgba(52, 122, 235, 0.15) 100%);
-}
-
-#tooltip-name.epic {
-  color: #bd34eb;
-  background: linear-gradient(to left, transparent 0%, rgba(189, 52, 235, 0.15) 100%);
-}
-
+/* Quality, in shades that read on the page. */
+#tooltip-name.common { color: #2a1c10; background: none; }
+#tooltip-name.uncommon { color: #2d6a1f; background: none; }
+#tooltip-name.rare { color: #1e4f8f; background: none; }
+#tooltip-name.epic { color: #6e2a8e; background: none; }
 #tooltip-name.legendary {
-  background: linear-gradient(135deg, #ff6b6b, #ffb347, #ffe66d, #51cf66, #45b7d1, #9b59b6, #ff6b6b);
+  background: linear-gradient(135deg, #a8380a, #9a4a07, #7c5a06, #276a1c, #1e4f8f, #6e2a8e, #a8380a);
   background-size: 300% 300%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -6524,6 +6507,69 @@ body.tiny-landscape .notification {
   color: transparent;
   text-shadow: none;
   animation: rainbow-shift-gradient 4s ease-in-out infinite;
+}
+#tooltip-name.legendary::after {
+  -webkit-text-fill-color: initial;
+}
+
+/* What it is: small, under the name, as the windows' small headings. */
+#tooltip-type {
+  margin: 1px 0 0;
+  color: #7a5c2e;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-align: center;
+  text-shadow: none;
+}
+#tooltip-type:empty { display: none; }
+
+#tooltip-stats {
+  margin: 8px 0 0;
+  padding: 0;
+  border: none;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+#tooltip-stats div {
+  margin: 0;
+  color: #3d2b12;
+  text-shadow: none;
+}
+/* A spell's cost, cast time and cooldown: a quiet row under the rest, the cooldown on the right. */
+#tooltip-stats .tt-meta {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 14px;
+  font-size: 12px;
+}
+#tooltip-stats .tt-meta:not(:first-child) {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(139, 112, 48, 0.35);
+}
+#tooltip-stats .tt-meta > span { grid-column: 1; }
+#tooltip-stats .tt-meta > .tt-right { grid-column: 2; grid-row: 1; text-align: right; }
+
+/* The windows' muted earth tones (as the crafting window's), not bright reds and greens. */
+#item-tooltip .tt-damage, #item-tooltip .tt-bad { color: #9a3f31; }
+#item-tooltip .tt-heal, #item-tooltip .tt-good { color: #556b2f; }
+#item-tooltip .tt-area { color: #9a4f24; }
+#item-tooltip .tt-shield, #item-tooltip .tt-mana { color: #3d5a80; }
+#item-tooltip .tt-dot { color: #5f6b2a; }
+#item-tooltip .tt-note { color: #7a5c2e; }
+#item-tooltip .tt-muted { color: #6b5232; }
+
+#tooltip-description {
+  margin: 8px 0 0;
+  padding: 0;
+  border: none;
+  color: #5a4220;
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.45;
+  text-shadow: none;
 }
 
 #virtual-joystick-wrapper {
@@ -8860,22 +8906,65 @@ body.ios-device #mobile-chat-peek .message {
   font-family: 'Alfa Slab One', sans-serif;
 }
 
-/* Quest frame + quest log: two-page book panels sharing .book-panel chrome. */
+/* The quest window (an NPC's quest offer, its progress and turn in, and its gossip, js/core/questframe.ts): one wide
+   page in the quest log's nine-slice frame, as tall as what it says up to a limit, then the words scroll and the
+   buttons stay at the foot. */
+#quest-frame-container {
+  width: 540px;
+  height: auto;
+  min-height: 240px;
+  max-height: min(600px, calc(100vh - 140px));
+  box-sizing: border-box;
+  background: none;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+}
 #quest-frame-pages {
   display: flex;
   width: 100%;
   height: 100%;
   box-sizing: border-box;
-  padding: 24px 26px 22px 26px;
-  gap: 16px;
+  padding: 12px 26px 16px;
+  gap: 0;
 }
 #quest-frame-left {
-  flex: 1 1 50%;
+  flex: 1 1 100%;
   min-width: 0;
   overflow-y: auto;
-  padding-right: 6px;
   color: #2a1c10;
   font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+}
+#quest-frame-left .quest-scroll {
+  padding-right: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: #e08900 rgba(101, 59, 29, 0.25);
+}
+#quest-frame-left .quest-text {
+  line-height: 1.55;
+  margin-bottom: 6px;
+}
+#quest-frame-left .ql-heading {
+  margin-top: 14px;
+}
+#quest-frame-left .ql-objective {
+  margin-bottom: 7px;
+}
+#quest-frame-left .quest-rewards-row {
+  gap: 8px;
+  margin: 6px 0 2px;
+}
+#quest-frame-left .quest-foot {
+  padding-top: 14px;
+}
+/* Why the quest cannot be taken, or what is left to do before it can be handed in. */
+.quest-note {
+  margin: 14px 0 2px;
+  padding: 7px 10px;
+  border-left: 3px solid #a0522d;
+  background: rgba(160, 82, 45, 0.1);
+  color: #7a2e1a;
   font-size: 13px;
 }
 #quest-frame-left {
@@ -8963,11 +9052,11 @@ body.ios-device #mobile-chat-peek .message {
 #quest-frame-title {
   flex: 0 0 auto;
   text-align: center;
-  font-size: 19px;
+  font-size: 21px;
   font-weight: 700;
   color: #3d2b12;
   font-family: 'Comic Relief', sans-serif;
-  padding: 22px 34px 0 34px;
+  padding: 10px 40px 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8981,16 +9070,17 @@ body.ios-device #mobile-chat-peek .message {
   min-height: 0;
   height: auto;
 }
-/* Parchment divider below parchment titles (quest names, NPC names). */
+/* Parchment divider below parchment titles (quest names, NPC names): one flat line with a small diamond in the middle,
+   as the quest log's head (#quest-log-head::after). */
 #quest-frame-title::after {
   content: "";
   display: block;
   width: 70%;
-  height: 2px;
-  margin: 8px auto 0;
-  background: linear-gradient(90deg, transparent, #8b7030 20%, #8b7030 80%, transparent);
-  border-radius: 2px;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+  height: 11px;
+  margin: 4px auto 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
 .quest-level {
   font-size: 12px;
@@ -9060,10 +9150,10 @@ body.ios-device #mobile-chat-peek .message {
 .quest-buttons {
   position: relative;
   display: flex;
-  gap: 8px;
-  justify-content: center;
+  gap: 10px;
+  justify-content: flex-end;
   flex-wrap: wrap;
-  padding-top: 10px;
+  padding-top: 14px;
   margin-top: 4px;
 }
 /* Parchment divider above the buttons. Absolutely positioned so it never
@@ -9072,57 +9162,57 @@ body.ios-device #mobile-chat-peek .message {
   content: "";
   position: absolute;
   top: 0;
-  left: 5%;
-  right: 5%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #8b7030 20%, #8b7030 80%, transparent);
-  border-radius: 2px;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(139, 112, 48, 0.55);
   pointer-events: none;
 }
+/* Flat parchment buttons: the main one in gold, the way out (Decline, Cancel, Abandon) only outlined. */
 .quest-buttons button {
-  height: 28px;
-  padding: 0 10px;
+  min-width: 104px;
+  height: 32px;
+  padding: 0 16px;
   max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border: 2px solid #4a6a4a;
+  border: 1px solid #b87100;
+  border-radius: 3px;
   outline: none;
   cursor: pointer;
-  background: linear-gradient(180deg, #6b8a6b 0%, #5a7a5a 100%);
-  color: #FFF1DA;
+  background: #e08900;
+  color: #2a1c10;
   font-family: 'Comic Relief';
-  font-weight: 600;
-  font-size: 0.85em;
-  border-radius: 5px;
-  -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.3);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.35), inset 0 1px 2px rgba(255, 255, 255, 0.3);
-  transition: all 0.2s ease;
+  font-weight: 700;
+  font-size: 14px;
   text-align: center;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .quest-buttons button:hover:not(:disabled) {
-  background: linear-gradient(180deg, #7a9a7a 0%, #6b8a6b 100%);
-  transform: translateY(-2px);
-  -webkit-box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
+  background: #ef9a12;
 }
 .quest-buttons button:active:not(:disabled) {
-  transform: translateY(0px);
-  -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(0, 0, 0, 0.3);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(0, 0, 0, 0.3);
+  background: #c97b00;
+}
+.quest-buttons button:focus-visible {
+  outline: 2px solid #8a5a0c;
+  outline-offset: 2px;
 }
 .quest-buttons button.danger {
-  background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
-  border-color: #7a3838;
+  background: transparent;
+  border-color: rgba(139, 112, 48, 0.75);
+  color: #3d2b12;
 }
 .quest-buttons button.danger:hover:not(:disabled) {
-  background: linear-gradient(180deg, #b86565 0%, #9f5050 100%);
+  background: rgba(139, 112, 48, 0.15);
+}
+.quest-buttons button.danger:active:not(:disabled) {
+  background: rgba(139, 112, 48, 0.25);
 }
 .quest-buttons button:disabled {
   opacity: 0.45;
   cursor: default;
-  transform: none;
 }
 .quest-marker-icon {
   width: 16px;
@@ -9162,21 +9252,22 @@ body.ios-device #mobile-chat-peek .message {
   top: 0;
   left: 8px;
   right: 8px;
-  height: 34px;
+  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
+/* One flat line under the title with a small diamond in the middle (as #quest-frame-title::after). */
 #quest-log-head::after {
   content: "";
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, #8b7030 15%, #8b7030 85%, transparent);
-  border-radius: 2px;
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+  bottom: -5px;
+  height: 11px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
 #quest-log-title {
   font-size: 19px;
@@ -9186,14 +9277,15 @@ body.ios-device #mobile-chat-peek .message {
 }
 #quest-log-count {
   position: absolute;
-  right: 30px;
+  /* clear of the X in the corner */
+  right: 32px;
   font-size: 12px;
   font-weight: 700;
   color: #7a5c2e;
 }
 #quest-log-pages {
   position: absolute;
-  top: 44px;
+  top: 56px;
   left: 6px;
   right: 6px;
   bottom: 4px;
@@ -9284,9 +9376,8 @@ body.ios-device #mobile-chat-peek .message {
   border-color: rgba(139, 112, 48, 0.7);
 }
 .ql-row.selected {
-  background: linear-gradient(180deg, rgba(255, 244, 222, 0.6) 0%, rgba(255, 236, 204, 0.38) 100%);
+  background: rgba(255, 241, 218, 0.45);
   border-color: rgba(139, 112, 48, 0.45);
-  box-shadow: 0 1px 2px rgba(61, 43, 18, 0.18);
 }
 /* Track toggle: a small round seal, hollow when the quest is not tracked and gold when it is. */
 .ql-track {
@@ -9308,19 +9399,16 @@ body.ios-device #mobile-chat-peek .message {
   border-radius: 50%;
   box-sizing: border-box;
   border: 1.5px solid rgba(122, 92, 46, 0.45);
-  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
 }
-.ql-row:hover .ql-track::before,
-.ql-track:hover::before {
+/* Pointing at a row or at the ring only darkens the ring of a quest not tracked: nothing changes size, and the gold dot
+   of a tracked quest stays as it is (it seemed to shrink when its rim changed color or it grew). */
+.ql-row:hover .ql-track:not(.on)::before,
+.ql-track:not(.on):hover::before {
   border-color: #7a5c2e;
 }
-.ql-track:hover::before {
-  transform: scale(1.2);
-}
 .ql-track.on::before {
-  border: 1px solid #8a5a0c;
-  background: radial-gradient(circle at 35% 35%, #ffe08a 0%, #f0a91e 55%, #b87100 100%);
-  box-shadow: 0 0 3px rgba(240, 169, 30, 0.55);
+  border: 1px solid #b87100;
+  background: #e08900;
 }
 .ql-level {
   flex: 0 0 auto;
@@ -9348,11 +9436,15 @@ body.ios-device #mobile-chat-peek .message {
   font-weight: 700;
   color: #9a7c48;
 }
+/* The gold question mark of a quest ready to hand in: at 16 px, pixelated, its thin outline dropped out and it melted
+   into the light row, so it is larger, scaled smoothly and rimmed dark. */
 .ql-ready {
   flex: 0 0 auto;
-  height: 16px;
-  width: auto;
-  image-rendering: pixelated;
+  height: 22px;
+  width: 22px;
+  margin: -3px -2px -3px 0;
+  image-rendering: auto;
+  filter: drop-shadow(0 0 1px rgba(42, 28, 16, 0.95)) drop-shadow(0 0 1px rgba(42, 28, 16, 0.7));
 }
 .ql-empty {
   text-align: center;
@@ -9396,22 +9488,27 @@ body.ios-device #mobile-chat-peek .message {
   color: #7a5c2e;
   margin: 2px 0 8px;
 }
+/* "Ready to turn in" on the right page: a flat strip in the book's own gold and ink, with the same rimmed question
+   mark as the rows (.ql-ready). */
 .ql-banner {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 5px 10px 5px 7px;
   margin: 0 0 8px;
   border-radius: 5px;
-  border: 1px solid rgba(47, 122, 47, 0.45);
-  background: rgba(98, 168, 72, 0.18);
-  color: #2f6a24;
+  border: 1px solid rgba(139, 112, 48, 0.5);
+  background: rgba(240, 205, 120, 0.35);
+  color: #3d2b12;
   font-weight: 700;
 }
 .ql-banner img {
-  height: 18px;
-  width: auto;
-  image-rendering: pixelated;
+  flex: 0 0 auto;
+  height: 22px;
+  width: 22px;
+  margin: -3px 0;
+  image-rendering: auto;
+  filter: drop-shadow(0 0 1px rgba(42, 28, 16, 0.95)) drop-shadow(0 0 1px rgba(42, 28, 16, 0.7));
 }
 .ql-text {
   white-space: pre-wrap;
@@ -9434,7 +9531,7 @@ body.ios-device #mobile-chat-peek .message {
   content: "";
   flex: 1 1 auto;
   height: 1px;
-  background: linear-gradient(90deg, #8b7030, transparent);
+  background: rgba(139, 112, 48, 0.45);
 }
 .ql-objective {
   margin: 0 0 6px;
@@ -9454,8 +9551,8 @@ body.ios-device #mobile-chat-peek .message {
   position: relative;
 }
 .ql-objective.done .ql-check {
-  background: #4f8f3a;
-  border-color: #2f6a24;
+  background: #e08900;
+  border-color: #b87100;
 }
 .ql-objective.done .ql-check::after {
   content: "";
@@ -9464,7 +9561,7 @@ body.ios-device #mobile-chat-peek .message {
   top: -1px;
   width: 3px;
   height: 7px;
-  border: solid #fff1da;
+  border: solid #3d2b12;
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
@@ -9473,7 +9570,7 @@ body.ios-device #mobile-chat-peek .message {
   min-width: 0;
 }
 .ql-objective.done .ql-objective-label {
-  color: #2f6a24;
+  color: #8b7030;
 }
 .ql-objective-count {
   flex: 0 0 auto;
@@ -9482,7 +9579,7 @@ body.ios-device #mobile-chat-peek .message {
   color: #5a4318;
 }
 .ql-objective.done .ql-objective-count {
-  color: #2f6a24;
+  color: #8b7030;
 }
 .ql-bar {
   height: 5px;
@@ -9495,11 +9592,11 @@ body.ios-device #mobile-chat-peek .message {
 .ql-bar-fill {
   height: 100%;
   border-radius: 3px;
-  background: linear-gradient(180deg, #ffc25e 0%, #e08900 100%);
+  background: #e08900;
   transition: width 0.25s ease;
 }
 .ql-objective.done .ql-bar-fill {
-  background: linear-gradient(180deg, #7cc35a 0%, #4f8f3a 100%);
+  background: #e08900;
 }
 .ql-reward-note {
   font-size: 12px;
@@ -9519,23 +9616,153 @@ body.ios-device #mobile-chat-peek .message {
   margin-top: 6px;
 }
 
-/* Objective tracker HUD: always-visible panel under the minimap. */
+/* Tracked quests (js/core/quest.ts renderTracker), under the minimap: no box behind it, only outlined text over the
+   world, a header that folds the list, gold quest names and what is left of each quest. */
 #quest-tracker {
   position: fixed;
   top: 310px;
   right: calc(25px + var(--staff-bar) / var(--ui-scale, 1));
   z-index: 1001;
-  width: 210px;
+  width: 230px;
   max-height: calc(100vh - 280px);
   overflow-y: auto;
+  overflow-x: hidden;
   display: none;
-  background: rgba(10, 8, 5, 0.72);
-  border: 1px solid rgba(255, 215, 0, 0.35);
-  border-radius: 6px;
-  padding: 8px 10px;
-  color: #f5e6c4;
+  padding: 0 2px 4px 0;
+  color: #f4ead6;
   font-family: 'Comic Relief', sans-serif;
   font-size: 12px;
+  text-shadow: 0 0 2px #000, 0 0 1px #000;
+}
+#quest-tracker button {
+  font-family: inherit;
+  text-shadow: inherit;
+  background: none;
+  border: none;
+  margin: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  animation: none;
+  transition: none;
+}
+#quest-tracker .qt-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 2px 4px 2px;
+  border-bottom: 1px solid rgba(255, 201, 80, 0.8);
+  color: #ffd257;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+#quest-tracker .qt-head-title {
+  flex: 1 1 auto;
+}
+#quest-tracker .qt-head-count {
+  color: rgba(255, 241, 218, 0.75);
+  font-size: 11px;
+  font-weight: 600;
+}
+#quest-tracker .qt-head-fold {
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 3px 2px;
+  border-right: 2px solid #ffd257;
+  border-bottom: 2px solid #ffd257;
+  transform: rotate(45deg);
+}
+#quest-tracker.folded .qt-head-fold {
+  margin-bottom: -2px;
+  transform: rotate(-135deg);
+}
+#quest-tracker .qt-head:hover .qt-head-title,
+#quest-tracker .qt-head:focus-visible .qt-head-title {
+  color: #fff1c4;
+}
+#quest-tracker .qt-head:focus-visible,
+#quest-tracker .qt-title:focus-visible {
+  outline: 1px solid rgba(255, 210, 87, 0.7);
+  outline-offset: 1px;
+}
+#quest-tracker .qt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 7px;
+}
+#quest-tracker .qt-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  color: #ffd257;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+#quest-tracker .qt-title:hover .qt-name {
+  color: #fff1c4;
+}
+#quest-tracker .qt-mark {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+}
+#quest-tracker .qt-mark:empty::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border: 1px solid #b87100;
+  background: #ffab25;
+  transform: rotate(45deg);
+}
+#quest-tracker .qt-mark img {
+  width: 16px;
+  height: 16px;
+  image-rendering: pixelated;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.9));
+}
+#quest-tracker .qt-name {
+  overflow-wrap: anywhere;
+}
+#quest-tracker .qt-obj {
+  padding: 2px 0 0 21px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+#quest-tracker .qt-count {
+  color: #ffffff;
+  font-weight: 700;
+}
+#quest-tracker .qt-obj.done {
+  color: rgba(244, 234, 214, 0.6);
+}
+#quest-tracker .qt-obj.done .qt-count {
+  color: #ffd257;
+}
+#quest-tracker .qt-return {
+  color: #ffe9a8;
+}
+#quest-tracker .qt-bar {
+  display: block;
+  height: 4px;
+  margin: 4px 4px 1px 0;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+#quest-tracker .qt-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #ffab25;
 }
 /* The staff bar (js/core/stafftoolbar.ts): fixed to the middle of the right edge of the screen. The windows' own frame
    (ui-book.png in nine slices, as #pause-menu, at the picture's own size so it fits round one column of slots) and
@@ -9599,29 +9826,6 @@ body.ios-device #mobile-chat-peek .message {
   margin: 1px 2px;
   background: rgba(101, 59, 29, 0.45);
 }
-.quest-tracker-title {
-  cursor: pointer;
-  color: #FFD700;
-  font-size: 12px;
-  margin: 4px 0 1px 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.quest-tracker-title:first-child {
-  margin-top: 0;
-}
-.quest-tracker-obj {
-  color: #d8c9a3;
-  margin-left: 8px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.quest-tracker-obj.done {
-  color: #7fae7f;
-}
-
 /* ------------------------------------------------------------------ mail */
 
 #mail-window {
@@ -10364,7 +10568,7 @@ body.ios-device #mail-window .mail-postage-amount {
 
 /* An item that cannot be traded or mailed: its own line in the tooltip. */
 #tooltip-type .tooltip-soulbound {
-  color: #FFF1DA;
+  color: #3d2b12;
 }
 
 /* Desktop: the bags drawn bigger, at --pz times their size (the X is kept the size of the other panels' X, as on a
@@ -10478,29 +10682,6 @@ body.ios-device #mail-window .mail-postage-amount {
 .achievement-earned {
   color: #2f6b2f;
   font-weight: 700;
-}
-.achievement-bar {
-  position: relative;
-  height: 14px;
-  margin-top: 3px;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.2);
-  overflow: hidden;
-}
-.achievement-bar-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  background: linear-gradient(180deg, #c9a548, #8b7030);
-}
-.achievement-bar-text {
-  position: relative;
-  text-align: center;
-  font-size: 11px;
-  line-height: 14px;
-  color: #FFF1DA;
-  text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.6);
 }
 .achievement-reward {
   color: #7a5c2e;
@@ -11358,4 +11539,2450 @@ body.ios-device #mail-window .mail-postage-amount {
     top: 4px;
     right: 4px;
   }
+}
+
+/* ---------- Popup buttons in the quest window's style (.quest-buttons): flat, the main action in gold, the way out
+   (Decline, Cancel, Close, Logout, Leave) only outlined. Each button keeps its own size; only its look changes here.
+   The lists sit inside :is() so each rule is as specific as the most specific selector it replaces. ---------- */
+
+:is(
+  #start-game-button,
+  .pause-button,
+  .guild-button,
+  #accept-invitation,
+  #confirm-graveyard-revive,
+  #release-spirit,
+  #confirm-revive,
+  #confirm-delete-item,
+  #confirm-guild-leader,
+  #confirm-disband,
+  #trade-accept,
+  #report-send,
+  #dungeon-size-popup button,
+  #vendor-window .vendor-buy,
+  #vendor-window .vendor-tab[aria-selected="true"],
+  #auction-window .auction-button[aria-pressed="true"],
+  #auction-window .auction-button.auction-go,
+  #mail-window .mail-button.primary,
+  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+) {
+  background: #e08900;
+  border: 1px solid #b87100;
+  border-radius: 3px;
+  color: #2a1c10;
+  font-weight: 700;
+  text-shadow: none;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+:is(
+  #start-game-button,
+  .pause-button,
+  .guild-button,
+  #accept-invitation,
+  #confirm-graveyard-revive,
+  #release-spirit,
+  #confirm-revive,
+  #confirm-delete-item,
+  #confirm-guild-leader,
+  #confirm-disband,
+  #trade-accept,
+  #report-send,
+  #dungeon-size-popup button,
+  #vendor-window .vendor-buy,
+  #vendor-window .vendor-tab[aria-selected="true"],
+  #auction-window .auction-button[aria-pressed="true"],
+  #auction-window .auction-button.auction-go,
+  #mail-window .mail-button.primary,
+  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+):hover:not(:disabled) {
+  background: #ef9a12;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  transform: none;
+}
+:is(
+  #start-game-button,
+  .pause-button,
+  .guild-button,
+  #accept-invitation,
+  #confirm-graveyard-revive,
+  #release-spirit,
+  #confirm-revive,
+  #confirm-delete-item,
+  #confirm-guild-leader,
+  #confirm-disband,
+  #trade-accept,
+  #report-send,
+  #dungeon-size-popup button,
+  #vendor-window .vendor-buy,
+  #vendor-window .vendor-tab[aria-selected="true"],
+  #auction-window .auction-button[aria-pressed="true"],
+  #auction-window .auction-button.auction-go,
+  #mail-window .mail-button.primary,
+  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+):active:not(:disabled) {
+  background: #c97b00;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  transform: none;
+}
+
+:is(
+  .pause-button.pause-button-danger,
+  #guild-leave-button,
+  #decline-invitation,
+  #decline-graveyard-revive,
+  #cancel-delete-item,
+  #cancel-guild-leader,
+  #cancel-disband,
+  #trade-cancel,
+  #report-cancel,
+  #dungeon-size-popup button:last-child,
+  #vendor-close,
+  #mail-close,
+  #vendor-window .vendor-tab:not([aria-selected="true"]),
+  #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
+  #mail-window .mail-button:not(.primary),
+  :is(#craft-window, #professions-window, #trainer-window) .craft-button.danger
+) {
+  background: transparent;
+  border: 1px solid rgba(139, 112, 48, 0.75);
+  border-radius: 3px;
+  color: #3d2b12;
+  font-weight: 700;
+  text-shadow: none;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+:is(
+  .pause-button.pause-button-danger,
+  #guild-leave-button,
+  #decline-invitation,
+  #decline-graveyard-revive,
+  #cancel-delete-item,
+  #cancel-guild-leader,
+  #cancel-disband,
+  #trade-cancel,
+  #report-cancel,
+  #dungeon-size-popup button:last-child,
+  #vendor-close,
+  #mail-close,
+  #vendor-window .vendor-tab:not([aria-selected="true"]),
+  #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
+  #mail-window .mail-button:not(.primary),
+  :is(#craft-window, #professions-window, #trainer-window) .craft-button.danger
+):hover:not(:disabled) {
+  background: rgba(139, 112, 48, 0.15);
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  transform: none;
+}
+:is(
+  .pause-button.pause-button-danger,
+  #guild-leave-button,
+  #decline-invitation,
+  #decline-graveyard-revive,
+  #cancel-delete-item,
+  #cancel-guild-leader,
+  #cancel-disband,
+  #trade-cancel,
+  #report-cancel,
+  #dungeon-size-popup button:last-child,
+  #vendor-close,
+  #mail-close,
+  #vendor-window .vendor-tab:not([aria-selected="true"]),
+  #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
+  #mail-window .mail-button:not(.primary),
+  :is(#craft-window, #professions-window, #trainer-window) .craft-button.danger
+):active:not(:disabled) {
+  background: rgba(139, 112, 48, 0.25);
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  transform: none;
+}
+
+:is(
+  #start-game-button,
+  .pause-button,
+  .guild-button,
+  #guild-leave-button,
+  #accept-invitation,
+  #decline-invitation,
+  #confirm-graveyard-revive,
+  #decline-graveyard-revive,
+  #release-spirit,
+  #confirm-revive,
+  #confirm-delete-item,
+  #cancel-delete-item,
+  #confirm-guild-leader,
+  #cancel-guild-leader,
+  #confirm-disband,
+  #cancel-disband,
+  #trade-accept,
+  #trade-cancel,
+  #report-send,
+  #report-cancel,
+  #dungeon-size-popup button,
+  #vendor-close,
+  #mail-close,
+  #vendor-window .vendor-buy,
+  #vendor-window .vendor-tab,
+  #auction-window .auction-button,
+  #mail-window .mail-button,
+  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+):focus-visible {
+  outline: 2px solid #8a5a0c;
+  outline-offset: 2px;
+}
+:is(
+  .pause-button,
+  .guild-button,
+  #vendor-window .vendor-buy,
+  #auction-window .auction-button,
+  #mail-window .mail-button,
+  #report-send,
+  #trade-accept,
+  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+):disabled {
+  opacity: 0.45;
+  cursor: default;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  transform: none;
+}
+
+/* The guild window's Create and Disband/Leave buttons are centered on the frame's bottom plate with a transform: they
+   keep it when hovered, pressed or disabled. */
+
+/* Popup titles and messages in the quest window's ink (#quest-frame-title, .quest-text): dark on the parchment, with
+   no shadow behind them. */
+:is(
+  #invitation-popup,
+  #dungeon-size-popup,
+  #report-popup,
+  #trade-window,
+  #creature-loot-popup,
+  #vendor-window,
+  #auction-window,
+  #death-popup,
+  #revive-popup,
+  #graveyard-resurrect-popup,
+  #delete-item-popup,
+  #guild-confirm-popup,
+  #mail-window,
+  #craft-window,
+  #professions-window,
+  #trainer-window
+) h2 {
+  color: #3d2b12;
+  font-weight: 700;
+  text-shadow: none;
+}
+:is(
+  #invitation-popup,
+  #dungeon-size-popup,
+  #death-popup,
+  #revive-popup,
+  #graveyard-resurrect-popup,
+  #delete-item-popup,
+  #guild-confirm-popup
+) p {
+  color: #2a1c10;
+  text-shadow: none;
+}
+
+/* ---------- The Menu (Escape) and Settings panels in the quest window's style: its nine-slice frame, its title with the
+   diamond under it, its X on the corner, its option rows (.quest-gossip-row) and its foot (.quest-buttons). ---------- */
+#pause-menu,
+#options-menu {
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+}
+#pause-menu {
+  width: 380px;
+  max-width: 90vw;
+}
+#options-menu {
+  width: 480px;
+  max-width: 90vw;
+}
+/* The header no longer holds the X: it is placed from the panel, as the quest window's is. */
+:is(#pause-menu, #options-menu) .pause-header {
+  position: static;
+  padding: 10px 40px 0;
+  border: 0;
+}
+:is(#pause-menu, #options-menu) .pause-header h1 {
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  color: #3d2b12;
+  text-shadow: none;
+  letter-spacing: 0;
+}
+:is(#pause-menu, #options-menu) .pause-header h1::after {
+  content: "";
+  display: block;
+  width: 70%;
+  height: 11px;
+  margin: 4px auto 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+/* The X as the shared one (.panel-close), on the frame's corner as on #quest-frame-container. */
+:is(#pause-menu, #options-menu) .pause-header .menu-close-button {
+  top: -31px;
+  right: -31px;
+  bottom: auto;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1;
+  transform: none;
+  transition: none;
+  -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.2);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.2);
+}
+:is(#pause-menu, #options-menu) .pause-header .menu-close-button:hover {
+  transform: none;
+}
+:is(#pause-menu, #options-menu) .pause-header .menu-close-button:active {
+  transform: scale(0.95);
+}
+#pause-menu .pause-content {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 26px 16px;
+}
+.pause-menu-options {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 8px;
+}
+/* The rows are buttons: they read as the quest window's rows, not as the browser's buttons. */
+.pause-menu-options .quest-gossip-row {
+  display: block;
+  width: 100%;
+  border: 0;
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+  text-align: left;
+}
+.pause-menu-options .quest-gossip-row:focus-visible {
+  outline: 2px solid #8a5a0c;
+  outline-offset: 1px;
+}
+#pause-menu .quest-foot {
+  padding-top: 6px;
+}
+
+#options-menu-selections-container {
+  padding: 12px 26px 16px;
+  gap: 14px;
+}
+#options-menu .settings-row label {
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  text-shadow: none;
+}
+#options-menu :is(#fps-slider, #music-slider, #effects-slider, #ambience-slider, #weather-slider) {
+  background: rgba(61, 43, 18, 0.25);
+}
+#options-menu :is(#fps-slider, #music-slider, #effects-slider, #ambience-slider, #weather-slider)::-webkit-slider-thumb {
+  background: #e08900;
+  border: 1px solid #b87100;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+}
+#options-menu :is(#fps-slider, #music-slider, #effects-slider, #ambience-slider, #weather-slider)::-moz-range-thumb {
+  background: #e08900;
+  border: 1px solid #b87100;
+  box-shadow: none;
+}
+#options-menu :is(#muted-checkbox, #auto-loot-checkbox, #epilepsy-checkbox) {
+  accent-color: #e08900;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+}
+/* Rebind keys, Back and Reset to defaults: the quest window's button size. */
+#options-menu .pause-button {
+  height: 32px;
+  min-width: 104px;
+  padding: 0 16px;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+}
+/* The key list on the parchment itself, as the quest log's sections are: small ink headings with a rule, ink labels,
+   keys as light parchment caps, and the quest window's line above Back and Reset. */
+#options-menu #options-hotkeys-container {
+  padding: 12px 26px 16px;
+}
+#options-menu #options-hotkeys-list {
+  padding: 2px 12px 2px 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #e08900 rgba(101, 59, 29, 0.25);
+}
+#options-menu .hotkeys-group {
+  margin: 4px 0 6px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid rgba(139, 112, 48, 0.45);
+  color: #6b4f22;
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  text-shadow: none;
+}
+#options-menu .hotkeys-row {
+  padding: 0 2px 0 4px;
+  border-radius: 3px;
+}
+#options-menu .hotkeys-row:hover {
+  background: rgba(139, 112, 48, 0.12);
+}
+#options-menu .hotkeys-row label {
+  color: #2a1c10;
+  font-size: 14px;
+  font-weight: 400;
+  text-shadow: none;
+}
+#options-menu .hotkeys-key {
+  background: rgba(255, 241, 218, 0.4);
+  border: 1px solid #8b7030;
+  border-radius: 3px;
+  color: #2a1c10;
+  font-size: 13px;
+}
+#options-menu .hotkeys-key:hover,
+#options-menu .hotkeys-key:focus-visible {
+  background: rgba(139, 112, 48, 0.15);
+  border-color: #8a5a0c;
+}
+#options-menu .hotkeys-key.capturing {
+  background: #e08900;
+  border-color: #b87100;
+  color: #2a1c10;
+}
+#options-menu .hotkeys-key.fixed {
+  background: transparent;
+  border-style: dashed;
+  border-color: rgba(139, 112, 48, 0.6);
+  color: #8b7030;
+}
+#options-menu #options-hotkeys-footer {
+  padding-top: 14px;
+  border-top: 1px solid rgba(139, 112, 48, 0.55);
+}
+#options-menu #options-hotkeys-message {
+  color: #3d2b12;
+  text-shadow: none;
+}
+
+/* ---------- The guild window: its own picture (ui-guild.png, 416 x 400 drawn at 1.25: header bar y 52-99, page x 44-476
+   y 111-441, bottom cartouche x 186-334 y 452-488, its inside, within the black outline, x 185-335 y 453-488), with the quest window's
+   contents inside it: ink text, the quest log's small headings and rows, light text boxes and the quest window's
+   buttons. The name sits in the header bar; the page holds the message of the day and the members (invites are /ginvite), each
+   section under a small heading with its own button (Edit, Ranks) at its right; the cartouche is the window's one main
+   button (Create, Leave or Disband). ---------- */
+/* One text scale for the whole window: 11px capitals for headings, 13px ink (#3d2b12) for names, text and buttons,
+   12px softer ink (#5a4220) for what is said about them. */
+#guild-container {
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+}
+#guild-container #guild-info {
+  box-sizing: border-box;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 128px 62px 68px;
+}
+/* The name and the player's own rank, in the header bar. */
+#guild-container #guild-title {
+  position: absolute;
+  top: 52px;
+  left: 80px;
+  right: 80px;
+  height: 47px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+#guild-container #guild-name {
+  position: static;
+  max-width: 100%;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #3d2b12;
+  text-shadow: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#guild-container #guild-rank {
+  position: static;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #5a4220;
+  text-shadow: none;
+}
+
+/* A section's small heading (the quest log's .ql-heading): ink capitals over a rule, its button on the right. */
+#guild-container .guild-heading {
+  position: static;
+  flex-shrink: 0;
+  height: auto;
+  min-height: 22px;
+  margin: 0 0 6px;
+  padding: 0 0 4px;
+  background: none;
+  border-bottom: 1px solid rgba(61, 43, 18, 0.4);
+  color: #3d2b12;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 22px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+/* Edit and Ranks are links in the heading's own lettering (11px capitals), in the frame's dark gold: no box. #guild-info
+   puts these above the light button rules further down, hover included. */
+#guild-container #guild-info .guild-heading :is(#guild-motd-edit, #guild-ranks-button),
+#guild-container #guild-info .guild-heading :is(#guild-motd-edit, #guild-ranks-button):is(:hover, :active, :focus-visible) {
+  position: static;
+  float: right;
+  width: auto;
+  height: 22px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #7a4a00;
+  cursor: pointer;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 22px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  text-decoration: none;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+  transform: none;
+}
+#guild-container #guild-info .guild-heading :is(#guild-motd-edit, #guild-ranks-button):hover {
+  color: #3d2b12;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#guild-container #guild-info .guild-heading :is(#guild-motd-edit, #guild-ranks-button):focus-visible {
+  outline: 2px solid #8a5a0c;
+  outline-offset: 1px;
+}
+
+/* Message of the day: the guild's note to its members, in italic ink under its heading. */
+#guild-container #guild-motd-row {
+  position: static;
+  display: block;
+  flex-shrink: 0;
+  height: auto;
+}
+#guild-container #guild-motd {
+  padding: 0 2px;
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.45;
+  color: #3d2b12;
+  opacity: 1;
+  text-shadow: none;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#guild-container #guild-motd .guild-input {
+  font-style: normal;
+}
+
+
+/* "Members (2)": the count follows the word; Ranks sits at the heading's right. */
+#guild-container #guild-header-separator {
+  margin-top: 14px;
+}
+#guild-container #guild-member-count {
+  position: static;
+  display: inline !important;
+  margin-left: 4px;
+  font-size: 11px;
+  color: #3d2b12;
+  text-shadow: none;
+}
+#guild-container #guild-member-count:not(:empty)::before {
+  content: "(";
+}
+#guild-container #guild-member-count:not(:empty)::after {
+  content: ")";
+}
+
+#guild-container #guild-members-list {
+  position: static;
+  flex: 1 1 auto;
+  min-height: 0;
+  font-size: 13px;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: #e08900 rgba(101, 59, 29, 0.35);
+}
+#guild-container .guild-member {
+  margin: 0;
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(61, 43, 18, 0.22);
+  border-radius: 3px;
+}
+#guild-container .guild-member:hover {
+  background: rgba(255, 241, 218, 0.16);
+}
+#guild-container .guild-member-username {
+  color: #3d2b12;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: none;
+}
+/* Name, rank and note in columns that line up from row to row. */
+#guild-container .guild-member {
+  gap: 10px;
+}
+#guild-container .guild-member-username {
+  flex: 0 0 34%;
+}
+#guild-container .guild-member-rank {
+  flex: 0 0 110px;
+  margin: 0;
+  text-align: left;
+}
+#guild-container .guild-member-note {
+  flex: 1 1 0;
+  margin: 0;
+}
+#guild-container .guild-member-rank,
+#guild-container .guild-member-note {
+  font-size: 12px;
+  color: #5a4220;
+  opacity: 1;
+  text-shadow: none;
+}
+#guild-container .guild-member-note {
+  font-style: italic;
+}
+#guild-container .guild-member-status {
+  width: 20px;
+  height: 20px;
+}
+
+/* Creating a guild: its name, under the quest log's small heading, then Create in the cartouche. */
+#guild-container #guild-create-section {
+  position: static;
+}
+#guild-container #guild-create-label {
+  display: block;
+  margin: 0 0 8px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid rgba(61, 43, 18, 0.4);
+  color: #3d2b12;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 22px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+
+/* The page's text boxes: light parchment with a gold line, ink text. */
+#guild-container .guild-input {
+  height: 32px;
+  margin: 0;
+  padding: 0 10px;
+  background: rgba(255, 241, 218, 0.55);
+  /* a soft ink rim, not the frame gold */
+  border: 1px solid rgba(61, 43, 18, 0.4);
+  border-radius: 3px;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+#guild-container .guild-input:focus {
+  border-color: rgba(61, 43, 18, 0.75);
+  background: rgba(255, 241, 218, 0.75);
+}
+#guild-container .guild-input::placeholder {
+  color: rgba(61, 43, 18, 0.55);
+}
+#guild-container .guild-input:disabled {
+  opacity: 1;
+  background: transparent;
+  border-style: dashed;
+  border-color: rgba(61, 43, 18, 0.45);
+  color: #3d2b12;
+}
+
+/* Every guild button is the quest window's: gold for the main action, outlined for the rest. */
+#guild-container :is(.guild-button, #guild-foot button) {
+  width: auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 14px;
+  line-height: normal;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+#guild-container #guild-foot {
+  display: contents;
+}
+#guild-container #guild-foot::before {
+  content: none;
+}
+/* The bottom plate's inside is the button, filled to its black outline: red to leave or disband, green to create. */
+#guild-container #guild-foot :is(#guild-leave-button, #guild-create-button) {
+  position: absolute;
+  top: auto;
+  right: auto;
+  bottom: 12px;
+  left: 185px;
+  width: 150px;
+  min-width: 0;
+  height: 35px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: #fff1da;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 35px;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+  transform: none;
+}
+/* A slight shade from top to bottom, on this button only. */
+#guild-container #guild-foot #guild-leave-button {
+  background: linear-gradient(180deg, #ad4f41 0%, #983f33 100%);
+}
+#guild-container #guild-foot #guild-leave-button:hover {
+  background: linear-gradient(180deg, #bd5e50 0%, #a84d40 100%);
+}
+#guild-container #guild-foot #guild-leave-button:active {
+  background: linear-gradient(180deg, #8f3b30 0%, #983f33 100%);
+}
+#guild-container #guild-foot #guild-create-button {
+  background: linear-gradient(180deg, #66844c 0%, #557140 100%);
+}
+#guild-container #guild-foot #guild-create-button:hover:not(:disabled) {
+  background: linear-gradient(180deg, #75935a 0%, #63804d 100%);
+}
+#guild-container #guild-foot #guild-create-button:active:not(:disabled) {
+  background: linear-gradient(180deg, #4f6a3a 0%, #557140 100%);
+}
+#guild-container #guild-foot :is(#guild-leave-button, #guild-create-button):is(:hover, :active) {
+  transform: none;
+}
+#guild-container #guild-foot :is(#guild-leave-button, #guild-create-button):focus-visible {
+  outline: 2px solid #fff1da;
+  outline-offset: -3px;
+}
+
+/* The other buttons are light: the bottom plate's own cream (#e0b79a) inside the frame's dark gold (#b87100). */
+#guild-container :is(#guild-motd-edit, #guild-ranks-button, #guild-member-promote, #guild-member-demote,
+  #guild-member-kick, #guild-member-leader, #guild-rank-add, #guild-rank-delete) {
+  background: #e0b79a;
+  border: 1px solid #b87100;
+  border-radius: 3px;
+  color: #3d2b12;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+  transform: none;
+}
+#guild-container :is(#guild-motd-edit, #guild-ranks-button, #guild-member-promote, #guild-member-demote,
+  #guild-member-kick, #guild-member-leader, #guild-rank-add, #guild-rank-delete):hover:not(:disabled) {
+  background: #ead0b8;
+  transform: none;
+}
+#guild-container :is(#guild-motd-edit, #guild-ranks-button, #guild-member-promote, #guild-member-demote,
+  #guild-member-kick, #guild-member-leader, #guild-rank-add, #guild-rank-delete):active:not(:disabled) {
+  background: #d3a688;
+  transform: none;
+}
+
+/* The member and rank panels: over the page, in the page's own colour (#a77c5d), so they read as the page itself. */
+#guild-container :is(#guild-member-panel, #guild-ranks-panel) {
+  top: 114px;
+  left: 50px;
+  right: 50px;
+  bottom: 62px;
+  padding: 6px 8px 0;
+  border: 0;
+  border-radius: 0;
+  background: #a77c5d;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  color: #3d2b12;
+  font-size: 13px;
+  text-shadow: none;
+}
+#guild-container #guild-member-panel {
+  overflow-y: auto;
+}
+#guild-container #guild-ranks-panel {
+  overflow: hidden;
+}
+#guild-container .guild-panel-header {
+  padding: 0 0 6px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(61, 43, 18, 0.4);
+}
+#guild-container .guild-panel-title {
+  color: #3d2b12;
+  font-size: 15px;
+  font-weight: 700;
+  text-shadow: none;
+  padding: 0;
+  margin: 0;
+}
+#guild-container #guild-member-panel-rank {
+  margin: -4px 0 12px;
+  color: #5a4220;
+  font-size: 12px;
+  opacity: 1;
+}
+#guild-container #guild-member-panel .guild-label {
+  margin: 0 0 4px;
+  color: #3d2b12;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+#guild-container #guild-member-panel .guild-input {
+  margin-bottom: 12px;
+}
+/* A panel's buttons, as the quest window's foot: right-aligned under a full-width line. */
+#guild-container .guild-panel-buttons {
+  position: relative;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 12px;
+}
+#guild-container .guild-panel-buttons::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(61, 43, 18, 0.4);
+}
+#guild-container .guild-panel-buttons .guild-button {
+  height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+/* The panel is shown with display: block (ui.ts), so the body takes the height left under the panel's header. */
+#guild-container .guild-ranks-body {
+  height: calc(100% - 52px);
+  gap: 16px;
+}
+#guild-container .guild-ranks-side {
+  flex: 0 0 150px;
+}
+#guild-container .guild-ranks-side .guild-panel-buttons .guild-button {
+  flex: 1 1 0;
+  padding: 0 6px;
+}
+#guild-container #guild-ranks-list {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+#guild-container .guild-rank-row {
+  margin: 1px 0;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: #3d2b12;
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+  text-shadow: none;
+}
+#guild-container .guild-rank-row:hover {
+  background: rgba(255, 241, 218, 0.16);
+}
+#guild-container .guild-rank-row.selected,
+#guild-container .guild-rank-row.selected:hover {
+  background: rgba(255, 241, 218, 0.4);
+  border: 1px solid rgba(184, 113, 0, 0.6);
+  color: #3d2b12;
+  font-weight: 700;
+}
+#guild-container #guild-rank-name {
+  margin: 0 0 10px;
+}
+#guild-container #guild-rank-permissions {
+  scrollbar-width: thin;
+  scrollbar-color: #e08900 rgba(101, 59, 29, 0.35);
+}
+#guild-container .guild-permission {
+  padding: 3px 2px;
+  color: #3d2b12;
+  font-size: 13px;
+  font-weight: 400;
+  text-shadow: none;
+}
+/* The Settings window's checkboxes (#options-menu #muted-checkbox): the same 18px box in the frame gold. */
+#guild-container .guild-checkbox {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  accent-color: #e08900;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+}
+
+/* ---------- The small message popups (an invitation, a summon, a trade request, a dungeon's group size, a report, death
+   and revival, deleting an item, the guild's confirmations): their own torn paper picture (ui-message-popup.png, 292 x 196,
+   its inner page x 36-262 y 48-180), with the quest window's contents on that page: its title with the diamond under it,
+   its ink text, and its foot (.quest-buttons), right-aligned under a full-width line, the way out first and the main
+   action last. The padding is a share of the popup's width, so the text stays on the inner page at any size, and the paper
+   stretches downwards when a popup holds more than it has room for. ---------- */
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup {
+  box-sizing: border-box;
+  --popup-width: min(494px, 92vw);
+  width: var(--popup-width);
+  height: auto;
+  min-height: auto;
+  aspect-ratio: 292 / 196;
+  max-height: none;
+  padding: calc(var(--popup-width) * 0.205) calc(var(--popup-width) * 0.14) calc(var(--popup-width) * 0.1);
+  background: url("../img/ui/ui-message-popup.png") center / 100% 100% no-repeat;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 0;
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup h2 {
+  margin: 0 0 10px;
+  padding: 0 20px;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: #3d2b12;
+  text-align: center;
+  text-shadow: none;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup h2::after {
+  content: "";
+  display: block;
+  width: 70%;
+  height: 11px;
+  margin: 4px auto 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup p {
+  margin: 0 0 12px;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.55;
+  color: #2a1c10;
+  text-align: center;
+  text-shadow: none;
+}
+/* The item's name: its quality's color in the tooltip's shades, which read on the paper. */
+#delete-item-popup .delete-item-name { color: #2a1c10; font-weight: 700; }
+#delete-item-popup .delete-item-name.uncommon { color: #2d6a1f; }
+#delete-item-popup .delete-item-name.rare { color: #1e4f8f; }
+#delete-item-popup .delete-item-name.epic { color: #6e2a8e; }
+#delete-item-popup .delete-item-name.legendary { color: #a8380a; }
+/* "Type delete below to confirm": a quiet line in the windows' soft ink, no box. */
+#delete-item-popup.popup p.delete-item-note {
+  margin: 0 0 6px;
+  color: #6b5232;
+  font-size: 13px;
+}
+#delete-item-popup.popup p.delete-item-note strong {
+  color: #3d2b12;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
+  padding-top: 14px;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(139, 112, 48, 0.55);
+  pointer-events: none;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container button {
+  width: auto;
+  min-width: 104px;
+  max-width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 16px;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: normal;
+  white-space: nowrap;
+}
+/* The way out sits first, as Decline does in the quest window. */
+:is(#decline-invitation, #decline-graveyard-revive, #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel),
+#dungeon-size-popup .button-container button:last-child {
+  order: -1;
+}
+/* The delete popup's "delete" box and the report's details: the page's text boxes (the guild window's). */
+:is(#delete-item-popup, #report-popup).popup :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 6px 10px;
+  background: rgba(255, 241, 218, 0.5);
+  /* a soft ink rim, as the search boxes */
+  border: 1px solid rgba(61, 43, 18, 0.4);
+  border-radius: 3px;
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+  font-weight: 400;
+  outline: none;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+#delete-item-popup.popup input {
+  align-self: center;
+  width: 60%;
+  height: 30px;
+  text-align: center;
+}
+/* Delete before "delete" is typed: the outlined second button, faded, not a dimmed gold one. */
+#delete-item-popup.popup #confirm-delete-item:disabled {
+  border: 1px solid rgba(139, 112, 48, 0.6);
+  background: transparent;
+  color: rgba(61, 43, 18, 0.45);
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  cursor: default;
+}
+:is(#delete-item-popup, #report-popup).popup :is(input, textarea):focus {
+  border-color: rgba(61, 43, 18, 0.75);
+  background: rgba(255, 241, 218, 0.7);
+}
+:is(#delete-item-popup, #report-popup).popup :is(input, textarea)::placeholder {
+  color: rgba(61, 43, 18, 0.5);
+}
+/* A report's reasons: outlined as the quest window's second button, gold once picked. */
+#report-popup.popup .report-reasons {
+  justify-content: center;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+#report-popup.popup .report-reason {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgba(139, 112, 48, 0.75);
+  border-radius: 3px;
+  background: transparent;
+  color: #3d2b12;
+  font-size: 13px;
+  font-weight: 700;
+  text-shadow: none;
+}
+#report-popup.popup .report-reason:hover {
+  background: rgba(139, 112, 48, 0.15);
+}
+#report-popup.popup .report-reason[aria-checked="true"] {
+  border-color: #b87100;
+  background: #e08900;
+  color: #2a1c10;
+  text-shadow: none;
+}
+/* An iPhone's own rules give these popups a text shadow (body.ios-device ... h2, p): the ink text has none. */
+body.ios-device :is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup,
+  #graveyard-resurrect-popup, #delete-item-popup, #guild-confirm-popup).popup :is(h2, p, button) {
+  text-shadow: none;
+}
+/* On the torn paper's brown the quest book's olive gold (#8b7030) turns muddy: the lines and the outlined button are in
+   the ink instead, and the way out is the guild window's light button (the bottom plate's cream inside the frame's
+   dark gold); the buttons sit centered on the paper. */
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container {
+  justify-content: center;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container::before {
+  background: rgba(42, 28, 16, 0.3);
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup h2::after {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%233d2b12' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%232a1c10' fill-opacity='0.35'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(#decline-invitation, #decline-graveyard-revive,
+  #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel),
+#dungeon-size-popup.popup .button-container button:last-child {
+  background: #e0b79a;
+  border: 1px solid #b87100;
+  color: #3d2b12;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(#decline-invitation, #decline-graveyard-revive,
+  #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel):hover,
+#dungeon-size-popup.popup .button-container button:last-child:hover {
+  background: #ead0b8;
+}
+:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(#decline-invitation, #decline-graveyard-revive,
+  #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel):active,
+#dungeon-size-popup.popup .button-container button:last-child:active {
+  background: #d3a688;
+}
+#report-popup.popup .report-reason:not([aria-checked="true"]) {
+  background: #e0b79a;
+  border-color: #b87100;
+  color: #3d2b12;
+}
+#report-popup.popup .report-reason:not([aria-checked="true"]):hover {
+  background: #ead0b8;
+}
+
+/* ---------- The friends window in the quest window's style: the same picture (ui-book.png) drawn as the quest window
+   draws it, in nine slices so its corners keep their shape, its title with the diamond under it, then the search box,
+   the friends under a small heading with how many are online (online first), and the ignored. Text on the guild
+   window's scale: 11px capitals for headings, 13px ink for names. ---------- */
+#friends-list-container {
+  box-sizing: border-box;
+  width: 360px;
+  height: 440px;
+  max-height: calc(100vh - 120px);
+  /* as the inventory: the frame's own edge is room enough */
+  padding: 4px 14px 10px;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+  background: none;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+}
+#friends-title {
+  margin: 0 0 10px;
+  padding: 0 20px;
+  font-size: 21px;
+  font-weight: 700;
+  color: #3d2b12;
+  text-align: center;
+}
+#friends-title::after {
+  content: "";
+  display: block;
+  width: 70%;
+  height: 11px;
+  margin: 4px auto 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+/* The search box: the guild window's text box. */
+#friends-list-container #friends-list-search {
+  position: static;
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 0 0 12px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  background: rgba(255, 241, 218, 0.5);
+  /* a soft ink rim, not the frame gold */
+  border: 1px solid rgba(61, 43, 18, 0.4);
+  border-radius: 3px;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  outline: none;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+#friends-list-container #friends-list-search:focus {
+  border-color: rgba(61, 43, 18, 0.75);
+  background: rgba(255, 241, 218, 0.7);
+}
+#friends-list-container #friends-list-search::placeholder {
+  color: rgba(61, 43, 18, 0.5);
+}
+/* The list takes what is left under the title and the search box, and scrolls. */
+#friends-list-container #friends-list {
+  position: static;
+  height: calc(100% - 96px);
+  padding-right: 6px;
+  font-size: 13px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #e08900 rgba(101, 59, 29, 0.25);
+}
+/* A section's small heading (the quest log's .ql-heading), its count on the right. */
+#friends-list-container .friends-heading {
+  margin: 0 0 4px;
+  padding: 0 0 4px;
+  border-bottom: 1px solid rgba(139, 112, 48, 0.55);
+  color: #5a4220;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+#friends-list-container #ignored-list-title {
+  margin-top: 16px;
+}
+#friends-online-count {
+  float: right;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 400;
+}
+/* Online friends first. */
+#friends-list-content {
+  display: flex;
+  flex-direction: column;
+}
+#friends-list-content .friend-item:has(.friend-status.online) {
+  order: -1;
+}
+#friends-list-container :is(.friend-item, .ignored-item) {
+  margin: 0;
+  padding: 5px 6px;
+  border-bottom: 1px solid rgba(139, 112, 48, 0.3);
+  border-radius: 3px;
+  cursor: pointer;
+}
+#friends-list-container :is(.friend-item, .ignored-item):hover {
+  background: rgba(139, 112, 48, 0.15);
+}
+#friends-list-container .friend-item .friend-name {
+  color: #3d2b12;
+  font-size: 13px;
+  font-weight: 600;
+  text-shadow: none;
+}
+/* An offline friend reads softer than one who is online. */
+#friends-list-container .friend-item:has(.friend-status.offline) .friend-name {
+  color: #6b5232;
+  font-weight: 400;
+}
+#friends-list-container .friend-item .friend-status {
+  width: 20px;
+  height: 20px;
+}
+#friends-list-container .ignored-item .ignored-name {
+  color: #6b5232;
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 1;
+  text-shadow: none;
+}
+/* Taking a name off the ignored list: a small mark in the frame's dark gold, as the guild window's Edit and Ranks. */
+#friends-list-container .ignored-item .ignored-remove {
+  width: 22px;
+  height: 22px;
+  margin-left: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: #7a4a00;
+  /* The game's font draws the x small: this one mark is in a plain font. */
+  font-family: Arial, sans-serif;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 20px;
+  cursor: pointer;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+#friends-list-container .ignored-item .ignored-remove:hover {
+  background: rgba(139, 112, 48, 0.2);
+  color: #3d2b12;
+}
+#friends-list-container .ignored-item .ignored-remove:focus-visible {
+  outline: 2px solid #8a5a0c;
+  outline-offset: 1px;
+}
+/* With no friends yet: how to add one, in the quest window's soft italic. */
+#friends-empty {
+  padding: 8px 6px;
+  color: #5a4220;
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.45;
+}
+#friends-list-content:not(:empty) ~ #friends-empty {
+  display: none;
+}
+body.ios-device #friends-list-container .friend-name,
+body.ios-device #friends-list-container .friend-status {
+  text-shadow: none;
+}
+
+/* ---------- The inventory: the quest window's picture (ui-book.png) in nine slices so its corners keep their shape, a
+   title with the diamond under it, a search box, a heading with how many slots are taken, the slots in their own
+   picture, then the bags worn and the coins under a rule. The window is drawn at --pz (1.3 on a desktop), so the text
+   sizes here are that much smaller than the other windows'. (The spellbook and the collectables share its search.)
+   ---------- */
+#inventory {
+  box-sizing: border-box;
+  width: 374px;
+  height: auto;
+  padding: 4px 14px 10px;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+  background: none;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+}
+.slot-window-body {
+  display: flex;
+  flex-direction: column;
+  counter-reset: slots-used slots-all;
+}
+.slot-window-title {
+  order: -3;
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: #3d2b12;
+  text-align: center;
+}
+.slot-window-title::after {
+  content: "";
+  display: block;
+  width: 60%;
+  height: 9px;
+  margin: 3px auto 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 9px 9px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+/* The search box: the friends window's, drawn at this window's zoom. */
+#inventory .slot-search {
+  order: -2;
+  display: block;
+  width: 100%;
+  height: 24px;
+  margin: 0 0 8px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  background: rgba(255, 241, 218, 0.5);
+  /* a soft ink rim, not the frame gold */
+  border: 1px solid rgba(61, 43, 18, 0.4);
+  border-radius: 3px;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 10px;
+  outline: none;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+#inventory .slot-search:focus {
+  border-color: rgba(61, 43, 18, 0.75);
+  background: rgba(255, 241, 218, 0.7);
+}
+#inventory .slot-search::placeholder {
+  color: rgba(61, 43, 18, 0.5);
+}
+/* What the search does not find: grey and faded, still there to drag or point at. */
+:is(#inventory, #spell-book-container, #collectables-container) #grid .slot.search-miss {
+  filter: grayscale(1);
+  opacity: 0.35;
+}
+/* The heading, and on its right how many slots hold something out of all of them (counted from the slots themselves:
+   the heading comes after them in the page so it can, and is drawn above them). */
+.slot-window-heading {
+  order: -1;
+  margin: 0 0 6px;
+  padding: 0 0 3px;
+  border-bottom: 1px solid rgba(139, 112, 48, 0.55);
+  color: #5a4220;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+.slot-window-count {
+  float: right;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+.slot-window-count::after {
+  content: counter(slots-used) " / " counter(slots-all);
+}
+#inventory #inventory-grid-wrapper {
+  padding: 0;
+}
+/* Seven across from the left edge, five rows before it scrolls, the scrollbar's room always kept so the slots never
+   shift when it shows. */
+#inventory #grid {
+  display: grid;
+  grid-template-columns: repeat(7, 40px);
+  grid-template-rows: none;
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  grid-auto-rows: 40px;
+  gap: 2px;
+  width: auto;
+  height: auto;
+  max-height: 212px;
+  justify-content: start;
+  align-content: start;
+  scrollbar-gutter: stable;
+  padding: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: #e08900 rgba(101, 59, 29, 0.25);
+}
+/* Every slot counts toward the heading's total, and one that holds something toward how many are taken. */
+#inventory #grid .slot {
+  counter-increment: slots-all;
+}
+#inventory #grid .slot:not(.empty) {
+  counter-increment: slots-all slots-used;
+}
+/* Under a rule: the four bags worn on the left, the coins on the right. The slots and bag slots keep the inventory's
+   own slot picture (ui-slot-light.png, the rules near the top of this file). */
+#inventory-foot {
+  display: flex;
+  /* the coins sit on the bag slots' bottom edge */
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding: 9px 10px 0 0;
+  border-top: 1px solid rgba(139, 112, 48, 0.55);
+}
+#inventory #inventory-bag-slots {
+  position: static;
+  display: flex;
+  gap: 4px;
+}
+/* The coins as the quest window shows a reward's (.quest-coin): its lettering in ink, not the number font, and the icons
+   at their own 16 pixels on screen (divided by the window's zoom) so the pixel art stays sharp. */
+#inventory #currency-display {
+  position: static;
+  gap: 12px;
+}
+#inventory #currency-display .currency-item {
+  gap: 4px;
+}
+#inventory #currency-display .currency-icon {
+  width: calc(16px / var(--pz, 1));
+  height: calc(16px / var(--pz, 1));
+  image-rendering: pixelated;
+}
+#inventory #currency-display .currency-amount {
+  min-width: 0;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  text-shadow: none;
+}
+body.ios-device #inventory .currency-amount {
+  text-shadow: none;
+}
+
+/* ---------- The X that closes a window (.panel-close, the Menu's and Settings' .menu-close-button, the character
+   sheet's): no box, a cross in the page's ink inside the frame's top right corner, as the guild window's Edit and Ranks
+   links are text in the page. A soft round shade comes up behind it on hover. The :not(#_) only raises these rules over
+   the older per-window ones, which set the look again. ---------- */
+:is(.panel-close, .menu-close-button, #stat-screen-close):not(#_):not(#__) {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 1.5l7 7M8.5 1.5l-7 7' stroke='%235a4220' stroke-width='1.7' stroke-linecap='round' fill='none'/%3E%3C/svg%3E") center / 10px 10px no-repeat;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  /* the cross is drawn: the character the button holds is kept for screen readers */
+  color: transparent;
+  font-size: 0;
+  text-shadow: none;
+  transform: none;
+  transition: background-color 0.12s ease;
+}
+:is(.panel-close, .menu-close-button, #stat-screen-close):not(#_):not(#__):hover {
+  background-color: rgba(61, 43, 18, 0.18);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 1.5l7 7M8.5 1.5l-7 7' stroke='%232a1c10' stroke-width='1.7' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+  transform: none;
+}
+:is(.panel-close, .menu-close-button, #stat-screen-close):not(#_):not(#__):active {
+  background-color: rgba(61, 43, 18, 0.22);
+  transform: none;
+}
+:is(.panel-close, .menu-close-button, #stat-screen-close):not(#_):not(#__):focus-visible {
+  outline: 2px solid #8a5a0c;
+  outline-offset: 0;
+}
+
+/* Inside the corner. A frame drawn as the window's background: in by the width of its edge. */
+.panel-close:not(#_) {
+  top: 20px;
+  right: 20px;
+}
+/* A frame drawn as a 22 px border (border-image): the X is placed from inside that border already. */
+:is(#quest-log-container, #quest-frame-container, #friends-list-container, #inventory, #spell-book-container, #collectables-container, #professions-window, #achievements-container) > .panel-close:not(#_),
+:is(#pause-menu, #options-menu) .pause-header .menu-close-button:not(#_) {
+  top: 4px;
+  right: 2px;
+}
+/* The bags are drawn at --pz: the X is kept the size of the others'. */
+#inventory > .panel-close:not(#_):not(#__) {
+  width: calc(22px / var(--pz, 1));
+  height: calc(22px / var(--pz, 1));
+  background-size: calc(10px / var(--pz, 1)) calc(10px / var(--pz, 1));
+}
+/* The guild's frame is inside its picture: the X sits at the right end of the header bar, beside the name. */
+#guild-container > .panel-close:not(#_) {
+  top: 66px;
+  right: 54px;
+}
+@media (hover: none) and (pointer: coarse) {
+  #guild-container > .panel-close:not(#_) {
+    top: 66px;
+    right: 54px;
+  }
+  /* a finger needs more room than the cross shows */
+  :is(.panel-close, .menu-close-button):not(#_):not(#__) {
+    width: calc(30px / var(--pz, 1));
+    height: calc(30px / var(--pz, 1));
+    background-size: calc(12px / var(--pz, 1)) calc(12px / var(--pz, 1));
+  }
+}
+
+/* ---------- The spellbook and the collectables as books (js/core/bookpages.ts): two facing pages in the quest log's
+   frame, with the title and the diamond across the top, a search box and how many there are, then the entries flowing
+   down one page and on to the next as CSS columns (the spine between them is the column rule), and the page numbers
+   and page turns at the foot. Each entry is the slot socket.ts drew, laid out as a row: its icon in the slot's own
+   picture, its name and a line about it beside it. ---------- */
+:is(#spell-book-container, #collectables-container) {
+  box-sizing: border-box;
+  width: 640px;
+  height: 420px;
+  padding: 0;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+  background: none;
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+}
+:is(#spell-book-container, #collectables-container) .book-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 8px;
+  box-sizing: border-box;
+}
+:is(#spell-book-container, #collectables-container) .book-title {
+  flex: 0 0 auto;
+  padding: 4px 30px 0;
+  color: #3d2b12;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-align: center;
+}
+:is(#spell-book-container, #collectables-container) .book-title::after {
+  content: "";
+  display: block;
+  height: 11px;
+  margin: 4px -30px 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+:is(#spell-book-container, #collectables-container) .book-tools {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0 10px;
+}
+/* The search box: the friends window's. */
+:is(#spell-book-container, #collectables-container) .book-search {
+  width: 240px;
+  height: 28px;
+  margin: 0;
+  padding: 0 10px;
+  box-sizing: border-box;
+  background: rgba(255, 241, 218, 0.5);
+  border: 1px solid rgba(61, 43, 18, 0.4);
+  border-radius: 3px;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 12px;
+  outline: none;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+:is(#spell-book-container, #collectables-container) .book-search:focus {
+  border-color: rgba(61, 43, 18, 0.75);
+  background: rgba(255, 241, 218, 0.7);
+}
+:is(#spell-book-container, #collectables-container) .book-search::placeholder {
+  color: rgba(61, 43, 18, 0.5);
+}
+/* How many there are: the quest log's count. */
+:is(#spell-book-container, #collectables-container) .book-count {
+  color: #7a5c2e;
+  font-size: 12px;
+  font-weight: 700;
+}
+/* The pages: two columns on show, the rest of the entries flowing into columns further on, reached by turning. */
+:is(#spell-book-container, #collectables-container) #grid {
+  display: block;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: auto;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  columns: 2;
+  column-gap: 36px;
+  column-fill: auto;
+  overflow: hidden;
+  transform: none;
+  /* The spine down the middle: a background, which stays put while the pages turn (a column rule would only show
+     between pages that have something on them). */
+  background: linear-gradient(rgba(139, 112, 48, 0.4), rgba(139, 112, 48, 0.4)) center / 2px 100% no-repeat;
+}
+/* An entry: a row, its icon on the left in the slot's picture. Font size 0 on the row hides the bare name a slot holds
+   when it has no icon; the entry's own text sets its size. */
+:is(#spell-book-container, #collectables-container) #grid .slot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 44px;
+  margin: 0 0 4px;
+  padding: 0 6px 0 50px;
+  box-sizing: border-box;
+  justify-content: flex-start;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: #3d2b12;
+  font-size: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: visible;
+  break-inside: avoid;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+:is(#spell-book-container, #collectables-container) #grid .slot.empty {
+  display: none;
+}
+:is(#spell-book-container, #collectables-container) #grid .slot:hover {
+  background: rgba(61, 43, 18, 0.08);
+}
+:is(#spell-book-container, #collectables-container) #grid .slot::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 40px;
+  height: 40px;
+  box-sizing: border-box;
+  background: url("../img/ui/ui-slot-light.png") 0 0 / 100% 100% no-repeat;
+  border: 2px solid transparent;
+}
+/* The empty slots that fill out the last two pages (bookpages.ts): an entry's room, its slot picture alone, quieter. */
+:is(#spell-book-container, #collectables-container) #grid .book-filler {
+  position: relative;
+  height: 44px;
+  margin: 0 0 4px;
+  break-inside: avoid;
+  pointer-events: none;
+}
+:is(#spell-book-container, #collectables-container) #grid .book-filler::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  width: 40px;
+  height: 40px;
+  background: url("../img/ui/ui-slot-light.png") 0 0 / 100% 100% no-repeat;
+  opacity: 0.55;
+}
+:is(#spell-book-container, #collectables-container) #grid .slot.common::before {
+  border-color: rgba(255, 255, 255, 0.6);
+}
+:is(#spell-book-container, #collectables-container) #grid .slot.uncommon::before {
+  border-color: rgba(52, 235, 73, 0.6);
+}
+:is(#spell-book-container, #collectables-container) #grid .slot.rare::before {
+  border-color: rgba(52, 122, 235, 0.6);
+}
+:is(#spell-book-container, #collectables-container) #grid .slot.epic::before {
+  border-color: rgba(189, 52, 235, 0.6);
+}
+:is(#spell-book-container, #collectables-container) #grid .slot.legendary::before {
+  border-color: rgba(255, 128, 0, 0.7);
+}
+:is(#spell-book-container, #collectables-container) #grid .slot > img {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  width: 32px;
+  height: 32px;
+  z-index: 1;
+  pointer-events: none;
+}
+/* A spell's cooldown shades its icon, not the whole row. */
+:is(#spell-book-container, #collectables-container) #grid .slot .cooldown-overlay {
+  inset: auto;
+  left: 4px;
+  top: 4px;
+  width: 36px;
+  height: 36px;
+}
+:is(#spell-book-container, #collectables-container) .book-entry {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+  pointer-events: none;
+}
+:is(#spell-book-container, #collectables-container) .book-entry-name {
+  overflow: hidden;
+  color: #3d2b12;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+:is(#spell-book-container, #collectables-container) .book-entry-detail {
+  overflow: hidden;
+  color: #6b5232;
+  font-size: 11px;
+  text-overflow: ellipsis;
+}
+/* Nothing yet: the pages make way for a line saying so, in the quest log's soft italic. */
+:is(#spell-book-container, #collectables-container) .book-empty {
+  display: none;
+  flex: 1 1 auto;
+  padding-top: 70px;
+  color: #5a4220;
+  font-size: 13px;
+  font-style: italic;
+  text-align: center;
+}
+:is(#spell-book-container, #collectables-container):not(:has(#grid .slot:not(.empty))) #grid {
+  display: none;
+}
+:is(#spell-book-container, #collectables-container):not(:has(#grid .slot:not(.empty))) .book-empty {
+  display: block;
+}
+/* The foot: a page number under each page, and the page turns at the corners, quiet ink links. */
+:is(#spell-book-container, #collectables-container) .book-foot {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  height: 28px;
+  margin-top: 4px;
+  border-top: 1px solid rgba(139, 112, 48, 0.4);
+}
+:is(#spell-book-container, #collectables-container) .book-page {
+  flex: 1 1 0;
+  color: #7a5c2e;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+:is(#spell-book-container, #collectables-container) .book-turn {
+  position: absolute;
+  top: 50%;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: #5a4220;
+  cursor: pointer;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-shadow: none;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  transform: translateY(-50%);
+}
+:is(#spell-book-container, #collectables-container) .book-prev {
+  left: 0;
+}
+:is(#spell-book-container, #collectables-container) .book-next {
+  right: 0;
+}
+:is(#spell-book-container, #collectables-container) .book-turn:hover:not(:disabled) {
+  background: rgba(61, 43, 18, 0.1);
+  color: #2a1c10;
+}
+:is(#spell-book-container, #collectables-container) .book-turn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+:is(#spell-book-container, #collectables-container):not(:has(#grid .slot:not(.empty))) .book-foot {
+  visibility: hidden;
+}
+
+/* ---------- The professions window (js/core/professions.ts) as the quest log: its book picture in nine slices, the
+   title with the diamond under it, the X on the corner, then two pages with the spine between them: the professions
+   on the left under small headings, the one picked on the right with its rank, skill and recipes. Everything in the
+   book's ink, on the page itself (no boxes). The crafting window (crafting.ts) and the trainer's (trainer.ts) are the
+   same book with one page: the title, the trainer's own skill, the list, and Close at the foot. ---------- */
+#professions-window {
+  width: 680px;
+}
+:is(#professions-window, #craft-window, #trainer-window) {
+  padding: 0 10px 8px;
+  gap: 10px;
+  /* The page's color under the picture, inside its outer rim: at some screen scales the picture's slices land on
+     fractions of a pixel and leave a hairline between the side and the middle, which then shows the page, not the
+     game behind the window. */
+  background: linear-gradient(#c3997c, #c3997c) center / calc(100% - 18px) calc(100% - 18px) no-repeat border-box;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+  border-radius: 0;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  color: #2a1c10;
+  font-size: 13px;
+}
+:is(#professions-window, #craft-window, #trainer-window) h2 {
+  position: relative;
+  padding: 4px 30px 0;
+  color: #3d2b12;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-shadow: none;
+}
+:is(#professions-window, #craft-window, #trainer-window) h2::after {
+  content: "";
+  display: block;
+  height: 11px;
+  margin: 5px -30px 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+#professions-window .profession-pages {
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 0;
+  height: 420px;
+}
+/* Left page: the professions, the spine on its right edge (as #quest-log-left). */
+#professions-window .profession-list {
+  gap: 2px;
+  padding: 0 12px 0 2px;
+  border: 0;
+  border-right: 2px solid rgba(139, 112, 48, 0.45);
+  border-radius: 0;
+  background: none;
+  -webkit-box-shadow: 1px 0 0 rgba(255, 241, 218, 0.35);
+  box-shadow: 1px 0 0 rgba(255, 241, 218, 0.35);
+}
+#professions-window .profession-detail {
+  gap: 10px;
+  padding: 0 4px 0 16px;
+}
+/* Headings: small capitals over a hairline, the count on the right. */
+#professions-window .profession-group {
+  padding: 0 2px 3px;
+  border-bottom: 1px solid rgba(139, 112, 48, 0.35);
+  color: #7a5c2e;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  text-shadow: none;
+}
+#professions-window .profession-list > * ~ .profession-group {
+  margin-top: 10px;
+}
+#professions-window .profession-list > .profession-group {
+  margin-bottom: 4px;
+}
+#professions-window .profession-pick {
+  min-height: 46px;
+  padding: 4px 8px 4px 6px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: #2a1c10;
+  transition: background-color 0.12s ease;
+}
+#professions-window .profession-pick:hover {
+  background: rgba(61, 43, 18, 0.08);
+}
+/* The one shown: a gold mark down its left and a warm wash, as the quest log's picked quest. */
+#professions-window .profession-pick[aria-pressed="true"] {
+  background: rgba(224, 137, 0, 0.16);
+  -webkit-box-shadow: inset 3px 0 0 #e08900;
+  box-shadow: inset 3px 0 0 #e08900;
+}
+#professions-window .profession-pick .craft-name {
+  color: #2a1c10;
+  font-size: 13px;
+  font-weight: 700;
+  text-shadow: none;
+}
+:is(#professions-window, #craft-window, #trainer-window) .profession-note {
+  color: #6b5232;
+  font-size: 11.5px;
+  text-shadow: none;
+}
+#professions-window .profession-free {
+  margin-top: 2px;
+  padding: 7px 8px;
+  border: 1px dashed rgba(139, 112, 48, 0.5);
+  border-radius: 4px;
+  color: #6b5232;
+  font-size: 11.5px;
+  font-style: italic;
+  opacity: 1;
+}
+
+/* Right page: the profession picked. */
+#professions-window .profession-about {
+  gap: 8px;
+  padding: 0 0 12px;
+  border: 0;
+  border-bottom: 1px solid rgba(139, 112, 48, 0.35);
+  border-radius: 0;
+  background: none;
+}
+#professions-window .profession-about .craft-head {
+  gap: 10px;
+}
+#professions-window .profession-title {
+  color: #2a1c10;
+  font-size: 18px;
+  font-weight: 700;
+  text-shadow: none;
+}
+#professions-window .profession-rank {
+  color: #8a5a0c;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-shadow: none;
+}
+:is(#professions-window, #craft-window, #trainer-window) p.profession-note {
+  color: #5a4220;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+:is(#professions-window, #craft-window, #trainer-window) .profession-question {
+  color: #2a1c10;
+  text-shadow: none;
+}
+/* The skill: a flat bar in the page's ink, filled in a muted gold (lighter than an achievement's: it has words on it). */
+:is(#professions-window, #craft-window, #trainer-window) .profession-bar {
+  height: 16px;
+  border: 1px solid rgba(61, 43, 18, 0.4);
+  border-radius: 3px;
+  background: rgba(61, 43, 18, 0.1);
+  color: #2a1c10;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+}
+:is(#professions-window, #craft-window, #trainer-window) .profession-bar > span {
+  text-shadow: none;
+}
+:is(#professions-window, #craft-window, #trainer-window) .profession-fill {
+  background: #c9a868;
+}
+#professions-window .profession-next {
+  color: #3d2b12;
+  font-size: 12px;
+  text-shadow: none;
+}
+#professions-window .profession-ready {
+  color: #6b7d3a;
+  font-weight: 700;
+}
+:is(#professions-window, #craft-window, #trainer-window) .profession-needs {
+  text-shadow: none;
+}
+:is(#professions-window, #craft-window, #trainer-window) .profession-need {
+  color: #a0473a;
+}
+:is(#professions-window, #craft-window, #trainer-window) .profession-need.met {
+  color: #6b7d3a;
+}
+/* Give up: only outlined, as the quest window's way out. */
+:is(#professions-window, #craft-window, #trainer-window) .craft-button.small {
+  background: transparent;
+  border: 1px solid rgba(61, 43, 18, 0.45);
+  color: #3d2b12;
+}
+:is(#professions-window, #craft-window, #trainer-window) .craft-button.small:hover:not(:disabled) {
+  background: rgba(61, 43, 18, 0.08);
+}
+
+/* The recipes: rows on the page, a dashed rule between them. */
+:is(#professions-window, #craft-window, #trainer-window) .craft-list {
+  gap: 0;
+  padding: 0 2px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+:is(#professions-window, #craft-window, #trainer-window) .craft-row {
+  padding: 6px 4px;
+  border: 0;
+  border-bottom: 1px dashed rgba(139, 112, 48, 0.3);
+  border-radius: 0;
+  background: none;
+}
+:is(#professions-window, #craft-window, #trainer-window) .craft-row:last-child {
+  border-bottom: 0;
+}
+:is(#professions-window, #craft-window, #trainer-window) .craft-name {
+  color: #2a1c10;
+  font-weight: 700;
+  text-shadow: none;
+}
+/* What a recipe still teaches (orange, yellow, green, gray, as the game has it), in muted earth shades of those. */
+:is(#professions-window, #craft-window, #trainer-window) .craft-name.craft-orange { color: #ad5a2c; }
+:is(#professions-window, #craft-window, #trainer-window) .craft-name.craft-yellow { color: #977320; }
+:is(#professions-window, #craft-window, #trainer-window) .craft-name.craft-green { color: #6b7d3a; }
+:is(#professions-window, #craft-window, #trainer-window) .craft-name.craft-gray { color: #85775f; }
+:is(#professions-window, #craft-window, #trainer-window) .craft-group {
+  padding: 8px 2px 3px;
+  color: #7a5c2e;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  opacity: 1;
+}
+:is(#professions-window, #craft-window, #trainer-window) .craft-materials {
+  color: #5a4220;
+  opacity: 1;
+}
+:is(#professions-window, #craft-window, #trainer-window) .craft-material.short {
+  color: #a0473a;
+}
+:is(#professions-window, #craft-window, #trainer-window) :is(.craft-where, .craft-progress, .craft-price) {
+  color: #6b5232;
+}
+:is(#professions-window, #craft-window, #trainer-window) .craft-none {
+  color: #5a4220;
+  font-style: italic;
+  opacity: 1;
+}
+/* How many to make: the book's text box. */
+:is(#professions-window, #craft-window, #trainer-window) .craft-amount {
+  border: 1px solid rgba(61, 43, 18, 0.4);
+  background: rgba(255, 241, 218, 0.5);
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  outline: none;
+}
+:is(#professions-window, #craft-window, #trainer-window) .craft-amount:focus {
+  border-color: rgba(61, 43, 18, 0.75);
+}
+
+/* The stand-ins (no profession yet, or loading): the page's ink, faint. */
+#professions-window :is(.profession-ghost-bar, .profession-ghost-icon) {
+  background: rgba(61, 43, 18, 0.1);
+}
+#professions-window .profession-ghost-icon {
+  border-color: rgba(61, 43, 18, 0.25);
+  background: rgba(61, 43, 18, 0.04);
+}
+#professions-window .profession-ghost-pick:hover {
+  background: none;
+}
+#professions-window .profession-ghost.loading :is(.profession-ghost-bar, .profession-ghost-icon) {
+  background: linear-gradient(90deg, rgba(61, 43, 18, 0.06) 0%, rgba(61, 43, 18, 0.16) 50%, rgba(61, 43, 18, 0.06) 100%);
+  background-size: 300% 100%;
+}
+#professions-window .profession-ghost-skill {
+  border-color: rgba(61, 43, 18, 0.25);
+  color: rgba(61, 43, 18, 0.45);
+}
+/* An icon's frame on the page: the quality's color, light enough to read through. */
+:is(#professions-window, #craft-window, #trainer-window) .item-frame[data-quality="common"],
+:is(#professions-window, #craft-window, #trainer-window) .item-frame:not([data-quality]) {
+  border-color: rgba(61, 43, 18, 0.35);
+  background: rgba(255, 249, 235, 0.45);
+}
+/* One page: the list between hairlines, under the title (and the trainer's skill). */
+:is(#craft-window, #trainer-window) .craft-list {
+  padding: 2px 4px 2px 0;
+  border-top: 1px solid rgba(139, 112, 48, 0.35);
+  border-bottom: 1px solid rgba(139, 112, 48, 0.35);
+}
+#trainer-window .profession-mine {
+  color: #3d2b12;
+  font-size: 13px;
+  text-shadow: none;
+}
+#trainer-window .craft-row .profession-words .craft-name {
+  font-size: 13px;
+}
+/* What cannot be learned or made yet: quieter. */
+:is(#craft-window, #trainer-window) .craft-row-short .craft-name {
+  opacity: 0.7;
+}
+
+/* ---------- Achievements (js/core/achievements.ts) in the friends window's design: the book picture in nine slices,
+   the title with the diamond under it, the X on the corner; under them a search box and how many are earned; then
+   the achievements as rows on the page with a hairline between them. One not yet earned has its icon faded and its
+   count beside its name, one earned its date there; empty rows fill the rest of the page. ---------- */
+#achievements-container {
+  width: 400px;
+  height: 470px;
+  padding: 4px 14px 10px;
+  background: none;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+}
+#achievements-title {
+  position: relative;
+  padding: 0 30px;
+  font-size: 19px;
+}
+#achievements-title::after {
+  content: "";
+  display: block;
+  height: 11px;
+  margin: 5px -30px 0;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+/* The search box and, on its right, how many are earned: the spellbook's. */
+#achievements-tools {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 2px 8px;
+}
+#achievements-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  margin: 0;
+  padding: 0 10px;
+  box-sizing: border-box;
+  background: rgba(255, 241, 218, 0.5);
+  border: 1px solid rgba(61, 43, 18, 0.4);
+  border-radius: 3px;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 12px;
+  outline: none;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  text-shadow: none;
+}
+#achievements-search:focus {
+  border-color: rgba(61, 43, 18, 0.75);
+  background: rgba(255, 241, 218, 0.7);
+}
+#achievements-search::placeholder {
+  color: rgba(61, 43, 18, 0.5);
+}
+#achievements-count {
+  flex: 0 0 auto;
+  color: #7a5c2e;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+}
+#achievements-list {
+  gap: 0;
+  padding: 0 2px 0 0;
+  border-top: 1px solid rgba(139, 112, 48, 0.35);
+  scrollbar-gutter: stable;
+}
+.achievement-row {
+  gap: 10px;
+  padding: 9px 4px;
+  border-bottom: 1px dashed rgba(139, 112, 48, 0.3);
+  border-radius: 0;
+  background: none;
+}
+.achievement-row:last-child {
+  border-bottom: 0;
+}
+.achievement-row.earned {
+  background: none;
+}
+.achievement-row.focused {
+  border-radius: 4px;
+  -webkit-box-shadow: 0 0 0 2px #e08900 inset;
+  box-shadow: 0 0 0 2px #e08900 inset;
+}
+/* Not yet earned: the icon faded, as a slot greyed out by a search. */
+.achievement-row:not(.earned) .achievement-icon img {
+  filter: grayscale(1);
+  opacity: 0.45;
+}
+.achievement-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.achievement-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #2a1c10;
+  font-size: 13px;
+}
+.achievement-row:not(.earned) .achievement-name {
+  color: #5a4220;
+}
+.achievement-row[hidden],
+.achievements-empty[hidden] {
+  display: none;
+}
+/* An empty row: the icon's slot only (achievements.ts fill). */
+.achievement-filler .achievement-icon {
+  opacity: 0.6;
+}
+/* The date it was earned, or how far along it is: the count's color, as the spellbook's and the quest log's. */
+.achievement-earned {
+  flex: 0 0 auto;
+  color: #7a5c2e;
+  font-size: 11px;
+  font-weight: 700;
+}
+.achievement-description {
+  margin-top: 1px;
+  color: #6b5232;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.achievement-reward {
+  margin-top: 4px;
+  color: #6b5232;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.achievements-empty {
+  margin-top: 30px;
+  color: #5a4220;
+  font-style: italic;
+}
+
+/* ---------- The character sheet's stats (js/core/statlines.ts), on the sheet's own strip of parchment: "Level 1" as a
+   heading, a small heading over the rest, then each stat as a line of a book's contents: its name, a dotted leader,
+   and its value on the right, close under one another from the top. ---------- */
+#stats-screen-player-info {
+  box-sizing: border-box;
+  width: 183px;
+  height: 305px;
+  padding: 18px 14px 10px 18px;
+  align-items: stretch;
+  gap: 0;
+}
+:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  text-align: left;
+  text-shadow: none;
+}
+:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::before {
+  content: none;
+}
+/* (the sheet's first rules drew a dashed line with these, placed absolutely: they are laid out with the line here) */
+:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::after {
+  position: static;
+  left: auto;
+  right: auto;
+  bottom: auto;
+}
+
+/* The level: "Level" and the number on one line, then the heading over the stats on its own line under them. */
+#stats-screen-level-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 6px;
+}
+#stats-screen-level-label .stat-name {
+  color: #6b5232;
+  font-size: 13px;
+  font-weight: 700;
+}
+#stats-screen-level-label .stat-value {
+  color: #6b5232;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+/* The windows' title rule under it: a hairline with the diamond in the middle. */
+#stats-screen-player-info #stats-screen-level-label::before {
+  content: "";
+  display: block;
+  order: 1;
+  flex: 0 0 100%;
+  height: 11px;
+  margin-top: 6px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+#stats-screen-level-label::after {
+  content: "Attributes";
+  display: block;
+  order: 2;
+  flex: 0 0 100%;
+  margin-top: 12px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(139, 112, 48, 0.45);
+  color: #7a5c2e;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+/* A stat: the name, the leader filling the room between, the value. */
+:is(#stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  line-height: 24px;
+}
+:is(#stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::after {
+  content: "";
+  order: 1;
+  flex: 1 1 auto;
+  align-self: center;
+  align-self: auto;
+  min-width: 8px;
+  height: 0;
+  margin: 0 4px;
+  border-bottom: 1px dotted rgba(139, 112, 48, 0.6);
+}
+#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) .stat-name {
+  order: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #5a4220;
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) .stat-value {
+  order: 2;
+  flex: 0 0 auto;
+  /* the soft ink of the windows' notes */
+  color: #6b5232;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+/* (the first a little clear of the heading over them) */
+#stats-screen-damage-label {
+  margin-top: 10px;
 }

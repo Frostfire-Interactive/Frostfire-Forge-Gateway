@@ -1,4 +1,5 @@
 import { serverTime, ambience, ambienceCool, sunFlare, timeOverrideSlider, timeOverrideLabel, timeOverrideCheckbox, timelapseBtn } from "./ui.ts";
+import { serverClock } from "./serverclock.ts";
 import { nextPlaceOffset } from "./handoffkeep.ts";
 
 let timeOfDay: string | null = null;
@@ -93,9 +94,6 @@ function clockOf(date: Date): { hours: number; minutes: number; seconds: number 
   return { hours: there.getUTCHours(), minutes: there.getUTCMinutes(), seconds: there.getUTCSeconds() };
 }
 
-let serverEpochAtAnchor: number | null = null;
-let localEpochAtAnchor: number | null = null;
-
 function updateTime(time: string, utcOffset?: unknown, keepOffset: boolean = false) {
   if (!time) return;
 
@@ -107,16 +105,19 @@ function updateTime(time: string, utcOffset?: unknown, keepOffset: boolean = fal
   // The minute shown may be another one now: the ambience is worked out again.
   lastMinute = null;
   timeOfDay = time;
-  serverEpochAtAnchor = date.getTime();
-  localEpochAtAnchor = Date.now();
+  serverClock.told(date.getTime());
 
   renderTime(date);
 }
 
-// Current server time, extrapolated from the anchor.
+/** The server's clock now, in ms (serverclock.ts; the local clock before the server has said the time). */
+export function serverNowMs(): number {
+  return serverClock.now();
+}
+
+// Current server time, once the server has said it.
 function currentServerDate(): Date | null {
-  if (serverEpochAtAnchor === null || localEpochAtAnchor === null) return null;
-  return new Date(serverEpochAtAnchor + (Date.now() - localEpochAtAnchor));
+  return serverClock.known ? new Date(serverClock.now()) : null;
 }
 
 function renderTime(date: Date) {

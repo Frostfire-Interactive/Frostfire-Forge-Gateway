@@ -10,6 +10,8 @@ A mount carries you across the world faster than you can walk. While mounted you
 
 Your mounts are kept in the collectables window. Press **K** to open it. Every mount you own is shown with its icon.
 
+The window is a book, two pages at a time. Turn its pages with **Prev** and **Next** at the bottom, or with the mouse wheel. To find a mount, type part of its name into **Search collectables...** at the top. The ones that do not match are greyed out, and the book turns to the first page with one that does. Press **Escape** in the box to empty it.
+
 Mounts are added to your collection by the realm you play on. How you earn them depends on that realm, so ask around in chat if you are not sure.
 
 ## Riding a mount

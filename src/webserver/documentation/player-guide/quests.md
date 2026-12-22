@@ -81,7 +81,13 @@ You can hold several active quests at once. A full quest log refuses new ones.
 
 ### The quest tracker
 
-Tracked quests are listed on your screen with live counts for every objective, so you do not have to open the log. Select a quest's name in the tracker to jump to it in the quest log.
+Tracked quests are listed on the right of your screen, under the minimap, so you do not have to open the log. Each quest shows its name in gold and what is left of it:
+
+- Each objective shows its count first, for example "3/8 Wolves slain", with a progress bar while it needs more than one.
+- A finished objective fades, with its count in gold.
+- A quest that is ready to hand in shows a gold question mark and who to return to, for example "Return to Ellen Marsh".
+
+Select a quest's name to jump to it in the quest log. Select the **Quests** header to fold the list away or bring it back; the game remembers your choice.
 
 ### Abandoning a quest
 

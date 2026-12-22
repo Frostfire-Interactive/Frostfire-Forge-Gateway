@@ -21,6 +21,12 @@ Everything you own lives in your inventory. Press **B** to open it. Your coins a
 | Epic | Purple |
 | Legendary | Orange |
 
+### Searching your items
+
+Type part of an item's name into **Search items...** at the top of the window. Items whose names do not match are greyed out, so the ones you are looking for stand out. Greyed items can still be moved and pointed at.
+
+Press **Escape** in the box to empty it, or delete the text, and every item shows normally again.
+
 ### Organising items
 
 Drag an item onto another slot to move it. If the slot is taken, the two items swap places. On a touch screen, hold the item first and then drag it. Your layout is saved with your character.

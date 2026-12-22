@@ -1,6 +1,7 @@
 import { getCameraX, getCameraY } from "./renderer.js";
 import Cache from "./cache.js";
 import { createNPC, deleteNPC } from "./npc.js";
+import { walkOf } from "./npcwalking.ts";
 import { config } from "../web/global.js";
 import { eventToWorld } from "./worldzoom.js";
 import { showNotification } from "./notifications.js";
@@ -272,6 +273,11 @@ class NpcEditor {
           if (liveNpc) {
             liveNpc.hidden = msg.npc.hidden;
             for (const key of SOUND_KEYS) if (msg.npc[key] !== undefined) liveNpc[key] = msg.npc[key];
+            // A path being made is walked at once, from its start.
+            if (msg.npc.walk !== undefined && JSON.stringify(msg.npc.walk) !== JSON.stringify(liveNpc.walk ?? null)) {
+              liveNpc.walk = walkOf(msg.npc.walk);
+              liveNpc.walkAnchor = null;
+            }
             if (msg.npc.position) {
               liveNpc.position.direction = msg.npc.position.direction;
               if (msg.moved && Number.isFinite(msg.npc.position.x) && Number.isFinite(msg.npc.position.y)) {
@@ -297,6 +303,11 @@ class NpcEditor {
       case 'bringNpc':
         this.bringToPlayer(msg.id);
         break;
+      case 'addWalkPoint': {
+        const me: any = Array.from(cache.players as Iterable<any>).find((p) => p.id === (window as any).cachedPlayerId);
+        if (me?.position) this.sendToEditor({ type: 'walkPoint', x: Math.round(me.position.x), y: Math.round(me.position.y) });
+        break;
+      }
       case 'createNpc':
         this.createNewNpc();
         break;

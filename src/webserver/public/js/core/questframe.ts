@@ -5,7 +5,7 @@ import {
   getQuest,
   getEntry,
   cacheQuestDef,
-  objectiveText,
+  objectiveLabel,
   makeRewardSlot,
   setLastNpcId,
   getLastNpcId,
@@ -65,25 +65,40 @@ function paintFrameTitle(text: string): void {
   if (title) title.textContent = text;
 }
 
+/** The objectives as the quest log lists them: a box that fills in once done, and the count once the quest is taken. */
 function objectivesHtml(quest: QuestDef): string {
+  const objectives = quest.objectives || [];
+  if (objectives.length === 0) return "";
   const entry = getEntry(quest.id);
-  const lines = objectiveText(quest, entry);
-  if (lines.length === 0) return "";
-  return `<div class="quest-text ui" style="font-weight:700">Objectives:</div>` + lines.map((line) => `<div class="quest-objective ui${line.endsWith("✓") ? " done" : ""}">&bull; ${escapeHtml(line)}</div>`).join("");
+  const rows = objectives.map((o) => {
+    const required = Math.max(1, Number(o.required_count) || 1);
+    const count = Math.min(Number(entry?.progress?.[o.id]) || 0, required);
+    const done = !!entry && count >= required;
+    const bar = entry && required > 1 && !done
+      ? `<div class="ql-bar ui"><div class="ql-bar-fill ui" style="width:${Math.round((count / required) * 100)}%"></div></div>`
+      : "";
+    return `<div class="ql-objective ui${done ? " done" : ""}"><div class="ql-objective-top ui"><span class="ql-check ui"></span>`
+      + `<span class="ql-objective-label ui">${escapeHtml(objectiveLabel(o))}</span>`
+      + (entry ? `<span class="ql-objective-count ui">${count}/${required}</span>` : "")
+      + `</div>${bar}</div>`;
+  }).join("");
+  return `<div class="ql-heading ui">Objectives</div><div class="ql-objectives ui">${rows}</div>`;
 }
 
-function rewardsScrollHtml(quest: QuestDef): string {
+/** The rewards under their own heading: the items to choose from, the items given, then the experience and coin. */
+function rewardsHtml(quest: QuestDef): string {
   const guaranteed = (quest.rewards || []).filter((r) => !r.is_choice);
   const choices = (quest.rewards || []).filter((r) => r.is_choice);
-  if (choices.length === 0 && guaranteed.length === 0) return "";
-  let html = `<div class="quest-rewards ui"><div class="quest-rewards-title ui">Rewards</div>`;
+  const payout = payoutHtml(quest);
+  if (choices.length === 0 && guaranteed.length === 0 && !payout) return "";
+  let html = `<div class="ql-heading ui">Rewards</div>`;
   if (choices.length > 0) {
-    html += `<div class="quest-text ui" style="font-weight:700">Choose one:</div><div class="quest-rewards-row ui" id="quest-choice-row"></div>`;
+    html += `<div class="ql-reward-note ui">Choose one of:</div><div class="quest-rewards-row ui" id="quest-choice-row"></div>`;
   }
   if (guaranteed.length > 0) {
-    html += `<div class="quest-text ui" style="font-weight:700">You will receive:</div><div class="quest-rewards-row ui" id="quest-guaranteed-row"></div>`;
+    html += `<div class="ql-reward-note ui">${choices.length > 0 ? "You will also receive:" : "You will receive:"}</div><div class="quest-rewards-row ui" id="quest-guaranteed-row"></div>`;
   }
-  return html + `</div>`;
+  return html + payout;
 }
 
 export { coinHtml };
@@ -92,11 +107,25 @@ function payoutHtml(quest: QuestDef): string {
   const coins = coinHtml(quest.copper_reward);
   const xp = quest.xp_reward > 0 ? `<span>${quest.xp_reward} XP</span>` : "";
   if (!xp && !coins) return "";
-  return `<div class="quest-payout ui">${xp}${coins}</div>`;
+  return `<div class="ql-payout ui">${xp}${coins}</div>`;
 }
 
 function footHtml(payout: string, buttons: Array<{ id: string; label: string; disabled?: boolean; danger?: boolean }>): string {
   return `<div class="quest-foot ui">${payout}${buttonsHtml(buttons)}</div>`;
+}
+
+/**
+ * A quest read on one wide page: the NPC's words, the objectives and the rewards scroll together, with a note (why it
+ * cannot be taken) under them, and the buttons stay at the foot.
+ */
+function renderQuestPage(text: string, quest: QuestDef, note: string, buttons: Array<{ id: string; label: string; disabled?: boolean; danger?: boolean }>): void {
+  const left = leftEl();
+  const right = rightEl();
+  if (!left || !right) return;
+  right.innerHTML = "";
+  right.style.display = "none";
+  left.innerHTML = `<div class="quest-scroll ui"><div class="quest-text ui">${escapeHtml(text)}</div>`
+    + objectivesHtml(quest) + rewardsHtml(quest) + note + `</div>` + footHtml("", buttons);
 }
 
 function mountRewardSlots(quest: QuestDef, mode: FrameMode): void {
@@ -150,28 +179,17 @@ export function openOffer(npcId: number | null, quest: QuestDef, canAccept: bool
   closeOtherQuestPanels();
   paintFrameTitle(quest.name);
   const reasonNote = !canAccept && reason
-    ? `<div class="quest-text ui">${escapeHtml(reason === "level_too_low" ? "You are not high enough level for this quest."
+    ? `<div class="quest-note ui">${escapeHtml(reason === "level_too_low" ? "You are not high enough level for this quest."
       : reason === "missing_prerequisite" ? "Complete the previous quest first."
       : reason === "log_full" ? "Your quest log is full."
       : reason === "daily_not_reset" ? "This daily quest is not available yet."
       : "You cannot accept this quest right now.")}</div>`
     : "";
-  const rightBody = rewardsScrollHtml(quest);
-  const payout = payoutHtml(quest);
   const buttons = [
-    { id: "quest-accept-btn", label: "Accept", disabled: !canAccept },
     { id: "quest-decline-btn", label: "Decline", danger: true },
+    { id: "quest-accept-btn", label: "Accept", disabled: !canAccept },
   ] as Array<{ id: string; label: string; disabled?: boolean; danger?: boolean }>;
-  if (rightBody || payout) {
-    // Rewards/payout exist: classic two-page spread, description left.
-    right.style.display = "";
-    left.innerHTML = `<div class="quest-scroll ui"><div class="quest-text ui">${escapeHtml(quest.offer_text)}</div>` + objectivesHtml(quest) + `</div>`;
-    right.innerHTML = `<div class="quest-scroll ui">${rightBody}</div>` + footHtml(reasonNote + payout, buttons);
-  } else {
-    right.innerHTML = "";
-    right.style.display = "none";
-    left.innerHTML = `<div class="quest-scroll ui"><div class="quest-text ui">${escapeHtml(quest.offer_text)}</div>` + objectivesHtml(quest) + `</div>` + footHtml(reasonNote, buttons);
-  }
+  renderQuestPage(quest.offer_text, quest, reasonNote, buttons);
   mountRewardSlots(quest, "offer");
   document.getElementById("quest-accept-btn")?.addEventListener("click", () => {
     if (npcId === null || npcId === undefined) return;
@@ -194,18 +212,8 @@ export function openIncomplete(npcId: number | null, quest: QuestDef): void {
   if (!left || !right) return;
   closeOtherQuestPanels();
   paintFrameTitle(quest.name);
-  const rightBody = rewardsScrollHtml(quest);
-  const payout = payoutHtml(quest);
   const buttons = [{ id: "quest-close-btn", label: "Close" }] as Array<{ id: string; label: string; disabled?: boolean; danger?: boolean }>;
-  if (rightBody || payout) {
-    right.style.display = "";
-    left.innerHTML = `<div class="quest-scroll ui"><div class="quest-text ui">${escapeHtml(quest.progress_text)}</div>` + objectivesHtml(quest) + `</div>`;
-    right.innerHTML = `<div class="quest-scroll ui">${rightBody}</div>` + footHtml(payout, buttons);
-  } else {
-    right.innerHTML = "";
-    right.style.display = "none";
-    left.innerHTML = `<div class="quest-scroll ui"><div class="quest-text ui">${escapeHtml(quest.progress_text)}</div>` + objectivesHtml(quest) + `</div>` + footHtml("", buttons);
-  }
+  renderQuestPage(quest.progress_text, quest, "", buttons);
   mountRewardSlots(quest, "incomplete");
   document.getElementById("quest-close-btn")?.addEventListener("click", () => hideFrame());
   showFrame();
@@ -227,21 +235,11 @@ export function openTurnIn(npcId: number | null, quest: QuestDef): void {
   paintFrameTitle(quest.name);
   const needsChoice = choices.length > 0;
   const ready = !needsChoice || frameState.choiceIndex !== null;
-  const rightBody = rewardsScrollHtml(quest);
-  const payout = payoutHtml(quest);
   const buttons = [
-    { id: "quest-complete-btn", label: "Complete", disabled: !ready },
     { id: "quest-cancel-btn", label: "Cancel", danger: true },
+    { id: "quest-complete-btn", label: "Complete", disabled: !ready },
   ] as Array<{ id: string; label: string; disabled?: boolean; danger?: boolean }>;
-  if (rightBody || payout) {
-    right.style.display = "";
-    left.innerHTML = `<div class="quest-scroll ui"><div class="quest-text ui">${escapeHtml(quest.completion_text)}</div>` + objectivesHtml(quest) + `</div>`;
-    right.innerHTML = `<div class="quest-scroll ui">${rightBody}</div>` + footHtml(payout, buttons);
-  } else {
-    right.innerHTML = "";
-    right.style.display = "none";
-    left.innerHTML = `<div class="quest-scroll ui"><div class="quest-text ui">${escapeHtml(quest.completion_text)}</div>` + objectivesHtml(quest) + `</div>` + footHtml("", buttons);
-  }
+  renderQuestPage(quest.completion_text, quest, needsChoice && !ready ? `<div class="quest-note ui">Choose a reward to complete the quest.</div>` : "", buttons);
   mountRewardSlots(quest, "turnin");
   document.getElementById("quest-complete-btn")?.addEventListener("click", () => {
     if (npcId === null || npcId === undefined) return;

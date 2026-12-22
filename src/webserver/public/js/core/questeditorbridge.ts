@@ -47,7 +47,7 @@ function placeOf(line: string): Problem {
     const at = `${kind === "Objective" ? "objectives" : "rewards"}.${Number(number) - 1}`;
     const key =
       kind === "Objective"
-        ? /^type\b/.test(rest) ? "type" : /required count/.test(rest) ? "required_count" : /radius/.test(rest) ? "target_radius" : /target/.test(rest) ? "target" : null
+        ? /^type\b/.test(rest) ? "type" : /required count/.test(rest) ? "required_count" : /area map|an area needs/.test(rest) ? "target_map" : /radius/.test(rest) ? "target_radius" : /target/.test(rest) ? "target" : null
         : /quantity/.test(rest) ? "quantity" : /item/.test(rest) ? "item_name" : null;
     return { line, path: key ? `${at}.${key}` : at, said: rest.charAt(0).toUpperCase() + rest.slice(1) };
   }
@@ -671,6 +671,11 @@ class QuestEditorBridge {
         // A different type points at a different kind of thing: start with nothing picked.
         () => {
           objective.target = "";
+          // An explore point and a kill or collect area mean different things: start again with neither.
+          objective.target_x = null;
+          objective.target_y = null;
+          objective.target_radius = null;
+          objective.target_map = null;
           this.dropProblemsOf(`${at}.`);
         }
       ));
@@ -699,6 +704,20 @@ class QuestEditorBridge {
         grid.appendChild(this.field({ key: "target_radius", label: "Radius", type: "number", min: 1, unit: "pixels" }, objective, `${at}.target_radius`));
         grid.appendChild(required);
         grid.appendChild(el("p", "tl-field-hint tl-field-wide qe-fields-note", "Leave X, Y and Radius empty to complete the objective on entering the map. A radius needs both X and Y."));
+      } else if (type === "kill" || type === "collect") {
+        grid.appendChild(required);
+        // An optional area: where the quest markers point, in place of every spawn of the creature.
+        const maps: string[] = this.data.maps ?? [];
+        grid.appendChild(this.field(
+          { key: "target_map", label: "Area map", type: "select", asText: true, options: () => [{ value: "", label: "No area" }, ...maps.map((map) => ({ value: map, label: map }))] },
+          objective, `${at}.target_map`
+        ));
+        grid.appendChild(this.field({ key: "target_x", label: "Area X", type: "number" }, objective, `${at}.target_x`));
+        grid.appendChild(this.field({ key: "target_y", label: "Area Y", type: "number" }, objective, `${at}.target_y`));
+        grid.appendChild(this.field({ key: "target_radius", label: "Area radius", type: "number", min: 1, unit: "pixels" }, objective, `${at}.target_radius`));
+        grid.appendChild(el("p", "tl-field-hint tl-field-wide qe-fields-note", type === "kill"
+          ? "Optional. With an area, the quest markers show it in place of every spawn of the creature. Kills count anywhere."
+          : "Optional. With an area, the quest markers show where the item is found. Without one, nothing is marked."));
       } else grid.appendChild(required);
       grid.appendChild(this.field(
         { key: "description", label: "Display text (optional)", type: "text", wide: type === "explore", hint: 'Replaces the generated line in the quest log, for example "Wolf pelts collected".' },
@@ -707,7 +726,7 @@ class QuestEditorBridge {
     });
 
     main.appendChild(button("Add objective", () => {
-      objectives.push({ type: "kill", target: "", required_count: 1, target_x: null, target_y: null, target_radius: null, description: null });
+      objectives.push({ type: "kill", target: "", required_count: 1, target_x: null, target_y: null, target_radius: null, target_map: null, description: null });
       this.changed();
       this.renderForm();
       this.focusLater(`objectives.${objectives.length - 1}.type`);
@@ -804,9 +823,11 @@ class QuestEditorBridge {
     const target = String(objective?.target ?? "").trim();
     const wanted = Number(objective?.required_count);
     const times = Number.isFinite(wanted) && wanted > 1 ? ` × ${num(wanted)}` : "";
-    if (type === "kill") return target ? `Kill ${this.creatureName(target)}${times}` : "No creature picked yet";
+    const area = (type === "kill" || type === "collect") && filled(objective.target_map) && filled(objective.target_x) && filled(objective.target_y) && filled(objective.target_radius)
+      ? `, around x ${objective.target_x}, y ${objective.target_y} on ${objective.target_map}` : "";
+    if (type === "kill") return target ? `Kill ${this.creatureName(target)}${times}${area}` : "No creature picked yet";
     if (type === "talk") return target ? `Talk to ${this.npcName(target)}${times}` : "No NPC picked yet";
-    if (type === "collect") return target ? `Collect ${this.itemNamed(target)?.label ?? target}${times}` : "No item named yet";
+    if (type === "collect") return target ? `Collect ${this.itemNamed(target)?.label ?? target}${times}${area}` : "No item named yet";
     if (type === "explore") {
       if (!target) return "No map picked yet";
       if (!filled(objective.target_x) || !filled(objective.target_y)) return `Enter ${target}${times}`;

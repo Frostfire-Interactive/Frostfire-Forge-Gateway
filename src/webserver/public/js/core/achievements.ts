@@ -18,6 +18,8 @@ export interface AchievementView {
 
 const panel = () => document.getElementById("achievements-container") as HTMLDivElement | null;
 const listBox = () => document.getElementById("achievements-list") as HTMLDivElement | null;
+const countBox = () => document.getElementById("achievements-count") as HTMLSpanElement | null;
+const searchBox = () => document.getElementById("achievements-search") as HTMLInputElement | null;
 
 let held: AchievementView[] = [];
 /** The server has answered at least once. */
@@ -36,6 +38,8 @@ export function openAchievements(): void {
   if (!node) return;
   node.style.display = "flex";
   node.classList.add("open");
+  const search = searchBox();
+  if (search) search.value = "";
   render();
   sendRequest({ type: "ACHIEVEMENTS_LIST", data: null });
 }
@@ -80,6 +84,11 @@ export function focusAchievement(id: number): void {
 
 /** Scrolls the list to an achievement and marks it for FOCUS_MS. Nothing when it is not listed (switched off). */
 function reveal(id: number): void {
+  const search = searchBox();
+  if (search?.value) {
+    search.value = "";
+    applySearch();
+  }
   const target = listBox()?.querySelector<HTMLElement>(`[data-achievement-id="${id}"]`);
   if (!target) return;
   target.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -113,6 +122,7 @@ function row(a: AchievementView): HTMLDivElement {
   const item = div(a.completedAt ? "achievement-row earned" : "achievement-row");
   item.dataset.achievementId = String(a.id);
   item.dataset.achievementName = a.name;
+  item.dataset.achievementDescription = a.description || "";
   const icon = div("achievement-icon");
   if (a.icon) {
     const image = document.createElement("img");
@@ -122,38 +132,115 @@ function row(a: AchievementView): HTMLDivElement {
     icon.appendChild(image);
   }
   const body = div("achievement-body");
-  body.appendChild(div("achievement-name", a.name));
-  if (a.description) body.appendChild(div("achievement-description", a.description));
+  // The name, and on the same line at the right when it was earned or, not yet earned, how far along it is.
+  const head = div("achievement-head");
+  head.appendChild(div("achievement-name", a.name));
   if (a.completedAt) {
-    body.appendChild(div("achievement-earned", `Earned ${new Date(Number(a.completedAt)).toLocaleDateString()}`));
+    head.appendChild(div("achievement-earned", new Date(Number(a.completedAt)).toLocaleDateString()));
   } else {
     const count = Math.max(1, Number(a.count) || 1);
     const progress = Math.min(Math.max(0, Number(a.progress) || 0), count);
-    const bar = div("achievement-bar");
-    bar.setAttribute("role", "progressbar");
-    bar.setAttribute("aria-valuemin", "0");
-    bar.setAttribute("aria-valuemax", String(count));
-    bar.setAttribute("aria-valuenow", String(progress));
-    const fill = div("achievement-bar-fill");
-    fill.style.width = `${Math.round((progress / count) * 100)}%`;
-    bar.append(fill, div("achievement-bar-text", `${progress} / ${count}`));
-    body.appendChild(bar);
+    head.appendChild(div("achievement-earned achievement-progress", `${progress} / ${count}`));
   }
+  body.appendChild(head);
+  if (a.description) body.appendChild(div("achievement-description", a.description));
   const reward = rewardText(a);
   if (reward) body.appendChild(div("achievement-reward", reward));
   item.append(icon, body);
   return item;
 }
 
+/** How many are earned of how many there are. */
+function summarize(): void {
+  const box = countBox();
+  if (!box) return;
+  const earned = held.filter((a) => a.completedAt).length;
+  box.textContent = loaded && held.length > 0 ? `${earned} / ${held.length} earned` : "";
+}
+
+/** Lower case, with underscores read as spaces (as the other windows' searches). */
+const plain = (text: string) => text.toLowerCase().replace(/_/g, " ").trim();
+
+/** An empty row: the icon's slot and nothing else, as the spellbook's empty slots. */
+function filler(): HTMLDivElement {
+  const item = div("achievement-row achievement-filler");
+  item.setAttribute("aria-hidden", "true");
+  item.append(div("achievement-icon"), div("achievement-body"));
+  return item;
+}
+
+/** Fills what is left of the page under the rows on show with empty rows, one at a time until the next would make
+ * the list scroll (no scrolling to them, and no scrollbar when there is nothing else to scroll to). */
+function fill(): void {
+  const box = listBox();
+  if (!box) return;
+  box.querySelectorAll(".achievement-filler").forEach((node) => node.remove());
+  if (!isAchievementsOpen() || !loaded) return;
+  if (box.scrollHeight > box.clientHeight) return;
+  // (a bound only for safety: the page holds a handful)
+  for (let i = 0; i < 100; i++) {
+    const row = filler();
+    box.appendChild(row);
+    if (box.scrollHeight > box.clientHeight) {
+      row.remove();
+      break;
+    }
+  }
+}
+
+/** Shows only the achievements whose name or description holds what is typed, then fills the page again. */
+function applySearch(): void {
+  const box = listBox();
+  if (!box) return;
+  const term = plain(searchBox()?.value || "");
+  for (const node of Array.from(box.querySelectorAll<HTMLElement>(".achievement-row:not(.achievement-filler)"))) {
+    const words = plain(`${node.dataset.achievementName || ""} ${node.dataset.achievementDescription || ""}`);
+    node.hidden = term !== "" && !words.includes(term);
+  }
+  const none = box.querySelector<HTMLElement>(".achievements-none");
+  const found = term === "" || box.querySelector(".achievement-row:not(.achievement-filler):not([hidden])");
+  if (none) none.hidden = Boolean(found);
+  fill();
+}
+
 function render(): void {
   const box = listBox();
   if (!box) return;
   box.replaceChildren();
+  summarize();
   if (!loaded) return;
   if (held.length === 0) {
     box.appendChild(div("achievements-empty", "No achievements yet."));
+    fill();
     return;
   }
   // the server's order (by id): the list does not jump about as one is earned
   for (const a of held) box.appendChild(row(a));
+  const none = div("achievements-empty achievements-none", "No achievements found.");
+  none.hidden = true;
+  box.appendChild(none);
+  applySearch();
+}
+
+// The search box: as the other windows', Enter leaves it and Escape empties it (or leaves it when already empty);
+// neither reaches the game's own keys.
+{
+  const input = searchBox();
+  input?.addEventListener("input", applySearch);
+  input?.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      event.stopPropagation();
+      input.blur();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (input.value) {
+        input.value = "";
+        applySearch();
+      } else {
+        input.blur();
+      }
+    }
+  });
 }

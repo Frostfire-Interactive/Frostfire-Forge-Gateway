@@ -6,7 +6,7 @@ import { drawNpcPlate, titleLine } from "../webserver/public/js/core/npcplate.ts
 
 function drawn(name: string | null, subname: string | null) {
   const out: Array<[string, number, number, string, string]> = [];
-  const ctx: any = { save() {}, restore() {}, strokeText() {}, fillText(text: string, x: number, y: number) { out.push([text, x, y, this.font, this.fillStyle]); } };
+  const ctx: any = { save() {}, restore() {}, strokeText() {}, measureText: (text: string) => ({ width: text.length * 7 }), fillText(text: string, x: number, y: number) { out.push([text, x, y, this.font, this.fillStyle]); } };
   drawNpcPlate(ctx, { name, subname }, 100, 200);
   return out;
 }

@@ -3,7 +3,7 @@ import { setLiveWeather, setLiveWeatherType } from "./liveweather.ts";
 import { advanceSelf, applyEase, speedMultiplierOf, blockedAt, gapDirection, gapSampleTime, gapStepMs, releaseHeld, stepWalkMs } from "./handoffwalk.js";
 import { getIsKeyPressed, getStickDirection, pressedKeys, setIsMoving, getIsMoving } from "./input.js";
 import Cache from "./cache.ts";
-import { getParticleSprite, particleBrightness, particlePool, renderNpcInteractBadge, tickNpcGossip } from "./npc.js";
+import { getParticleSprite, particleBrightness, particlePool, renderNpcInteractBadge, stepNpcWalk, tickNpcGossip } from "./npc.js";
 import { queueGlow } from "./glowqueue.js";
 import { getNearestNpcId, canInteractWith } from "./quest.js";
 import { stepCreatures, drawCreature, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, FEET_FRACTION, targetArrowFor } from "./creature.js";
@@ -1200,7 +1200,10 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
     const x = npc.position?.x;
     const y = npc.position?.y;
     if (npc.hidden || x === undefined || y === undefined || !inView(x, y)) continue;
-    push(spriteOccluder(npc.layeredAnimation, npc.staticImage, x, y, 1), x, y);
+    const box = spriteOccluder(npc.layeredAnimation, npc.staticImage, x, y, 1);
+    // Its nameplate under the feet sorts with it, as a player's does: covered by whatever covers it.
+    growByPlate(box, npc.nameplate, x, y);
+    push(box, x, y);
   }
   for (const c of creatures.values()) {
     // Corpses lie flat on the ground.
@@ -1531,6 +1534,8 @@ function animationLoop() {
   updateTileSounds(currentPlayer);
 
   for (const npc of cache.npcs) {
+    // One that walks a path is moved along it first (npcwalking.ts).
+    stepNpcWalk(npc);
     if ((npc as any).layeredAnimation) {
       updateLayeredAnimation((npc as any).layeredAnimation, deltaTime);
     }

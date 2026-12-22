@@ -48,7 +48,8 @@ When quests are loaded each one also gets three arrays that are not columns: `ob
 | `type` | `kill`, `collect`, `talk` or `explore` |
 | `target` | What to act on. Its meaning depends on `type`, see [Objective types](#/engine/quests/objective-types) |
 | `required_count` | How many are needed |
-| `target_x`, `target_y`, `target_radius` | Only for `explore`: a point and radius in pixels. Leave them empty for a whole-map objective |
+| `target_x`, `target_y`, `target_radius` | For `explore`: a point and radius in pixels. Leave them empty for a whole-map objective. For `kill` and `collect`, with `target_map`: an optional area the quest markers show |
+| `target_map` | Only for `kill` and `collect`: the map of the objective's area. The area is all four of `target_map`, `target_x`, `target_y` and `target_radius`, or none. It only moves the markers: kills and items count anywhere |
 | `description` | The line shown in the tracker, for example "Rats slain" |
 | `sort_order` | Display order |
 
@@ -366,15 +367,16 @@ When an NPC has several quests the highest one in that table wins. Locked quests
 
 ### Tracked quest markers
 
-The quests the player tracks (the quest log's Track button, up to 5) are marked the way a ghost's body is, always with the quest `?`:
+The quests the player tracks (the quest log's Track button, up to 5) are marked the way a ghost's body is, always with the quest `?`. A quest is tracked when it is accepted, while fewer than 5 are; after that only the player tracks or untracks it, and the choice is kept in the browser for each character. A character seen for the first time in a browser starts with its active quests tracked, up to 5.
 
 | What | Where the marker points |
 |------|-------------------------|
-| A `kill` objective not done yet | Every spawn point of the creature template (a spawn pool's copies left out) |
+| A `kill` or `collect` objective with an area, not done yet | Its area, as a ring on the minimap and the world map |
+| A `kill` objective without an area, not done yet | Every spawn point of the creature template (a spawn pool's copies left out) |
 | An `explore` objective not done yet | Its point, with its area as a ring on the minimap and the world map. A whole-map objective points to the warps toward that map |
 | A quest that is `ready` | The NPCs that end it, instead of its objectives |
 
-`talk` and `collect` objectives are not marked.
+`talk` objectives, and `collect` objectives without an area, are not marked.
 
 - On the minimap and the world map, each spot on the player's map shows as a gold `?`. On the minimap, each quest's nearest spot is held to the rim when it is farther away.
 - On the game screen, each tracked quest's nearest spot gets the `?` at the screen's edge, with the quest's name and the distance, while it is off screen. While it is on screen the `?` bobs over it, unless it is an NPC: the NPC shows its own `?` over its head, so nothing more is drawn.

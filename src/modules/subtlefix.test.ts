@@ -2195,7 +2195,7 @@ test("renderer.ts and socket.ts call HandoffPace as the tests above drive it (ba
   const read = async (name: string) => (await Bun.file(new URL(`../webserver/public/js/core/${name}`, import.meta.url)).text()).split(String.fromCharCode(13)).join("");
   const renderer = await read("renderer.ts");
   const socket = await read("socket.ts");
-  expect(renderer).toContain("player.id === cachedPlayerId ? handoffPace.stepFor(eased, now, pressedKeys, getStickDirection(), speedMultiplierOf(player), (x, y) => blockedAt(window.mapData, x, y)) : eased");
+  expect(renderer).toContain("player.id === cachedPlayerId ? handoffPace.stepFor(eased, now, pressedKeys, getStickDirection(), speedMultiplierOf(player), (x, y) => !player.isNoclip && blockedAt(window.mapData, x, y)) : eased");
   expect(socket).toContain("const paceFrom = planPaceArm(predicting, moving, shown);\n    if (paceFrom) handoffPace.arm(performance.now(), paceFrom);");
   expect(socket).toContain("const stopFrom = planStopPace(predicting, moving, shown);\n    if (stopFrom) {\n      handoffPace.arm(performance.now(), stopFrom);\n      handoffPace.release();\n    }");
   // The stop is not eased as well (the ease would be the pace's target and crawl the last px).

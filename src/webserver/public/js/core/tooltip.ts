@@ -62,7 +62,7 @@ function showItemTooltip(element: HTMLElement, itemData: any, mouseX: number, mo
 
       if (!meetsRequirement) {
 
-        tooltipType.innerHTML = `${typeText}<span style="color: #ff6b6b;">${requirementText}</span>`;
+        tooltipType.innerHTML = `${typeText}<span class="tt-bad">${requirementText}</span>`;
       } else {
 
         typeText += requirementText;
@@ -87,7 +87,7 @@ function showItemTooltip(element: HTMLElement, itemData: any, mouseX: number, mo
   if (needs) {
     const line = document.createElement("div");
     line.innerText = needs.text;
-    if (!needs.met) line.style.color = "#ff6b6b";
+    if (!needs.met) line.className = "tt-bad";
     tooltipType.append(line);
   }
 
@@ -124,11 +124,11 @@ function showItemTooltip(element: HTMLElement, itemData: any, mouseX: number, mo
         const difference = itemValue - equippedValue;
         if (difference > 0) {
 
-          statDiv.style.color = "#4ade80";
+          statDiv.className = "tt-good";
           statDiv.innerText = `+${itemValue}${suffix} ${label} (+${difference}${suffix})`;
         } else if (difference < 0) {
 
-          statDiv.style.color = "#ff6b6b";
+          statDiv.className = "tt-bad";
           statDiv.innerText = `+${itemValue}${suffix} ${label} (${difference}${suffix})`;
         } else {
 
@@ -480,18 +480,19 @@ function showSpellTooltip(element: HTMLElement, spellData: any, mouseX: number, 
 
   tooltipType.innerText = spellData.isDebuff ? "Debuff" : spellData.activeEffect ? "Buff" : "Spell";
 
-  const lines: { text: string; color: string }[] = [];
+  // Each line's tone is a class (css/game.css: .tt-damage, .tt-heal, ...), so the tooltip's own colors read on it.
+  const lines: { text: string; tone: string }[] = [];
 
   const aoeRadius = Number(spellData.aoe_radius) || 0;
   if (aoeRadius > 0) {
-    lines.push({ text: `Area of Effect: ${aoeRadius}`, color: "#ff9f43" });
+    lines.push({ text: `Area of Effect: ${aoeRadius}`, tone: "area" });
   }
 
   const damage = Number(spellData.damage) || 0;
   if (damage > 0) {
-    lines.push({ text: `${damage} Damage`, color: "#ff6b6b" });
+    lines.push({ text: `${damage} Damage`, tone: "damage" });
   } else if (damage < 0) {
-    lines.push({ text: `${Math.abs(damage)} Healing`, color: "#4ade80" });
+    lines.push({ text: `${Math.abs(damage)} Healing`, tone: "heal" });
   }
 
   if (Array.isArray(spellData.effects)) {
@@ -499,7 +500,7 @@ function showSpellTooltip(element: HTMLElement, spellData: any, mouseX: number, 
       if (!effect) continue;
       if (effect.type === "absorbtion") {
         const duration = effect.duration ? ` for ${effect.duration}s` : "";
-        lines.push({ text: `${effect.value} Absorb Shield${duration}`, color: "#7ab8ff" });
+        lines.push({ text: `${effect.value} Absorb Shield${duration}`, tone: "shield" });
       } else if (effect.type === "damage_over_time") {
         const interval = Number(effect.interval) || 1;
         const duration = Number(effect.duration) || 0;
@@ -507,10 +508,10 @@ function showSpellTooltip(element: HTMLElement, spellData: any, mouseX: number, 
         if (effect.stackable) {
           text += ` (stacks up to ${effect.max_stacks || 5})`;
         }
-        lines.push({ text, color: "#9ade4a" });
+        lines.push({ text, tone: "dot" });
       } else if (effect.type === "interrupt") {
         const duration = Number(effect.duration) || 3;
-        lines.push({ text: `Interrupts spell casting, locking spells for ${duration}s`, color: "#ffd75e" });
+        lines.push({ text: `Interrupts spell casting, locking spells for ${duration}s`, tone: "note" });
       }
     }
   }
@@ -523,55 +524,70 @@ function showSpellTooltip(element: HTMLElement, spellData: any, mouseX: number, 
       const value = Number(active.value) || 0;
       const interval = Number(active.interval) || 1;
       if (value > 0) {
-        lines.push({ text: `Taking ${value * stacks} Damage every ${interval}s`, color: "#ff6b6b" });
+        lines.push({ text: `Taking ${value * stacks} Damage every ${interval}s`, tone: "damage" });
       } else if (value < 0) {
-        lines.push({ text: `Restoring ${Math.abs(value) * stacks} Health every ${interval}s`, color: "#4ade80" });
+        lines.push({ text: `Restoring ${Math.abs(value) * stacks} Health every ${interval}s`, tone: "heal" });
       }
     } else if (kind === "slow") {
       const value = Number(active.value) || 0;
       if (value > 0) {
-        lines.push({ text: `Movement slowed by ${value}%`, color: "#7ab8ff" });
+        lines.push({ text: `Movement slowed by ${value}%`, tone: "shield" });
       }
     } else if (kind === "barrier") {
       const amount = Number(active.amount) || 0;
       if (amount > 0) {
-        lines.push({ text: `Absorbs ${amount} damage`, color: "#7ab8ff" });
+        lines.push({ text: `Absorbs ${amount} damage`, tone: "shield" });
       }
     } else if (!kind) {
       // Legacy fallback for payloads that predate kinds.
       const value = Number(active.value) || 0;
       if (spellData.isDebuff && value > 0) {
         const interval = Number(active.interval) || 1;
-        lines.push({ text: `Taking ${value * stacks} Damage every ${interval}s`, color: "#ff6b6b" });
+        lines.push({ text: `Taking ${value * stacks} Damage every ${interval}s`, tone: "damage" });
       }
     }
     if (typeof active.description === "string" && active.description.length > 0) {
-      lines.push({ text: active.description, color: "#ffd75e" });
+      lines.push({ text: active.description, tone: "note" });
     }
     if (stacks > 1) {
-      lines.push({ text: `${stacks} Stacks`, color: "#ffd75e" });
+      lines.push({ text: `${stacks} Stacks`, tone: "note" });
     }
     const remaining = Number(active.remaining) || 0;
     if (remaining > 0) {
       const label = remaining < 60 ? `${remaining}s` : formatDuration(remaining);
-      lines.push({ text: `${label} Remaining`, color: "#bdbdbd" });
+      lines.push({ text: `${label} Remaining`, tone: "muted" });
     }
   }
 
+  // What it costs and how long it takes: a row under the rest, the mana and cast time on the left, the cooldown on the
+  // right.
+  const meta: { text: string; tone: string }[] = [];
   if (!spellData.activeEffect) {
     // Mana is a percentage of base (level) stamina, as WoW words it.
-    if (spellData.mana) lines.push({ text: `${spellData.mana}% of base mana`, color: "#469cd9" });
-    if (spellData.cast_time) lines.push({ text: `${spellData.cast_time}s Cast Time`, color: "#bdbdbd" });
-    if (spellData.cooldown) lines.push({ text: `${spellData.cooldown}s Cooldown`, color: "#bdbdbd" });
+    if (spellData.mana) meta.push({ text: `${spellData.mana}% of base mana`, tone: "mana" });
+    if (spellData.cast_time) meta.push({ text: `${spellData.cast_time}s cast`, tone: "muted" });
+    else meta.push({ text: "Instant", tone: "muted" });
+    if (spellData.cooldown) meta.push({ text: `${spellData.cooldown}s cooldown`, tone: "muted tt-right" });
   }
 
-  if (lines.length > 0) {
-    lines.forEach(({ text, color }) => {
+  if (lines.length > 0 || meta.length > 0) {
+    lines.forEach(({ text, tone }) => {
       const statDiv = document.createElement("div");
-      statDiv.style.color = color;
+      statDiv.className = `tt-${tone}`;
       statDiv.innerText = text;
       tooltipStats.appendChild(statDiv);
     });
+    if (meta.length > 0) {
+      const row = document.createElement("div");
+      row.className = "tt-meta";
+      for (const { text, tone } of meta) {
+        const cell = document.createElement("span");
+        cell.className = `tt-${tone}`;
+        cell.innerText = text;
+        row.appendChild(cell);
+      }
+      tooltipStats.appendChild(row);
+    }
     tooltipStats.style.display = "block";
   } else {
     tooltipStats.style.display = "none";

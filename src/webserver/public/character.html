@@ -19,14 +19,18 @@
             <img id="start-area" class="cc-world-picture" alt="">
         </div>
 
-        <!-- A full-screen character screen over the world. The list: the account's characters on the left, the chosen
-             one's class on the right, Play at the foot. Creating: the classes on the left, the chosen class's details on
+        <!-- A full-screen character screen over the world. The list: the account's characters in one panel in the middle,
+             a New character card and the count at its foot, Play and Delete under it. Creating: the classes on the left, the chosen class's details on
              the right, the name and Create at the foot. -->
         <div class="cc-screen">
             <main class="cc-stage">
                 <section class="cc-panel cc-roster" id="list-panel" aria-labelledby="cc-list-title" hidden>
                     <h2 class="cc-panel-title" id="cc-list-title">Your characters</h2>
                     <div id="character-list" class="cc-class-list" role="listbox" aria-labelledby="cc-list-title"></div>
+                    <div class="cc-list-foot">
+                        <button type="button" id="new-button" class="cc-new" hidden><span class="cc-new-plus" aria-hidden="true"></span>New character</button>
+                        <span id="list-count" class="cc-list-count"></span>
+                    </div>
                 </section>
 
                 <section class="cc-panel cc-roster" id="class-panel" aria-labelledby="cc-roster-title">
@@ -36,7 +40,7 @@
                     </div>
                 </section>
 
-                <section class="cc-panel cc-info" aria-label="Class details">
+                <section class="cc-panel cc-info" id="info-panel" aria-label="Class details" hidden>
                     <div class="cc-info-scroll">
                         <div id="class-hero" class="cc-hero" aria-live="polite"></div>
                         <div id="class-details" class="cc-details"></div>
@@ -69,7 +73,6 @@
 
             <div class="cc-actions">
                 <div class="cc-actions-side">
-                    <button type="button" id="new-button" class="cc-button cc-side" hidden>Create character</button>
                     <button type="button" id="delete-button" class="cc-button cc-side" hidden>Delete</button>
                 </div>
                 <div class="cc-actions-main">

@@ -339,6 +339,8 @@ finalDamage = isCrit ? Math.floor(baseDamage * (1 + critDamage / 100)) : baseDam
 | Healing | Same level roll, plus `stat_damage` times `cast_time / 3.5` (an instant cast counts as 1.5 seconds). A crit heals for 150 percent. Avoidance and armor never apply |
 | Shields | Positive damage is taken from `absorbtion` shields first, the rest from health |
 
+A spell cast by a creature's ability rolls differently. Its damage, or its heal when `damage` is below 0, is `damage` plus an amount per creature level past 1, picked between the game settings **Creature spell damage per level (lowest)** and **(highest)** (0.8 and 1.8 by default). A creature has 5 percent to crit for 150 percent, and a player above its level resists more often. Its damage over time is the effect's `value`, unscaled. Creatures have no auto attack: everything they deal comes from their abilities.
+
 After that the mana cost is deducted, the effects are applied, and `onSpellCast` is emitted. A target that reaches 0 health goes through the normal death flow.
 
 ### Casting branches

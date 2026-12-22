@@ -22,7 +22,9 @@ The target frame shows your target's name, level, health and mana. A target that
 
 ## The spellbook and hotbar
 
-Press **P** to open the spellbook. It holds every spell you know. Point at a spell to read what it does.
+Press **P** to open the spellbook. It is a book of every spell you know, two pages at a time, each spell with its name and how long it takes to cast. Point at a spell to read what it does.
+
+Turn the pages with **Prev** and **Next** at the bottom, or with the mouse wheel. To find a spell, type part of its name into **Search spells...** at the top. Spells whose names do not match are greyed out, and the book turns to the first page with one that does. Press **Escape** in the box to empty it.
 
 The hotbar at the bottom of the screen has 10 slots, used with the keys **1** to **9** and **0**.
 

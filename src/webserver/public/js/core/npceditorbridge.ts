@@ -37,6 +37,20 @@ const WORN: Array<{ key: string; label: string; slot: string }> = [
   { key: "sprite_cape", label: "Cape", slot: "cape" },
   { key: "sprite_wristguards", label: "Wristguards", slot: "wristguards" },
 ];
+/** A walking NPC's path (the server's npcwalk.ts limits): how fast a new one walks and waits, in px a second and ms. */
+const WALK_SPEED = 60;
+const WALK_WAIT_MS = 2000;
+const WALK_SPEED_MIN = 1;
+const WALK_SPEED_MAX = 1000;
+const WALK_WAIT_MAX_S = 600;
+const WALK_MAX_POINTS = 64;
+/** The path as it is sent: null for one with fewer than two points, which stands still. */
+function walkPacket(walk: any): { speed: number; points: Array<{ x: number; y: number; wait: number }> } | null {
+  const points = Array.isArray(walk?.points) ? walk.points.filter((p: any) => Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y))) : [];
+  if (points.length < 2) return null;
+  const speed = Math.round(Math.min(WALK_SPEED_MAX, Math.max(WALK_SPEED_MIN, Number(walk.speed) || WALK_SPEED)));
+  return { speed, points: points.map((p: any) => ({ x: Math.round(Number(p.x)), y: Math.round(Number(p.y)), wait: Math.max(0, Math.round(Number(p.wait) || 0)) })) };
+}
 /** How far a new sound NPC is heard, and the least and most it can be (the server's limit), in pixels. */
 const SOUND_RADIUS = 256, SOUND_RADIUS_MIN = 16, SOUND_RADIUS_MAX = 2048;
 /** A sound NPC's radius as it is saved: whole pixels, within the limits. */
@@ -169,6 +183,7 @@ class NpcEditorBridge {
         if (this.draft && this.tab === "effects") this.redraw();
         break;
       case "positionUpdate": this.onMoved(msg); break;
+      case "walkPoint": this.onWalkPoint(msg); break;
       case "close": window.close(); break;
     }
   }
@@ -598,6 +613,66 @@ class NpcEditorBridge {
       ));
     }
     grid.appendChild(this.field({ key: "hidden", label: "Hidden", type: "switch", hint: sound ? "Hidden sound NPCs are not heard." : "Hidden NPCs are not shown to players." }, d, "hidden"));
+    if (!sound) this.renderWalk(main);
+  }
+
+  /** The loop a walking NPC goes round, a point at a time, and how fast. */
+  private renderWalk(main: HTMLElement): void {
+    const d = this.draft;
+    const walk = d.walk && Array.isArray(d.walk.points) ? d.walk : null;
+    const part = card(main, "Walk path", "A loop it walks round, waiting at each point. A player who talks to it stops it a while, facing them (the NPC talk pause game setting)");
+    if (walk && walk.points.length > 0) {
+      part.tools.appendChild(iconButton("trash", "Stand still: clear the path", () => {
+        d.walk = null;
+        this.touched("walk");
+        this.renderForm();
+      }, { danger: true, size: 15 }));
+    }
+    if (!walk || walk.points.length === 0) {
+      empty(part.body, "route", "Stands still", "Walk your character to each point of the path and add it below. From the last point it walks back to the first.");
+    } else {
+      const grid = el("div", "tl-fields");
+      part.body.appendChild(grid);
+      grid.appendChild(this.field({ key: "speed", label: "Speed", type: "number", min: WALK_SPEED_MIN, max: WALK_SPEED_MAX, step: 5, unit: "px/s", hint: `How fast it walks, ${WALK_SPEED_MIN} to ${WALK_SPEED_MAX} px a second.` }, walk, "walk.speed"));
+      if (walk.points.length < 2) part.body.appendChild(el("p", "tl-card-lead", "Add one more point: it needs two places to walk between."));
+      walk.points.forEach((point: any, index: number) => {
+        const row = el("div", "tl-fields ne-walk-point");
+        const where = el("div", "tl-field");
+        where.append(el("div", "tl-fact-label", `Point ${index + 1}`), el("div", "tl-fact-value", `${Math.round(point.x)}, ${Math.round(point.y)}`));
+        const waits = { seconds: Math.round((Number(point.wait) || 0) / 100) / 10 };
+        const wait = this.fields.renderField(
+          { key: "seconds", label: "Wait", type: "number", min: 0, max: WALK_WAIT_MAX_S, step: 0.5, unit: "s", path: `walk.points.${index}.wait`, hint: "How long it stands here before walking on." },
+          waits,
+          () => {
+            point.wait = Math.round(Math.min(WALK_WAIT_MAX_S, Math.max(0, Number(waits.seconds) || 0)) * 1000);
+            this.touched("walk");
+          }
+        );
+        const remove = el("div", "tl-field ne-bring");
+        remove.appendChild(iconButton("trash", `Remove point ${index + 1}`, () => {
+          walk.points.splice(index, 1);
+          this.touched("walk");
+          this.renderForm();
+        }, { danger: true, size: 15 }));
+        row.append(where, wait, remove);
+        part.body.appendChild(row);
+      });
+    }
+    if (!walk || walk.points.length < WALK_MAX_POINTS) {
+      const add = el("div", "ne-walk-add");
+      add.appendChild(button("Add where I stand", () => this.send({ type: "addWalkPoint" }), { icon: "pin", tip: "Adds where your character stands as the next point of the path" }));
+      part.body.appendChild(add);
+    }
+  }
+
+  /** Where the character stood when Add where I stand was pressed: the next point of the open NPC's path. */
+  private onWalkPoint(msg: any): void {
+    if (!this.draft || !Number.isFinite(msg?.x) || !Number.isFinite(msg?.y)) return;
+    const walk = this.draft.walk && Array.isArray(this.draft.walk.points) ? this.draft.walk : (this.draft.walk = { speed: WALK_SPEED, points: [] });
+    if (walk.points.length >= WALK_MAX_POINTS) return;
+    walk.points.push({ x: Math.round(msg.x), y: Math.round(msg.y), wait: WALK_WAIT_MS });
+    this.touched("walk");
+    this.renderForm();
   }
 
   /** What a sound NPC plays, and how far it is heard. */
@@ -995,6 +1070,7 @@ class NpcEditorBridge {
       sound_npc: sound,
       sound: sound ? text(d?.sound) : null,
       sound_radius: sound ? radiusOf(d?.sound_radius) : 0,
+      walk: sound ? null : walkPacket(d?.walk),
     };
     // A sound NPC keeps none of what its hidden tabs hold: nothing of it would be seen, and nothing is saved unseen.
     if (sound) {

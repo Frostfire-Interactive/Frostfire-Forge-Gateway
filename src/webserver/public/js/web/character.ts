@@ -67,6 +67,8 @@ let catalog: ClassCatalog = { classes: [], spellInfo: {} };
 let startsOver = false;
 let rows: CharacterRow[] = [];
 let canCreate = false;
+/** How many characters the realm lets an account have. */
+let characterLimit = 0;
 let selectedClassId: number | null = null;
 let selectedCharacterId: number | null = null;
 let busy = false;
@@ -157,6 +159,7 @@ async function load(): Promise<void> {
     const view = characterListView(list.body);
     rows = view.rows;
     canCreate = view.canCreate;
+    characterLimit = Number(list.body.limit) || 0;
     if (!rows.some((r) => r.id === selectedCharacterId)) selectedCharacterId = rows[0]?.id ?? null;
     setMode(view.opensOnCreate ? 'create' : 'list');
     document.body.classList.add('cc-ready');
@@ -194,12 +197,17 @@ function setMode(next: Mode): void {
     const classPanel = byId('class-panel');
     if (listPanel) listPanel.hidden = !listing;
     if (classPanel) classPanel.hidden = listing;
+    // The class's details are for choosing one: picking a character to play shows only the list.
+    const infoPanel = byId('info-panel');
+    if (infoPanel) infoPanel.hidden = listing;
     const warning = byId('starts-over');
     if (warning) warning.hidden = !(mode === 'pick' && startsOver);
     const confirmBox = byId('starts-over-confirm');
     if (confirmBox) confirmBox.hidden = !(mode === 'pick' && startsOver);
     const nameField = byId('name-field');
     if (nameField) nameField.hidden = mode !== 'create';
+    // The list is laid out on its own: one panel in the middle with Play under it (character.css .cc-listing).
+    document.querySelector('.cc-screen')?.classList.toggle('cc-listing', listing);
 
     if (listing) {
         renderCharacters();
@@ -232,7 +240,7 @@ function hideLockTooltip(): void {
     if (tip) tip.hidden = true;
 }
 
-/** The characters down the left: the class's mark, the name, and its level and class. Red, with a lock, while locked. */
+/** The characters: the class's mark, the name, and its level and class. Red, with a lock, while locked. */
 function renderCharacters(): void {
     const list = byId('character-list');
     if (!list) return;
@@ -252,6 +260,8 @@ function renderCharacters(): void {
         row.addEventListener('mouseenter', () => showLockTooltip(row));
         row.addEventListener('mouseleave', hideLockTooltip);
     });
+    const count = byId('list-count');
+    if (count) count.textContent = characterLimit > 0 ? `${rows.length} of ${characterLimit} characters` : '';
 }
 
 /** The classes down the left: a round slot with the class's mark, its name and the start of its description. */

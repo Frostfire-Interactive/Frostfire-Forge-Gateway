@@ -174,8 +174,81 @@ export function toggleTracked(questId: number): void {
       state.tracked.delete(oldest);
     }
   }
+  saveTracked();
   askForPlaces();
   renderTracker();
+}
+
+// ------------------------------------------------------------ which quests are tracked, kept per character
+
+/**
+ * The player's own choice: a quest is tracked once, when it is accepted (while there is room), and after that only
+ * when the player tracks it. The choice is kept in this browser for each character, so an untracked quest stays so
+ * across visits. A character seen here for the first time starts with its active quests tracked, up to the most.
+ */
+const TRACKED_KEY = "frostfire.trackedQuests";
+/** The character whose choice `state.tracked` holds, once known. */
+let trackedOwner: string | null = null;
+let restoreTimer: ReturnType<typeof setTimeout> | null = null;
+
+function storedChoices(): Record<string, number[]> {
+  try {
+    const stored = JSON.parse(localStorage.getItem(TRACKED_KEY) || "{}");
+    return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  } catch {
+    return {};
+  }
+}
+
+function characterKey(): string | null {
+  const name = String(selfPlayer()?.username ?? "").trim().toLowerCase();
+  return name || null;
+}
+
+function saveTracked(): void {
+  if (!trackedOwner) return;
+  const all = storedChoices();
+  all[trackedOwner] = [...state.tracked];
+  try {
+    localStorage.setItem(TRACKED_KEY, JSON.stringify(all));
+  } catch {
+    // Kept for this visit only.
+  }
+}
+
+/** Only quests still in the log stay tracked. */
+function dropInactiveTracked(): void {
+  for (const id of Array.from(state.tracked)) {
+    if (!state.active.some((e) => e.quest_id === id)) state.tracked.delete(id);
+  }
+}
+
+/**
+ * Takes up the character's kept choice once the character is known (the log can arrive before the player does), trying
+ * again shortly until then. A character with no kept choice starts with its active quests tracked.
+ */
+function restoreTracked(tries = 0): void {
+  if (restoreTimer) { clearTimeout(restoreTimer); restoreTimer = null; }
+  const key = characterKey();
+  if (!key) {
+    if (tries < 40) restoreTimer = setTimeout(() => restoreTracked(tries + 1), 250);
+    return;
+  }
+  if (key === trackedOwner) return;
+  trackedOwner = key;
+  const kept = storedChoices()[key];
+  if (Array.isArray(kept)) {
+    state.tracked = new Set(kept.map(Number).filter((id) => state.active.some((e) => e.quest_id === id)).slice(0, MAX_TRACKED));
+  } else {
+    state.tracked.clear();
+    for (const entry of state.active) {
+      if (state.tracked.size >= MAX_TRACKED) break;
+      state.tracked.add(entry.quest_id);
+    }
+  }
+  saveTracked();
+  askForPlaces(true);
+  refreshViews();
 }
 
 // ------------------------------------------------------------ places (quest markers, questmarkers.ts)
@@ -212,6 +285,8 @@ export function handleQuestPlaces(data: any): void {
       turnIn: Array.isArray(quest.turnIn) ? quest.turnIn : [],
     });
   }
+  // The tracker names who a ready quest goes back to from these.
+  renderTracker();
 }
 
 /**
@@ -236,17 +311,6 @@ export function trackedQuestPlaces(): Array<{ questId: number; name: string; tur
     if (places.length) out.push({ questId: id, name, turnIn: false, places });
   }
   return out;
-}
-
-function ensureTrackedDefaults(): void {
-  for (const entry of state.active) {
-    if (state.tracked.size >= MAX_TRACKED) break;
-    state.tracked.add(entry.quest_id);
-  }
-  // Drop tracked ids that are no longer active.
-  for (const id of Array.from(state.tracked)) {
-    if (!state.active.some((e) => e.quest_id === id)) state.tracked.delete(id);
-  }
 }
 
 export function objectiveLabel(objective: QuestObjectiveDef): string {
@@ -315,10 +379,35 @@ export function makeRewardSlot(itemName: string, quantity: number, opts?: { choi
 
 // ------------------------------------------------------------ tracker HUD
 
+const TRACKER_FOLDED_KEY = "questTrackerFolded";
+let trackerFolded = (() => {
+  try { return localStorage.getItem(TRACKER_FOLDED_KEY) === "1"; } catch { return false; }
+})();
+
+/** The name of an NPC that ends a quest, if the map holds one (the places the server sent name it by id). */
+function turnInName(questId: number): string | null {
+  const ids = (state.places.get(questId)?.turnIn ?? []).map((p) => p.npcId).filter((id): id is number => id !== undefined);
+  if (!ids.length) return null;
+  const npcs: any[] = Array.from((Cache.getInstance() as any).npcs ?? []);
+  for (const id of ids) {
+    const name = String(npcs.find((n) => Number(n?.id) === Number(id))?.name ?? "").trim();
+    if (name) return name;
+  }
+  return null;
+}
+
+function trackerEl<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  el.className = `${className} ui`;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+/** The tracked quests on the right of the screen: a header that folds the list, then each quest and what is left of it. */
 export function renderTracker(): void {
   const el = document.getElementById("quest-tracker");
   if (!el) return;
-  const tracked = state.active.filter((e) => state.tracked.has(e.quest_id));
+  const tracked = state.active.filter((e) => state.tracked.has(e.quest_id) && getQuest(e.quest_id)).slice(0, MAX_TRACKED);
   if (tracked.length === 0) {
     el.style.display = "none";
     el.innerHTML = "";
@@ -326,24 +415,66 @@ export function renderTracker(): void {
   }
   el.style.display = "block";
   el.innerHTML = "";
-  for (const entry of tracked.slice(0, MAX_TRACKED)) {
-    const quest = getQuest(entry.quest_id);
-    if (!quest) continue;
-    const title = document.createElement("div");
-    title.className = "quest-tracker-title ui";
-    title.textContent = `${quest.name}${entry.state === "ready" ? " (Complete)" : ""}`;
+  el.classList.toggle("folded", trackerFolded);
+
+  const head = trackerEl("button", "qt-head");
+  head.type = "button";
+  head.title = trackerFolded ? "Show tracked quests" : "Hide tracked quests";
+  head.setAttribute("aria-expanded", String(!trackerFolded));
+  head.append(trackerEl("span", "qt-head-title", "Quests"), trackerEl("span", "qt-head-count", `${tracked.length}/${MAX_TRACKED}`), trackerEl("span", "qt-head-fold"));
+  head.addEventListener("click", () => {
+    trackerFolded = !trackerFolded;
+    try { localStorage.setItem(TRACKER_FOLDED_KEY, trackerFolded ? "1" : "0"); } catch { /* private mode: folding lasts the session */ }
+    renderTracker();
+  });
+  el.appendChild(head);
+  if (trackerFolded) return;
+
+  const list = trackerEl("div", "qt-list");
+  for (const entry of tracked) {
+    const quest = getQuest(entry.quest_id)!;
+    const ready = entry.state === "ready";
+    const item = trackerEl("div", "qt-quest" + (ready ? " ready" : ""));
+    const title = trackerEl("button", "qt-title");
+    title.type = "button";
+    title.title = "Open in the quest log";
+    const mark = trackerEl("span", "qt-mark");
+    if (ready) {
+      const icon = document.createElement("img");
+      icon.src = "/img/ui/ui-quest-complete.png";
+      icon.alt = "";
+      icon.draggable = false;
+      mark.appendChild(icon);
+    }
+    title.append(mark, trackerEl("span", "qt-name", quest.name));
     title.addEventListener("click", () => {
       setSelectedQuestId(quest.id);
       import("./questlog.js").then((m) => m.openQuestLog(quest.id));
     });
-    el.appendChild(title);
-    for (const line of objectiveText(quest, entry)) {
-      const row = document.createElement("div");
-      row.className = "quest-tracker-obj ui" + (line.endsWith("✓") ? " done" : "");
-      row.textContent = line;
-      el.appendChild(row);
+    item.appendChild(title);
+
+    if (ready) {
+      const who = turnInName(quest.id);
+      item.appendChild(trackerEl("div", "qt-obj qt-return", who ? `Return to ${who}` : "Ready to turn in"));
+    } else {
+      for (const o of quest.objectives || []) {
+        const need = Math.max(1, Number(o.required_count) || 1);
+        const have = Math.min(Number(entry.progress?.[o.id]) || 0, need);
+        const row = trackerEl("div", "qt-obj" + (have >= need ? " done" : ""));
+        row.append(trackerEl("span", "qt-count", `${have}/${need}`), document.createTextNode(` ${objectiveLabel(o)}`));
+        if (need > 1 && have < need) {
+          const bar = trackerEl("span", "qt-bar");
+          const fill = trackerEl("span", "qt-bar-fill");
+          fill.style.width = `${Math.round((have / need) * 100)}%`;
+          bar.appendChild(fill);
+          row.appendChild(bar);
+        }
+        item.appendChild(row);
+      }
     }
+    list.appendChild(item);
   }
+  el.appendChild(list);
 }
 
 // ------------------------------------------------------------ markers
@@ -544,14 +675,29 @@ function refreshViews(): void {
 // ------------------------------------------------------------ packet entry
 
 export function handleQuestLog(data: any): void {
+  const before = new Set(state.active.map((e) => e.quest_id));
   state.active = Array.isArray(data?.active) ? data.active : [];
   state.completed = Array.isArray(data?.completed) ? data.completed : [];
   for (const quest of data?.definitions || []) {
     if (quest && quest.id !== undefined) state.defs.set(Number(quest.id), quest);
   }
-  ensureTrackedDefaults();
+  const key = characterKey();
+  if (trackedOwner && key === trackedOwner) {
+    // The same character's log sent again: a quest new to it was just accepted.
+    for (const entry of state.active) if (!before.has(entry.quest_id)) trackAccepted(entry.quest_id);
+    dropInactiveTracked();
+    saveTracked();
+  } else {
+    dropInactiveTracked();
+    restoreTracked();
+  }
   askForPlaces(true);
   refreshViews();
+}
+
+/** A quest just accepted is tracked while there is room. */
+function trackAccepted(questId: number): void {
+  if (state.tracked.size < MAX_TRACKED) state.tracked.add(Number(questId));
 }
 
 export function handleQuestLogEntry(data: any): void {
@@ -559,16 +705,19 @@ export function handleQuestLogEntry(data: any): void {
   if (quest && quest.id !== undefined) state.defs.set(Number(quest.id), quest);
   const entry = data?.entry as QuestEntry | null;
   if (entry) {
+    const accepted = !state.active.some((e) => e.quest_id === entry.quest_id);
     state.active = state.active.filter((e) => e.quest_id !== entry.quest_id);
     state.active.push(entry);
     state.completed = state.completed.filter((id) => id !== entry.quest_id);
+    if (accepted) trackAccepted(entry.quest_id);
   } else if (data?.removed && quest) {
     const id = Number(quest.id);
     state.active = state.active.filter((e) => e.quest_id !== id);
     if (!state.completed.includes(id)) state.completed.push(id);
     state.tracked.delete(id);
   }
-  ensureTrackedDefaults();
+  dropInactiveTracked();
+  saveTracked();
   askForPlaces(true);
   refreshViews();
   if (entry && (entry.state === "active" || entry.state === "ready")) {

@@ -44,16 +44,17 @@
           <h1>Menu</h1>
           <button type="button" class="menu-close-button" id="pause-menu-close">✕</button>
         </div>
+        <!-- Laid out as the quest window (css/game.css): its option rows, then its foot with the way out. -->
         <div id="pause-menu-content" class="pause-content">
-          <div class="pause-section">
-            <div class="pause-button-grid">
-              <button type="button" id="pause-menu-action-options" class="pause-button">Settings</button>
-              <button type="button" id="pause-menu-action-profile" class="pause-button">Manage Profile</button>
-              <button type="button" id="pause-menu-action-change-character" class="pause-button">Change character</button>
-            </div>
+          <div class="pause-menu-options">
+            <button type="button" id="pause-menu-action-options" class="quest-gossip-row ui">Settings</button>
+            <button type="button" id="pause-menu-action-profile" class="quest-gossip-row ui">Manage Profile</button>
+            <button type="button" id="pause-menu-action-change-character" class="quest-gossip-row ui">Change character</button>
           </div>
-          <div class="pause-section">
-            <button type="button" id="pause-menu-action-exit" class="pause-button pause-button-danger pause-button-full">Logout</button>
+          <div class="quest-foot ui">
+            <div class="quest-buttons ui">
+              <button type="button" id="pause-menu-action-exit" class="ui danger">Logout</button>
+            </div>
           </div>
         </div>
       </div>
@@ -254,15 +255,22 @@
       </div>
       <div id="full-map" class="ui">
       </div>
+      <!-- The quest window's frame (css/game.css): the title, a search box (js/core/slotsearch.ts), how many slots are
+           taken, the slots, then the bags worn and the coins. The heading comes after the slots here so it can count them (CSS counters), and is drawn above them. -->
       <div id="inventory" class="ui">
+        <div id="inventory-body" class="slot-window-body ui">
+        <div id="inventory-title" class="slot-window-title ui">Inventory</div>
+        <input type="text" id="inventory-search" class="slot-search ui" placeholder="Search items..." autocomplete="off" spellcheck="false" aria-label="Search items">
+        <div id="inventory-grid-wrapper">
+          <div id="grid" class="ui"></div>
+        </div>
+        <div id="inventory-heading" class="slot-window-heading ui">Items<span id="inventory-count" class="slot-window-count ui"></span></div>
+        <div id="inventory-foot" class="ui">
         <div id="inventory-bag-slots">
           <div class="bag-slot bag-empty" data-bag-slot="slot_1"></div>
           <div class="bag-slot bag-empty" data-bag-slot="slot_2"></div>
           <div class="bag-slot bag-empty" data-bag-slot="slot_3"></div>
           <div class="bag-slot bag-empty" data-bag-slot="slot_4"></div>
-        </div>
-        <div id="inventory-grid-wrapper">
-          <div id="grid" class="ui"></div>
         </div>
         <div id="currency-display" class="ui">
           <div class="currency-item">
@@ -277,6 +285,8 @@
             <div class="currency-icon currency-icon-copper"></div>
             <span id="currency-copper" class="currency-amount">0</span>
           </div>
+        </div>
+        </div>
         </div>
       </div>
       <div id="stat-screen" class="ui">
@@ -297,8 +307,6 @@
         </div>
         <div id="stats-screen-player-info" class="ui">
           <label id="stats-screen-level-label" class="ui">Level:</label>
-          <label id="stats-screen-health-label" class="ui">Health:</label>
-          <label id="stats-screen-mana-label" class="ui">Mana:</label>
           <label id="stats-screen-damage-label" class="ui">Damage:</label>
           <label id="stats-screen-armor-label" class="ui">Armor:</label>
           <label id="stats-screen-crit-chance-label" class="ui">Critical Chance:</label>
@@ -348,59 +356,95 @@
         </div>
       </div>
       <div id="buff-bar" class="ui"></div>
-      <div id="spell-book-container" class="ui book-panel">
-        <div id="grid" class="ui">
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
+      <!-- A book of two facing pages (css/game.css, js/core/bookpages.ts): the title, a search box (slotsearch.ts) and how many
+           there are, the entries flowing page to page, then the page numbers and the page turns. -->
+      <div id="spell-book-container" class="ui book-panel slot-book">
+        <div class="book-body ui">
+          <div class="book-title ui">Spellbook</div>
+          <div class="book-tools ui">
+            <input type="text" id="spellbook-search" class="slot-search book-search ui" placeholder="Search spells..." autocomplete="off" spellcheck="false" aria-label="Search spells">
+            <span class="book-count ui"></span>
+          </div>
+          <div id="grid" class="ui">
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+          </div>
+          <div class="book-empty ui">You know no spells yet.</div>
+          <div class="book-foot ui">
+            <button type="button" class="book-turn book-prev ui" aria-label="Previous pages">&lsaquo; Prev</button>
+            <span class="book-page ui"></span>
+            <span class="book-page ui"></span>
+            <button type="button" class="book-turn book-next ui" aria-label="Next pages">Next &rsaquo;</button>
+          </div>
         </div>
       </div>
-      <div id="collectables-container" class="ui book-panel">
-        <div id="grid" class="ui">
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
-          <div class="slot empty ui"></div>
+      <!-- A book of two facing pages (css/game.css, js/core/bookpages.ts): the title, a search box (slotsearch.ts) and how many
+           there are, the entries flowing page to page, then the page numbers and the page turns. -->
+      <div id="collectables-container" class="ui book-panel slot-book">
+        <div class="book-body ui">
+          <div class="book-title ui">Collectables</div>
+          <div class="book-tools ui">
+            <input type="text" id="collectables-search" class="slot-search book-search ui" placeholder="Search collectables..." autocomplete="off" spellcheck="false" aria-label="Search collectables">
+            <span class="book-count ui"></span>
+          </div>
+          <div id="grid" class="ui">
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+            <div class="slot empty ui"></div>
+          </div>
+          <div class="book-empty ui">No collectables yet. Mounts you earn are kept here.</div>
+          <div class="book-foot ui">
+            <button type="button" class="book-turn book-prev ui" aria-label="Previous pages">&lsaquo; Prev</button>
+            <span class="book-page ui"></span>
+            <span class="book-page ui"></span>
+            <button type="button" class="book-turn book-next ui" aria-label="Next pages">Next &rsaquo;</button>
+          </div>
         </div>
       </div>
+      <!-- The quest window's frame and title (css/game.css), the search box, then the friends (online first) and the ignored. -->
       <div id="friends-list-container" class="ui">
+        <div id="friends-title" class="ui">Friends</div>
         <input type="text" id="friends-list-search" placeholder="Search friends..." class="ui" autocomplete="off" spellcheck="false">
         <div id="friends-list" class="ui">
+          <div id="friends-heading" class="friends-heading ui">Friends<span id="friends-online-count" class="ui"></span></div>
           <div id="friends-list-content" class="ui"></div>
-          <div id="ignored-list-title" class="ui" style="display: none;">Ignored</div>
+          <div id="friends-empty" class="ui">No friends yet. Right-click a player in the world and choose Add Friend.</div>
+          <div id="ignored-list-title" class="friends-heading ui" style="display: none;">Ignored</div>
           <div id="ignored-list-content" class="ui"></div>
         </div>
       </div>
@@ -425,21 +469,31 @@
       <!-- Achievements (key Y): js/core/achievements.ts fills the list; input.ts adds its X. -->
       <div id="achievements-container" class="ui book-panel">
         <div id="achievements-title" class="ui">Achievements</div>
+        <!-- A search box, and how many are earned out of all of them (js/core/achievements.ts). -->
+        <div id="achievements-tools" class="ui">
+          <input type="text" id="achievements-search" class="slot-search book-search ui" placeholder="Search achievements..." autocomplete="off" spellcheck="false" aria-label="Search achievements">
+          <span id="achievements-count" class="ui"></span>
+        </div>
         <div id="achievements-list" class="ui"></div>
       </div>
       <div id="quest-tracker" class="ui"></div>
+      <!-- On its own picture (css/game.css): the name in the header bar, the page top to bottom, the main button in the bottom plate. -->
       <div id="guild-container" class="ui">
         <div id="guild-info" class="ui">
-          <div id="guild-member-count" class="ui"></div>
-          <div id="guild-name" class="ui"></div>
-          <div id="guild-rank" class="ui"></div>
-          <div id="guild-motd-row" class="ui">
-            <div id="guild-motd" class="ui"></div>
-            <button type="button" id="guild-motd-edit" class="guild-button ui">Edit</button>
+          <div id="guild-title" class="ui">
+            <div id="guild-name" class="ui"></div>
+            <div id="guild-rank" class="ui"></div>
           </div>
-          <button type="button" id="guild-ranks-button" class="guild-button ui">Ranks</button>
-          <div id="guild-header-separator" class="ui"></div>
+          <div id="guild-motd-row" class="ui">
+            <div class="guild-heading ui">Message of the day<button type="button" id="guild-motd-edit" class="guild-button ui">Edit</button></div>
+            <div id="guild-motd" class="ui"></div>
+          </div>
+          <div id="guild-header-separator" class="guild-heading ui">Members<span id="guild-member-count" class="ui"></span><button type="button" id="guild-ranks-button" class="ui">Ranks</button></div>
           <div id="guild-members-list" class="ui"></div>
+          <div id="guild-create-section" class="ui">
+            <label id="guild-create-label" class="guild-label ui" for="guild-create-input">Guild name</label>
+            <input type="text" id="guild-create-input" class="guild-input ui" placeholder="Guild Name" autocomplete="off" spellcheck="false">
+          </div>
           <div id="guild-member-panel" class="ui" style="display:none">
             <div class="guild-panel-header ui"><span id="guild-member-panel-name" class="guild-panel-title ui"></span><button type="button" id="guild-member-panel-close" class="guild-panel-close ui">X</button></div>
             <div id="guild-member-panel-rank" class="ui"></div>
@@ -448,11 +502,11 @@
             <label id="guild-member-officer-label" class="guild-label ui">Officer note</label>
             <input type="text" id="guild-member-officer-note" class="guild-input ui" maxlength="31" autocomplete="off" spellcheck="false">
             <div class="guild-panel-buttons ui">
-              <button type="button" id="guild-member-save-notes" class="guild-button ui">Save</button>
-              <button type="button" id="guild-member-promote" class="guild-button ui">Promote</button>
-              <button type="button" id="guild-member-demote" class="guild-button ui">Demote</button>
               <button type="button" id="guild-member-kick" class="guild-button ui">Kick</button>
+              <button type="button" id="guild-member-demote" class="guild-button ui">Demote</button>
+              <button type="button" id="guild-member-promote" class="guild-button ui">Promote</button>
               <button type="button" id="guild-member-leader" class="guild-button ui">Make Leader</button>
+              <button type="button" id="guild-member-save-notes" class="guild-button ui">Save</button>
             </div>
           </div>
           <div id="guild-ranks-panel" class="ui" style="display:none">
@@ -461,8 +515,8 @@
               <div class="guild-ranks-side ui">
                 <div id="guild-ranks-list" class="ui"></div>
                 <div class="guild-panel-buttons ui">
-                  <button type="button" id="guild-rank-add" class="guild-button ui">Add</button>
                   <button type="button" id="guild-rank-delete" class="guild-button ui">Delete</button>
+                  <button type="button" id="guild-rank-add" class="guild-button ui">Add</button>
                 </div>
               </div>
               <div class="guild-ranks-editor ui">
@@ -474,17 +528,11 @@
               </div>
             </div>
           </div>
-          <div id="guild-create-section" class="ui">
-            <label id="guild-create-label" class="guild-label ui">Create Guild</label>
-            <input type="text" id="guild-create-input" class="guild-input ui" placeholder="Guild Name" autocomplete="off" spellcheck="false">
+          <div id="guild-foot" class="quest-buttons ui">
+            <button type="button" id="guild-leave-button" class="ui danger">Leave Guild</button>
+            <button type="button" id="guild-create-button" class="guild-button ui">Create</button>
           </div>
-          <button type="button" id="guild-create-button" class="guild-button ui">Create</button>
         </div>
-          <div id="guild-leave-button" class="ui">Leave Guild</div>
-          <div id="guild-invite-input-container" class="ui">
-            <input type="text" id="guild-invite-input" class="guild-input ui" placeholder="Player Name" autocomplete="off" spellcheck="false">
-            <button type="button" id="guild-invite-button" class="guild-button ui">Invite</button>
-          </div>
       </div>
       <div id="party-container" class="ui"></div>
     </div>

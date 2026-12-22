@@ -50,8 +50,10 @@ describe("the professions window", () => {
       ["Primary", "1 / 2", ["Blacksmithing"], 1], ["Secondary", "", ["Fishing"], 0],
     ]);
     // the limit may have been lowered since they were learned
-    expect(professionGroups(view({ primaryMax: 0 })).map((group) => [group.title, group.free])).toEqual([["Primary", 0]]);
+    expect(professionGroups(view({ primaryMax: 0 })).map((group) => [group.title, group.free])).toEqual([["Primary", 0], ["Secondary", 0]]);
     expect(professionGroups(view({ professions: [fishing], primaryMax: 0 })).map((group) => group.title)).toEqual(["Secondary"]);
+    // Secondary is always listed, with none in it yet
+    expect(professionGroups(view({ professions: [] })).map((group) => [group.title, group.held.length])).toEqual([["Primary", 0], ["Secondary", 0]]);
   });
 
   test("the recipes of one profession, and those of none", () => {

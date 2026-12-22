@@ -75,11 +75,10 @@ You can only kick, promote, demote or edit the notes of members who are below yo
 
 ## Inviting players
 
-You need a rank that may invite. There are three ways:
+You need a rank that may invite. There are two ways:
 
 | Way | How |
 |-----|-----|
-| Guild window | Type the player's name into **Player Name** and select **Invite**. This works for players who are near you. |
 | Player menu | **Right-click** the player and choose **Invite to Guild**. On a touch screen, hold your finger on the player. |
 | Command | Type the command below. This works for any online player. |
 

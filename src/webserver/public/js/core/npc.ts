@@ -1,7 +1,7 @@
 import { drawNpcPlate } from "./npcplate.js";
 import { canvasDpr, worldToScreen, worldZoom } from "./worldzoom.js";
 import { drawKeyBadge, PLAIN_BADGE } from "./keybadge.js";
-import { getLines } from "./chat.js";
+import { drawSpeech } from "./chat.js";
 import { npcImage, createCachedImage } from "./images.js";
 import Cache from "./cache.js";
 const cache = Cache.getInstance();
@@ -17,6 +17,9 @@ import { carryByWind, resetWind } from "./particlewind.ts";
 import { windGust } from "./windgust.ts";
 import { liveWind, liveWeatherType } from "./liveweather.ts";
 import { PLAYER_FEET } from "./depthorder.js";
+import { walkOf, poseAt, animationOf } from "./npcwalking.ts";
+import { serverNowMs } from "./ambience.js";
+import { changeLayeredAnimation } from "./layeredAnimation.js";
 
 // Particle object pool to avoid GC pressure
 class ParticlePool {
@@ -402,28 +405,16 @@ function createNPC(data: any) {
       x: data.location.x,
       y: data.location.y,
     },
+    // A path it walks, and where on it the server last said it stands (npcwalking.ts).
+    walk: walkOf(data.walk),
+    walkAnchor: data.walkAnchor ?? null,
     particles: data.particles || [],
     dialogue: function (this: typeof npc, context: CanvasRenderingContext2D) {
       // Nothing of it shows before its sprite does (show below).
       if (npcWaitingForSprite(this, performance.now())) return;
+      // Drawn as a player's chat is (chat.ts drawSpeech), at the same height over the head.
       const text = formatNpcText(this.dialog);
-      if (text) {
-        if (text.trim() !== "") {
-          context.fillStyle = "black";
-          context.fillStyle = "white";
-          context.font = "14px 'Comic Relief'";
-          context.textAlign = "center";
-
-          const lines = getLines(context, text, 500).reverse();
-          let startingPosition = this.position.y - 12;
-
-          for (let i = 0; i < lines.length; i++) {
-            startingPosition -= 15;
-            const offsetX = (this as any).layeredAnimation ? 0 : 16;
-          context.fillText(lines[i], this.position.x + offsetX, startingPosition);
-          }
-        }
-      }
+      if (text) drawSpeech(context, text, this.position.x + ((this as any).layeredAnimation ? 0 : 16), this.position.y - 20);
     },
     show: function (this: typeof npc, context: CanvasRenderingContext2D) {
       if (!context || this.hidden || this.sound_npc) return;
@@ -475,7 +466,11 @@ function createNPC(data: any) {
         return;
       }
 
-      drawNpcPlate(context, this, this.position.x + ((this as any).layeredAnimation ? 0 : 16), this.position.y + 44);
+      // Where the plate reaches is kept, so it sorts with the NPC behind whatever covers it (renderer.ts collectOccluders), as a player's does.
+      const plateX = (this as any).layeredAnimation ? 0 : 16;
+      const reach = drawNpcPlate(context, this, this.position.x + plateX, this.position.y + 44);
+      // Plus the margin a player's has for the text stroke and shadow (player.ts).
+      (this as any).nameplate = reach ? { left: reach.half - plateX + 2, right: reach.half + plateX + 2, bottom: 44 + reach.below + 2 } : null;
 
       const marker = getQuestMarker((this as any).id);
       const markerOffsetX = (this as any).layeredAnimation ? 0 : 16;
@@ -759,6 +754,17 @@ function createNPC(data: any) {
   }).call(npc);
 
   return npc as any;
+}
+
+/** Puts an NPC that walks a path where it is now, facing the way it goes, in its walk or stand pose. */
+export function stepNpcWalk(npc: any): void {
+  if (!npc?.walk) return;
+  const pose = poseAt(npc.walk, npc.walkAnchor, serverNowMs());
+  npc.position.x = pose.x;
+  npc.position.y = pose.y;
+  npc.direction = pose.direction;
+  const anim = npc.layeredAnimation;
+  if (anim && anim.currentAnimationName !== animationOf(pose)) void changeLayeredAnimation(anim, animationOf(pose));
 }
 
 function deleteNPC(npc: any) {

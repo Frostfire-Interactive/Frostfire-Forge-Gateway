@@ -93,10 +93,12 @@ export function nextRankNeeds({ name, nextRank, skill }: HeldProfession, level: 
 export function professionGroups({ professions, primaryMax }: ProfessionsView): Array<{ title: string; count: string; held: HeldProfession[]; free: number }> {
   const of = (kind: HeldProfession["kind"]) => professions.filter((held) => held.kind === kind);
   const primary = of("primary");
+  const free = Math.max(0, primaryMax - primary.length);
+  // Primary only while there are some or room for some; Secondary always (there is no limit to them, so always room).
   return [
-    { title: "Primary", count: `${primary.length} / ${primaryMax}`, held: primary, free: Math.max(0, primaryMax - primary.length) },
+    ...(primary.length > 0 || free > 0 ? [{ title: "Primary", count: `${primary.length} / ${primaryMax}`, held: primary, free }] : []),
     { title: "Secondary", count: "", held: of("secondary"), free: 0 },
-  ].filter((group) => group.held.length > 0 || group.free > 0);
+  ];
 }
 
 /** The recipes of a profession, or those of none. */

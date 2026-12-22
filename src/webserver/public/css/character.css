@@ -678,6 +678,7 @@ body.character-page::before {
 }
 
 .cc-roster[hidden],
+.cc-info[hidden],
 .cc-button[hidden],
 .cc-name-field[hidden],
 .cc-name-input[hidden] {
@@ -1031,5 +1032,226 @@ input.cc-name-input:focus {
     .cc-actions .cc-actions-main {
         max-width: none;
         font-size: 1.08rem;
+    }
+}
+
+/* ---------- The character list: one panel in the middle of the world, Play and Delete under it ---------- */
+
+.cc-list-foot {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    flex-shrink: 0;
+    padding: 10px 12px 12px;
+    border-top: 1px solid var(--cc-edge-mid);
+}
+
+.cc-list-count {
+    font-size: 0.82rem;
+    color: var(--cc-muted);
+    text-align: center;
+}
+
+.cc-list-count:empty {
+    display: none;
+}
+
+/* An empty slot to fill: the rows' height, a dashed edge, a plus in place of the class's mark. */
+.cc-new {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    padding: 12px 14px;
+    background: transparent;
+    border: 1px dashed var(--cc-edge-light);
+    border-radius: 0;
+    color: var(--cc-cream);
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 700;
+    text-shadow: 2px 2px 0 var(--cc-bar);
+    cursor: pointer;
+}
+
+.cc-new:hover:not(:disabled) {
+    background: #583319;
+    border-color: var(--cc-gold-deep);
+    color: var(--cc-gold-light);
+}
+
+.cc-new:focus-visible {
+    outline: 2px solid var(--cc-gold);
+    outline-offset: 2px;
+}
+
+.cc-new:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+.cc-new[hidden] {
+    display: none;
+}
+
+.cc-new-plus {
+    position: relative;
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+.cc-new-plus::before,
+.cc-new-plus::after {
+    content: "";
+    position: absolute;
+    background: currentColor;
+    box-shadow: 1px 1px 0 var(--cc-bar);
+}
+
+.cc-new-plus::before {
+    left: 0;
+    right: 0;
+    top: 6px;
+    height: 2px;
+}
+
+.cc-new-plus::after {
+    top: 0;
+    bottom: 0;
+    left: 6px;
+    width: 2px;
+}
+
+/* The panel and the buttons under it are one group in the middle of the screen; a long list scrolls inside the panel. */
+.cc-screen.cc-listing {
+    grid-template-rows: minmax(0, max-content) auto auto;
+    align-content: center;
+}
+
+.cc-listing .cc-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 560px) minmax(0, 1fr);
+    grid-template-areas: ". roster .";
+}
+
+.cc-listing .cc-roster {
+    align-self: stretch;
+}
+
+.cc-listing .cc-class {
+    grid-template-columns: 64px minmax(0, 1fr) 12px;
+    gap: 16px;
+    padding: 12px 18px 12px 14px;
+}
+
+/* The chosen one: a gold arrow at its right, toward Play. */
+.cc-listing .cc-class::after {
+    content: "";
+    justify-self: end;
+    width: 0;
+    height: 0;
+    border-top: 7px solid transparent;
+    border-bottom: 7px solid transparent;
+    border-left: 9px solid transparent;
+}
+
+.cc-listing .cc-class.selected::after {
+    border-left-color: var(--cc-gold);
+}
+
+.cc-listing .cc-emblem {
+    width: 64px;
+    height: 64px;
+}
+
+.cc-listing .cc-emblem img {
+    width: 36px;
+    height: 36px;
+}
+
+.cc-listing .cc-class-name {
+    font-size: 1.3rem;
+}
+
+.cc-listing .cc-class-blurb {
+    font-size: 0.95rem;
+}
+
+.cc-listing .cc-notices,
+.cc-listing .cc-actions {
+    width: 100%;
+    max-width: calc(560px + 48px);
+    margin: 0 auto;
+}
+
+.cc-listing .cc-actions {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+}
+
+.cc-listing .cc-actions-side {
+    flex: 0 0 auto;
+    align-items: stretch;
+}
+
+.cc-listing .cc-actions-main {
+    flex: 1;
+    max-width: none;
+}
+
+@media (max-width: 760px) and (min-height: 561px) {
+    .cc-listing .cc-stage {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 1fr);
+        grid-template-areas: "roster";
+    }
+
+
+    .cc-listing .cc-class-list {
+        flex-direction: column;
+        gap: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
+
+    .cc-listing .cc-class {
+        flex: none;
+        grid-template-columns: 50px minmax(0, 1fr) 12px;
+        justify-items: stretch;
+        gap: 12px;
+        width: 100%;
+        padding: 8px 12px 8px 10px;
+        text-align: left;
+    }
+
+    .cc-listing .cc-class + .cc-class {
+        border-top: 1px solid var(--cc-edge-mid);
+    }
+
+    .cc-listing .cc-emblem {
+        width: 50px;
+        height: 50px;
+    }
+
+    .cc-listing .cc-emblem img {
+        width: 28px;
+        height: 28px;
+    }
+
+    .cc-listing .cc-class-name {
+        font-size: 1.05rem;
+    }
+
+    .cc-listing .cc-class-blurb {
+        display: block;
+        font-size: 0.85rem;
+    }
+
+    .cc-listing .cc-notices,
+    .cc-listing .cc-actions {
+        max-width: none;
     }
 }

@@ -45,6 +45,8 @@ import { applyWorldTransform, installWorldZoom, screenToWorld } from "./worldzoo
 import { actionFor, defaultCodeOf, type ActionId } from "./keybinds.js";
 import "./keybindsui.js";
 import { rowOf } from "./inventoryrows.js";
+import "./slotsearch.js";
+import "./bookpages.js";
 
 const MOVE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>(["moveUp", "moveLeft", "moveDown", "moveRight"]);
 
@@ -1246,6 +1248,11 @@ friendsListSearch.addEventListener("focus", () => {
   stopMovement();
 });
 
+// The inventory's, spellbook's and collectables' search boxes (slotsearch.ts).
+document.querySelectorAll(".slot-search").forEach((box) => box.addEventListener("focus", () => {
+  stopMovement();
+}));
+
 chatInput.addEventListener("blur", () => {
   sendRequest({
     type: "MOVEXY",
@@ -1262,7 +1269,7 @@ friendsListSearch.addEventListener("input", () => {
   if (!searchTerm) {
 
     friendItems.forEach(item => {
-      item.style.display = 'block';
+      item.style.display = '';
     });
     return;
   }
@@ -1270,7 +1277,7 @@ friendsListSearch.addEventListener("input", () => {
   friendItems.forEach(item => {
     const friendName = item.querySelector('.friend-name')?.textContent?.toLowerCase() || '';
     if (friendName.includes(searchTerm)) {
-      item.style.display = 'block';
+      item.style.display = '';
     } else {
       item.style.display = 'none';
     }
@@ -1351,20 +1358,17 @@ canvas.addEventListener("drop", (e: DragEvent) => {
   const qty = invItem?.quantity || 1;
   const requiresTyping = quality.toLowerCase() === "legendary" || quality.toLowerCase() === "epic";
 
-  const QUALITY_COLORS: Record<string, string> = {
-    common: '#9d9d9d', uncommon: '#1eff00', rare: '#0070dd',
-    epic: '#a335ee', legendary: '#ff8000',
-  };
-  const qColor = QUALITY_COLORS[quality.toLowerCase()] || QUALITY_COLORS.common;
+  // The item's name in its quality's color on the page (css: .delete-item-name, the tooltip's shades).
+  const qualityClass = ["common", "uncommon", "rare", "epic", "legendary"].includes(quality.toLowerCase()) ? quality.toLowerCase() : "common";
 
   const popup = document.createElement("div");
   popup.id = "delete-item-popup";
   popup.className = "popup";
   popup.innerHTML = `
     <h2>Delete Item</h2>
-    <p>Are you sure you want to destroy <strong style="color:${qColor}">${itemName}</strong>${qty > 1 ? ` (x${qty})` : ""}? This cannot be undone.</p>
-    ${requiresTyping ? `<p style="color:#ff4444;font-size:0.75em;">Type <strong>delete</strong> below to confirm.</p>
-    <input id="delete-confirm-input" type="text" placeholder="delete" autocomplete="off" />` : ""}
+    <p>Are you sure you want to destroy <strong class="delete-item-name ${qualityClass}">${itemName}</strong>${qty > 1 ? ` (x${qty})` : ""}? This cannot be undone.</p>
+    ${requiresTyping ? `<p class="delete-item-note">Type <strong>delete</strong> below to confirm.</p>
+    <input id="delete-confirm-input" type="text" placeholder="delete" autocomplete="off" spellcheck="false" aria-label="Type delete to confirm" />` : ""}
     <div class="button-container">
       <button id="confirm-delete-item">Delete</button>
       <button id="cancel-delete-item">Cancel</button>
@@ -1377,13 +1381,12 @@ canvas.addEventListener("drop", (e: DragEvent) => {
   const input = document.getElementById("delete-confirm-input") as HTMLInputElement;
 
   if (requiresTyping && confirmBtn) {
+    // (how a disabled Delete looks is the stylesheet's)
     confirmBtn.disabled = true;
-    confirmBtn.style.opacity = "0.5";
     input?.addEventListener("input", () => {
-      const ok = input.value.trim().toLowerCase() === "delete";
-      confirmBtn.disabled = !ok;
-      confirmBtn.style.opacity = ok ? "1" : "0.5";
+      confirmBtn.disabled = input.value.trim().toLowerCase() !== "delete";
     });
+    input?.focus();
   }
 
   confirmBtn?.addEventListener("click", () => {
