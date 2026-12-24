@@ -119,6 +119,8 @@ Equipping gives the player the item if they do not already have it.
 | Mounts and collectables | "Add mount", and remove on each entry |
 | Spells | "Teach spell", and remove on each known spell |
 
+A spell with ranks is listed once, with the highest rank the player knows. "Teach spell" offers only higher ranks of it. Remove takes every rank away, so to give a lower rank, remove the spell and teach the rank you want.
+
 ## Social tab
 
 | Card | Actions |

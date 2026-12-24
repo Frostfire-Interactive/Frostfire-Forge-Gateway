@@ -15,6 +15,7 @@ import { flashEnd, flashLevel, flashPulses, stormSwell, thunderFor, THUNDER_FAR,
 import { epilepsyMode } from "./accessibility.ts";
 import { cloudCoverOf, drawCloudShadows } from "./cloudshadows.ts";
 import { getDaylight } from "./ambience.ts";
+import { cameraShift, wrapped } from "./weatherdrift.ts";
 
 const isMobileDevice = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 const buffer = 200;
@@ -53,6 +54,12 @@ window.addEventListener("viewframe", resizeWeatherCanvas);
 
 let cameraOffsetX = 0;
 let cameraOffsetY = 0;
+/** How far the ground has moved under the canvas, in canvas px (the camera's way at the zoom): what lies on the ground is kept against it. */
+let groundX = 0;
+let groundY = 0;
+/** The part of it that the rain and snow in the air have not been moved by yet. */
+let movedX = 0;
+let movedY = 0;
 /** Where the player is, in world px: a sandstorm is only drawn when they stand in a desert. */
 let focusX = 0;
 let focusY = 0;
@@ -69,8 +76,8 @@ const TARGET_FPS = 60;
 const FRAME_TIME = 1000 / TARGET_FPS;
 
 class SplashParticle {
-  worldX = 0;
-  worldY = 0;
+  groundX = 0;
+  groundY = 0;
   alpha = 0;
   radius = 0;
   maxRadius = 0;
@@ -79,8 +86,8 @@ class SplashParticle {
 
   init(x: number, y: number, depthFactor: number = 1) {
 
-    this.worldX = x + cameraOffsetX;
-    this.worldY = y + cameraOffsetY;
+    this.groundX = x + groundX;
+    this.groundY = y + groundY;
     this.alpha = 0.8;
     this.radius = 1;
 
@@ -99,8 +106,8 @@ class SplashParticle {
   draw(ctx: CanvasRenderingContext2D) {
     if (!this.active) return;
 
-    const screenX = this.worldX - cameraOffsetX;
-    const screenY = this.worldY - cameraOffsetY;
+    const screenX = this.groundX - groundX;
+    const screenY = this.groundY - groundY;
 
     if (screenX < -50 || screenX > width + 50 || screenY < -50 || screenY > height + 50) return;
 
@@ -138,6 +145,16 @@ class RainParticle {
     this.trail = [];
 
     this.splashHeight = height * (0.4 + Math.random() * 0.6);
+  }
+
+  /** The camera moved by (dx, dy): the drop stays over the ground it falls on. One left behind comes in on the other side. */
+  shift(dx: number, dy: number) {
+    this.y -= dy;
+    this.splashHeight -= dy;
+    const x = wrapped(this.x - dx, 0, width);
+    if (x !== this.x - dx) this.trail = [];
+    else for (const point of this.trail) { point.x -= dx; point.y -= dy; }
+    this.x = x;
   }
 
   update(deltaTime: number, windSpeed: number = 0, windDirection: string | null = null) {
@@ -223,6 +240,15 @@ class SnowParticle {
     this.meltHeight = height * (0.4 + Math.random() * 0.6);
   }
 
+  /** The camera moved by (dx, dy): the flake stays over the ground it falls on. One left behind comes in on the other side. */
+  shift(dx: number, dy: number) {
+    this.x = wrapped(this.x - dx, -50, width + 50);
+    const y = wrapped(this.y - dy, -50, height + 50);
+    // (one come in on the other side has a new spot to melt at)
+    this.meltHeight = y === this.y - dy ? this.meltHeight - dy : y + height * (0.1 + Math.random() * 0.6);
+    this.y = y;
+  }
+
   update(deltaTime: number, windSpeed: number = 0, windDirection: string | null = null) {
 
     this.y += this.speed * deltaTime;
@@ -257,9 +283,8 @@ class SnowParticle {
       this.reset(-20);
     }
 
-    if (this.x > width + 50 || this.x < -50) {
-      this.reset(-20);
-    }
+    // (blown out on one side it comes in on the other)
+    this.x = wrapped(this.x, -50, width + 50);
   }
 
   draw(ctx: CanvasRenderingContext2D) {
@@ -304,15 +329,15 @@ for (let i = 0; i < rainCount; i++) {
 }
 
 class MeltParticle {
-  worldX = 0;
-  worldY = 0;
+  groundX = 0;
+  groundY = 0;
   alpha = 0;
   size = 0;
   active = false;
 
   init(x: number, y: number, snowSize: number) {
-    this.worldX = x + cameraOffsetX;
-    this.worldY = y + cameraOffsetY;
+    this.groundX = x + groundX;
+    this.groundY = y + groundY;
     this.alpha = 0.6;
     this.size = snowSize * 1.5;
     this.active = true;
@@ -328,8 +353,8 @@ class MeltParticle {
   draw(ctx: CanvasRenderingContext2D) {
     if (!this.active) return;
 
-    const screenX = this.worldX - cameraOffsetX;
-    const screenY = this.worldY - cameraOffsetY;
+    const screenX = this.groundX - groundX;
+    const screenY = this.groundY - groundY;
 
     if (screenX < -50 || screenX > width + 50 || screenY < -50 || screenY > height + 50) return;
 
@@ -528,6 +553,11 @@ function drawBolts() {
     const floorIdx = Math.floor(visibleIdx);
     const frac = visibleIdx - floorIdx;
 
+    // from the world to the canvas: the bolt keeps its size, over the spot it strikes at any zoom
+    const { fx, fy } = screenFraction(bolt.worldX, bolt.worldY);
+    const toX = fx * window.innerWidth + buffer - bolt.worldX;
+    const toY = fy * (window.visualViewport?.height || window.innerHeight) + buffer - bolt.worldY;
+
     const ctx = weatherCtx;
     ctx.save();
     // (Epilepsy mode: the bolt is dimmer)
@@ -540,16 +570,16 @@ function drawBolts() {
     ctx.shadowColor = '#ffffff';
     ctx.shadowBlur = 12;
     ctx.beginPath();
-    ctx.moveTo(bolt.segments[0].x - cameraOffsetX, bolt.segments[0].y - cameraOffsetY);
+    ctx.moveTo(bolt.segments[0].x + toX, bolt.segments[0].y + toY);
     for (let i = 1; i <= floorIdx; i++) {
-      ctx.lineTo(bolt.segments[i].x - cameraOffsetX, bolt.segments[i].y - cameraOffsetY);
+      ctx.lineTo(bolt.segments[i].x + toX, bolt.segments[i].y + toY);
     }
     if (frac > 0 && floorIdx < maxIdx) {
       const seg = bolt.segments[floorIdx];
       const next = bolt.segments[floorIdx + 1];
       ctx.lineTo(
-        (seg.x + (next.x - seg.x) * frac) - cameraOffsetX,
-        (seg.y + (next.y - seg.y) * frac) - cameraOffsetY
+        (seg.x + (next.x - seg.x) * frac) + toX,
+        (seg.y + (next.y - seg.y) * frac) + toY
       );
     }
     ctx.stroke();
@@ -558,16 +588,16 @@ function drawBolts() {
     ctx.lineWidth = 2;
     ctx.shadowBlur = 6;
     ctx.beginPath();
-    ctx.moveTo(bolt.segments[0].x - cameraOffsetX, bolt.segments[0].y - cameraOffsetY);
+    ctx.moveTo(bolt.segments[0].x + toX, bolt.segments[0].y + toY);
     for (let i = 1; i <= floorIdx; i++) {
-      ctx.lineTo(bolt.segments[i].x - cameraOffsetX, bolt.segments[i].y - cameraOffsetY);
+      ctx.lineTo(bolt.segments[i].x + toX, bolt.segments[i].y + toY);
     }
     if (frac > 0 && floorIdx < maxIdx) {
       const seg = bolt.segments[floorIdx];
       const next = bolt.segments[floorIdx + 1];
       ctx.lineTo(
-        (seg.x + (next.x - seg.x) * frac) - cameraOffsetX,
-        (seg.y + (next.y - seg.y) * frac) - cameraOffsetY
+        (seg.x + (next.x - seg.x) * frac) + toX,
+        (seg.y + (next.y - seg.y) * frac) + toY
       );
     }
     ctx.stroke();
@@ -640,6 +670,13 @@ function weather(type: string, weatherData?: any): void {
   const ease = 1 - Math.exp(-Math.max(0, deltaMs) / FALL_EASE_MS);
   rainShown += ((wet && !freezing ? rainUnderBlizzard(share, blizzardShown) : 0) - rainShown) * ease;
   snowShown += ((type === "snowy" || (wet && freezing) ? share : 0) - snowShown) * ease;
+
+  // What is in the air stays over the ground as the camera moves.
+  if (movedX !== 0 || movedY !== 0) {
+    if (rainShown > 0.005) for (const p of rainParticles) p.shift(movedX, movedY);
+    if (snowShown > 0.005) for (const p of snowParticles) p.shift(movedX, movedY);
+    movedX = movedY = 0;
+  }
 
   // (while one turns into the other, both fall)
   if (rainShown > 0.005) {
@@ -817,8 +854,15 @@ function updateWeatherCanvas(cameraX: number, cameraY: number, playerX: number =
   const halfViewportWidth = (window.innerWidth / 2);
   const halfViewportHeight = ((window.visualViewport?.height || window.innerHeight) / 2);
 
-  cameraOffsetX = cameraX - halfViewportWidth - buffer;
-  cameraOffsetY = cameraY - halfViewportHeight - buffer;
+  const offsetX = cameraX - halfViewportWidth - buffer;
+  const offsetY = cameraY - halfViewportHeight - buffer;
+  const shift = cameraShift(offsetX - cameraOffsetX, offsetY - cameraOffsetY, worldZoom(), Math.min(width, height) / 2);
+  groundX += shift.x;
+  groundY += shift.y;
+  movedX += shift.x;
+  movedY += shift.y;
+  cameraOffsetX = offsetX;
+  cameraOffsetY = offsetY;
 }
 
 export { weather, updateWeatherCanvas, addLightningStrike, updateWeatherSound };

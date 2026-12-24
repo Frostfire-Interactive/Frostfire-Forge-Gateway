@@ -1,5 +1,6 @@
 import query, { GuardError, transaction, type TransactionStatement } from "../controllers/sqldatabase";
 import log from "../modules/logger";
+import { withoutRanks } from "../modules/spellranks";
 
 /** A class as the character page shows it. */
 export interface CharacterClassView {
@@ -93,9 +94,10 @@ async function activeOf(username: string): Promise<{ accountId: number; characte
 async function catalog(): Promise<Pick<CharacterStatus, "classes" | "spellInfo" | "itemInfo">> {
   const classes = await classList();
   const [spellRows, itemRows] = await Promise.all([
-    query("SELECT name, description, icon FROM spells").catch(() => []) as Promise<any[]>,
+    query("SELECT * FROM spells").catch(() => []) as Promise<any[]>,
     itemTable(),
   ]);
+  for (const c of classes) c.spells = withoutRanks(c.spells, spellRows || []);
   const named = new Set(classes.flatMap((c) => c.spells.map((s) => s.spell)));
   const spellInfo: CharacterStatus["spellInfo"] = {};
   for (const row of spellRows || []) {
@@ -277,10 +279,11 @@ const characters = {
       query(`SELECT level, xp FROM stats WHERE character_id = ?`, [characterId]).catch(() => []) as Promise<any[]>,
       query(`SELECT COUNT(*) AS count FROM inventory WHERE character_id = ?`, [characterId]).catch(() => []) as Promise<any[]>,
       query(`SELECT COUNT(*) AS count FROM learned_spells WHERE character_id = ?`, [characterId]).catch(() => []) as Promise<any[]>,
-      query("SELECT name, description, icon FROM spells").catch(() => []) as Promise<any[]>,
+      query("SELECT * FROM spells").catch(() => []) as Promise<any[]>,
       itemTable(),
     ]);
     const startsOver = Number(stats?.[0]?.level) > 1 || Number(stats?.[0]?.xp) > 0 || Number(items?.[0]?.count) > 0 || Number(spells?.[0]?.count) > 0;
+    for (const c of classes) c.spells = withoutRanks(c.spells, spellRows || []);
     const named = new Set(classes.flatMap((c) => c.spells.map((s) => s.spell)));
     const spellInfo: CharacterStatus["spellInfo"] = {};
     for (const row of spellRows || []) {

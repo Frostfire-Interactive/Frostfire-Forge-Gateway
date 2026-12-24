@@ -19,7 +19,7 @@ import { setTornadoes } from "./tornado.ts";
 import { setupItemTooltip, removeItemTooltip, hideItemTooltip, setupSpellTooltip } from "./tooltip.ts";
 import { BIND_CONFIRM, equipData, needsBindConfirm, rowOf } from "./inventoryrows.ts";
 import { confirmDialog } from "./toolkit.js";
-import { startPersistentSpellCooldown } from "./ui.js";
+import { saveHotbarConfiguration, startPersistentSpellCooldown } from "./ui.js";
 import { selfPrediction, moveData as numberedMove, takesUnnumbered } from "./selfpredict.ts";
 import { sampleTime, pushSample, pushEcho, setServerTickRate, noteBatch, seedSamples, resetClockEpoch, lastRenderTime, renderHeadroom, getClockOffset, getTickMs, TELEPORT_PX } from "./movementsmoothing.ts";
 import { renderMessageParts } from "./itemlinks.ts";
@@ -4457,6 +4457,24 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       });
 
       const spellsArray = Array.isArray(data) ? data : Object.values(data);
+
+      // A spell that was in the book and is not in this one was unlearned: it leaves the hotbar too.
+      const inBook = new Set(Array.isArray(data) ? data.map((spell: any) => spell.name) : Object.keys(data));
+      let hotbarChanged = false;
+      for (const name of Object.keys(cache.spells)) {
+        if (inBook.has(name)) continue;
+        delete cache.spells[name];
+        hotbarSlots.forEach((hotbarSlot) => {
+          if (hotbarSlot.dataset.spellName !== name) return;
+          const existingKey = hotbarSlot.querySelector(".hotbar-key");
+          hotbarSlot.innerHTML = "";
+          if (existingKey) hotbarSlot.appendChild(existingKey);
+          hotbarSlot.classList.add("empty");
+          delete hotbarSlot.dataset.spellName;
+          hotbarChanged = true;
+        });
+      }
+      if (hotbarChanged) saveHotbarConfiguration();
 
       if (spellsArray.length > 0) {
 
