@@ -1,7 +1,7 @@
 import { sendRequest } from "./socket.js";
 import { config } from "../web/global.js";
 
-function withAssetUrls<T>(value: T): T {
+export function withAssetUrls<T>(value: T): T {
   if (typeof value === "string") {
     return (value.startsWith("/") ? `${config.ASSET_SERVER_URL}${value}` : value) as unknown as T;
   }

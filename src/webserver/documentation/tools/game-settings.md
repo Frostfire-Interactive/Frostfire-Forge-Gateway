@@ -70,6 +70,8 @@ Walk speed times the larger of the mount and ghost multipliers must be at most 9
 | Sickness health multiplier | 0.8 | 0.1 to 1 |
 | Sickness stat multiplier | 0.9 | 0.1 to 1 |
 | Instant spell time (seconds) | 1.5 | 0.5 to 10 |
+| Wait between consumables (seconds) | 30 | 0 to 3600 |
+| Death ends item effects (0 no, 1 yes) | 0 | 0 or 1 |
 | Critical heal multiplier | 1.5 | 1 to 10 |
 | Creature spell damage per level (lowest) | 0.8 | 0 to 50 |
 | Creature spell damage per level (highest) | 1.8 | 0 to 50 |

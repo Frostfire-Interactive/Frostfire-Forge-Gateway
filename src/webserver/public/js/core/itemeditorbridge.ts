@@ -1,6 +1,8 @@
+import { effectText } from "./itemeffect.js";
 import { bindingOf } from "./inventoryrows.js";
 import { qualityOf } from "./itemframe.js";
-import { FoldedList, groupEntries, type ListGroup, type Spot } from "./listgroups.js";
+import { groupItems, itemIcon, shelfOf } from "./itemlist.js";
+import { FoldedList, type ListGroup } from "./listgroups.js";
 import { EditorShell, type ListHead, type ListRow, type RecordState } from "./tooleditor.js";
 import { FieldRenderer, coinWords, setFieldError, sheetOptions, type AssetOption, type Field } from "./toolfields.js";
 import { button, card, count, el, noticeDialog, shown, tag, thumb, toast, words } from "./toolkit.js";
@@ -51,6 +53,8 @@ const PROBLEM_FIELDS: Array<[RegExp, string]> = [
   [/^Buy price /, "buy_price"],
   [/^(What a consumable restores|A consumable must restore)/, "restore_health"],
   [/is already the home item/, "teleports_home"],
+  [/^An effect (lasts|needs)/, "effect_seconds"],
+  [/^An effect's group /, "effect_group"],
 ];
 
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -311,6 +315,10 @@ class ItemEditorBridge {
         : ([
             { key: "restore_health", label: "Restores health", type: "number", hint: "Given at once when it is used, up to the most the player can have." },
             { key: "restore_stamina", label: "Restores stamina", type: "number" },
+            { key: "effect_seconds", label: "Effect lasts", type: "number", unit: "seconds", min: 0, max: 86400, rerender: true, hint: "How long it gives the stats on the Stats tab to who uses it. 0 for no effect." },
+            ...(Number(this.draft.effect_seconds) > 0
+              ? [{ key: "effect_group", label: "Effect group", type: "text", maxLength: 64, placeholder: "Elixir", hint: "Effects of one group replace each other; those of different groups add up. Empty: only the same item replaces it." }] as Field[]
+              : []),
           ] as Field[])),
       { key: "no_combat", label: "Cannot be used in combat", type: "switch", hint: "For food and the like: players in a fight are told it cannot be used." },
     ];
@@ -328,6 +336,7 @@ class ItemEditorBridge {
       buy_price: 4,
       // What using it does, when it is a consumable.
       restore_health: null, restore_stamina: null, no_combat: false, teleports_home: false,
+      effect_seconds: 0, effect_group: null,
       soulbound: false, binding: "none", sellable: true,
       // The sheet it is drawn with when worn; nothing is the sheet named after it.
       sprite_sheet: null,
@@ -337,13 +346,7 @@ class ItemEditorBridge {
   // ------------------------------------------------------------------ search
 
   private iconFor(name: unknown): string | null {
-    const wanted = String(name ?? "").trim();
-    if (!wanted) return null;
-    const bare = wanted.replace(/\.(png|jpg|jpeg|gif)$/i, "");
-    const listed = (this.data.icons ?? []).find((i: any) => String(i.name).toLowerCase() === bare.toLowerCase());
-    if (listed?.image) return listed.image;
-    const base = this.data.assetServerUrl;
-    return base ? `${base}/icon?name=${encodeURIComponent(bare)}` : null;
+    return itemIcon(name, this.data);
   }
 
   private askForItems(): void {
@@ -401,20 +404,8 @@ class ItemEditorBridge {
     });
   }
 
-  /** The items by type, then equipment by its slot and the rest by quality; in each, the lowest level first. */
   private grouped(items: any[]): ListGroup<any>[] {
-    const types: string[] = this.data.types ?? [], slots: string[] = this.data.slots ?? [], qualities: string[] = this.data.qualities ?? [];
-    const level = (item: any) => Number(item.level_requirement) || 0;
-    const spot = (item: any): Spot => {
-      const type = String(item.type || "miscellaneous");
-      return { id: type, name: words(type), note: "", order: types.includes(type) ? types.indexOf(type) : types.length };
-    };
-    return groupEntries([...items].sort((a, b) => level(a) - level(b)), (item) => [spot(item)], (item) => [this.shelfOf(item)],
-      [...slots, "no_slot", ...qualities].map((id) => ({ id, name: words(id) })));
-  }
-
-  private shelfOf(item: any): string {
-    return item.type === "equipment" ? String(item.equipment_slot || "no_slot") : String(item.quality || "common");
+    return groupItems(items, this.data);
   }
 
   /** The second line of an item: its heading already says its type. */
@@ -424,7 +415,7 @@ class ItemEditorBridge {
   }
 
   private haystack(item: any): string {
-    return `${item.name} ${this.kindOf(item)} ${words(this.shelfOf(item))}`.toLowerCase();
+    return `${item.name} ${this.kindOf(item)} ${words(shelfOf(item))}`.toLowerCase();
   }
 
   /** The top bar and the tabs: what is open, how it stands, and what can be done to it. */
@@ -541,6 +532,8 @@ class ItemEditorBridge {
     const line = (text: string, kind = "") => box.appendChild(el("div", "tl-preview-line" + (kind ? ` tl-preview-line-${kind}` : ""), text));
     if (d.equipable && d.equipment_slot === "bag" && Number(d.bag_slots) > 0) line(`${count(Number(d.bag_slots), "extra inventory slot")}`);
     for (const [key, label, unit] of STATS) {
+      // A consumable's are what using it gives: said under "Use" below.
+      if (d.type === "consumable") break;
       const value = Number(d[key]);
       if (d[key] === null || d[key] === undefined || d[key] === "" || !value) continue;
       line(`${value > 0 ? "+" : "−"}${Math.abs(value)}${unit ?? ""} ${label}`, value > 0 ? "good" : "bad");
@@ -551,9 +544,12 @@ class ItemEditorBridge {
     const isHome = d.type === "consumable" && !!d.teleports_home;
     if (d.type === "consumable") {
       const gives = [Number(d.restore_health) > 0 ? `${Number(d.restore_health)} health` : "", Number(d.restore_stamina) > 0 ? `${Number(d.restore_stamina)} stamina` : ""].filter(Boolean);
+      const effect = effectText(d);
       if (isHome) line("Use: returns its player to their home inn", "good");
-      else if (gives.length) line(`Use: restores ${gives.join(" and ")}`, "good");
-      else line("Does nothing when used yet", "bad");
+      else if (gives.length || effect) {
+        if (gives.length) line(`Use: restores ${gives.join(" and ")}`, "good");
+        if (effect) line(`Use: ${effect}`, "good");
+      } else line("Does nothing when used yet", "bad");
       if (d.no_combat) line("Cannot be used in combat", "faint");
     }
     line(

@@ -158,7 +158,8 @@ function createBuffIcon(spell: string, endTime: number, isDebuff: boolean = fals
   const meta = Cache.getInstance().spells[spell];
   const img = new Image();
   img.draggable = false;
-  img.src = meta?.spriteUrl || (spell ? getEffectIconUrl(spell) : getMissingIconUrl());
+  // What an item gave shows the item's own icon.
+  img.src = (info?.kind === "item" && info.icon) || meta?.spriteUrl || (spell ? getEffectIconUrl(spell) : getMissingIconUrl());
   img.addEventListener("error", () => {
     if (img.src !== getMissingIconUrl()) img.src = getMissingIconUrl();
   }, { once: true });

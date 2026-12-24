@@ -30,7 +30,7 @@ const NOTHING: EditorData = {
   defaults: { ranks: [], gains: { orange: NO_GAINS, yellow: NO_GAINS, green: NO_GAINS, gray: NO_GAINS }, areaSize: 0 },
   limits: {
     materialsMax: 0, quantityMax: 0, coordinateMax: 0, toolsMax: 0, craftMsMax: 0, ranksMax: 0, stationSizeMin: 0, stationSizeMax: 0,
-    activity: { name: 0, verb: 0, text: 0, steps: 0, ms: 0, reach: 0, walk: 0, uses: 0, quantity: 0, level: 0, wait: 0, stays: 0, hits: 0, misses: 0 },
+    activity: { name: 0, verb: 0, text: 0, steps: 0, ms: 0, reach: 0, walk: 0, uses: 0, quantity: 0, level: 0, wait: 0, stays: 0, rests: 0, around: 0, hits: 0, misses: 0 },
     rule: { name: 0, gives: 0, tools: 0, quantity: 0, xp: 0, chanceMin: 0, types: 0, creatures: 0, perLevel: 0 },
     area: { radiusMin: 0, radiusMax: 0, sizeMin: 0, sizeMax: 0, nodesMax: 0, respawnMax: 0, coordinateMax: 0 },
   },

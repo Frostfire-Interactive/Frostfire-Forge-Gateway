@@ -11,6 +11,8 @@ interface Shown {
   message: string;
   /** Stays until it is closed or replaced: what the connection is doing. */
   standing: boolean;
+  /** What it tells of, when a later one about the same is to take its place. */
+  about: string | null;
   timer: number;
 }
 
@@ -64,7 +66,7 @@ export function clearStandingNotifications(): void {
   shown.filter((entry) => entry.standing).forEach(dismiss);
 }
 
-export function showNotification(message: string, autoClose: boolean = true, reconnect: boolean = false, fill?: (body: HTMLDivElement) => void): void {
+export function showNotification(message: string, autoClose: boolean = true, reconnect: boolean = false, fill?: (body: HTMLDivElement) => void, about: string | null = null): void {
   const text = String(message ?? "");
   const lasts = BASE_MS + text.length * PER_CHARACTER_MS;
   if (reconnect) window.setTimeout(leaveGame, lasts);
@@ -72,9 +74,16 @@ export function showNotification(message: string, autoClose: boolean = true, rec
   const container = stack();
   if (!container) return;
 
-  // The same message again while it is still shown: it is shown for its time again, not twice.
-  const same = shown.find((entry) => entry.message === text && entry.standing === !autoClose);
+  // The same message again while it is still shown, or news of the same thing (a skill going up while a batch is made): it
+  // is shown for its time again, not twice.
+  const same = shown.find((entry) => entry.standing === !autoClose && (entry.message === text || (about !== null && entry.about === about)));
   if (same) {
+    if (same.message !== text) {
+      same.message = text;
+      const words = same.node.querySelector<HTMLDivElement>(".game-notification-text")!;
+      words.innerText = text;
+      fill?.(words);
+    }
     if (autoClose) lastFor(same, lasts);
     same.node.classList.remove("again");
     void same.node.offsetHeight;
@@ -96,7 +105,7 @@ export function showNotification(message: string, autoClose: boolean = true, rec
   close.textContent = "✕";
   node.append(body, close);
 
-  const entry: Shown = { node, message: text, standing: !autoClose, timer: 0 };
+  const entry: Shown = { node, message: text, standing: !autoClose, about, timer: 0 };
   close.addEventListener("click", (event) => {
     event.stopPropagation();
     dismiss(entry);

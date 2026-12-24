@@ -72,6 +72,7 @@ import particleeditor_html from "./public/particleeditor.html";
 import npceditor_html from "./public/npceditor.html";
 import creatureeditor_html from "./public/creatureeditor.html";
 import itemeditor_html from "./public/itemeditor.html";
+import itempreview_html from "./public/itempreview.html";
 import mounteditor_html from "./public/mounteditor.html";
 import gamesettings_html from "./public/gamesettings.html";
 import cutsceneeditor_html from "./public/cutsceneeditor.html";
@@ -331,6 +332,7 @@ const routes = {
   "/npc-editor": npceditor_html,
   "/creature-editor": creatureeditor_html,
   "/item-editor": itemeditor_html,
+  "/item-preview": itempreview_html,
   "/mount-editor": mounteditor_html,
   "/game-settings": gamesettings_html,
   "/cutscene-editor": cutsceneeditor_html,
@@ -665,6 +667,7 @@ Bun.serve({
       "/npc-editor": routes["/npc-editor"],
       "/creature-editor": routes["/creature-editor"],
       "/item-editor": routes["/item-editor"],
+      "/item-preview": routes["/item-preview"],
       "/mount-editor": routes["/mount-editor"],
       "/game-settings": routes["/game-settings"],
       "/cutscene-editor": routes["/cutscene-editor"],

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { STAFF_TOOLS, canOpenStaffTool, commandFor, setAllowedStaffTools, staffToolGroups } from "../webserver/public/js/core/stafftools.ts";
+import { STAFF_TOOLS, canOpenStaffTool, clientToolOf, commandFor, setAllowedStaffTools, staffToolGroups, withClientTools } from "../webserver/public/js/core/stafftools.ts";
 import { ICONS } from "../webserver/public/js/core/toolicons.ts";
 
 const ids = (groups: ReturnType<typeof staffToolGroups>) => groups.map((group) => group.map((tool) => tool.id));
@@ -76,4 +76,21 @@ test("a tool can be opened only once the server has listed it, and only until it
   expect(canOpenStaffTool("player_editor")).toBe(false);
   setAllowedStaffTools(null);
   expect(canOpenStaffTool("tile_editor")).toBe(false);
+});
+
+describe("a tool the client opens itself", () => {
+  test("is there for whoever may open the tool it needs, and names a tool the server lists", () => {
+    expect(ids(staffToolGroups(withClientTools(["item_editor", "quest_editor"])))).toEqual([["item_editor", "item_preview", "quest_editor"]]);
+    expect(withClientTools(["quest_editor"])).toEqual(["quest_editor"]);
+    expect(withClientTools(null)).toEqual([]);
+    for (const t of STAFF_TOOLS.filter((t) => t.needs)) expect(tool(t.needs!).needs).toBeUndefined();
+  });
+
+  test("its commands are kept from the server only for those who may open it", () => {
+    setAllowedStaffTools(withClientTools(["quest_editor"]));
+    expect(clientToolOf("/ip")).toBeNull();
+    setAllowedStaffTools(withClientTools(["item_editor"]));
+    expect([clientToolOf("/ip"), clientToolOf("/ItemPreview "), clientToolOf("/ie"), clientToolOf("/ip 1")]).toEqual(["item_preview", "item_preview", null, null]);
+    setAllowedStaffTools(null);
+  });
 });

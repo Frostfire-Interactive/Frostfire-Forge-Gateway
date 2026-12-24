@@ -1,0 +1,35 @@
+/* Item preview: only what no other tool window has. The look itself (the
+   slate, the workbench, cards, fields, buttons) is css/tools.css, loaded
+   before this file.
+
+   .ip-grid    the animations, a .tl-subcard button for each; --ip-cell is how
+               wide one is at the zoom picked (js/core/itempreviewstage.ts)
+   .ip-own     a file of this computer, with the slot it is worn in below it;
+               .ip-dropping on the body while files are held over the window
+   .ip-notes   what is missing in one, a line for each sheet */
+
+.ip-controls { display: flex; flex-wrap: wrap; margin-bottom: var(--s-4); }
+.ip-controls > .tl-field:has(.tl-select) { flex: 1 1 120px; }
+
+.ip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(150px, var(--ip-cell, 150px))), 1fr)); gap: var(--s-3); align-items: start; }
+.ip-grid[aria-busy="true"] { opacity: 0.6; }
+.ip-cell { display: block; min-width: 0; margin: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ip-grid > .ip-cell { margin-top: 0; }
+.ip-cell:hover { border-color: var(--border-strong); }
+.ip-cell .tl-subcard-title { flex: 1; min-width: 0; }
+.ip-cell .tl-animation { margin: 0 var(--s-2) var(--s-2); overflow: hidden; }
+.tl-animation canvas { flex-shrink: 0; }
+
+.ip-notes { display: grid; gap: 4px; }
+.ip-cell .ip-notes:not(:empty) { padding: 0 var(--s-3) var(--s-2); }
+.tl-dialog .ip-notes:not(:empty) { margin-top: var(--s-3); }
+.ip-note { display: flex; align-items: flex-start; gap: 6px; min-width: 0; font-size: var(--t-sm); line-height: 1.35; overflow-wrap: anywhere; }
+.ip-note .tl-icon { flex-shrink: 0; margin-top: 2px; }
+.ip-note-problem { color: var(--danger-text); }
+.ip-note-hint { color: var(--text-muted); }
+.ip-frame { margin-left: auto; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+
+.ip-own { flex-wrap: wrap; gap: var(--s-2); }
+.ip-own .tl-row-title { overflow-wrap: anywhere; }
+.ip-own > .tl-select { width: 100%; }
+.ip-dropping .tl-main { outline: 2px dashed var(--accent); outline-offset: -8px; }

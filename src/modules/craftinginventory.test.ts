@@ -109,7 +109,7 @@ describe("a recipe item", () => {
 
   test("can be used, and says what using it does", () => {
     const consumables = core("consumables.ts");
-    expect(consumables).toContain("return teleportsHome(item) || teachesRecipe(item) || amount(item.restore_health) > 0");
+    expect(consumables).toContain("return teleportsHome(item) || teachesRecipe(item) || restores(item) || effectText(item) !== null;");
     expect(consumables).toContain('if (teachesRecipe(item)) return "Use: Teaches a crafting recipe.";');
   });
 });

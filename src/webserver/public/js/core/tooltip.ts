@@ -112,7 +112,8 @@ function showItemTooltip(element: HTMLElement, itemData: any, mouseX: number, mo
   ];
 
   let hasStats = false;
-  statNames.forEach(({ key, label, suffix }) => {
+  // A consumable's stats are what using it gives for a time: its "Use:" line says them.
+  (itemData.type === "consumable" ? [] : statNames).forEach(({ key, label, suffix }) => {
     const itemValue = itemData[key] || 0;
     const equippedValue = equippedItem?.[key] || 0;
 

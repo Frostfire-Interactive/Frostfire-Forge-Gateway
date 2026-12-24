@@ -4,6 +4,7 @@ import Cache from "./cache.js";
 const cache = Cache.getInstance();
 import encryptRsa from "./crypto.js";
 import { chatInput } from "./ui.js";
+import { clientToolOf } from "./stafftools.js";
 const isCryptoSupported = typeof window?.crypto?.subtle === "object" && Object.keys(window.crypto.subtle).length !== 0;
 
 let chatSendSeq = 0;
@@ -37,6 +38,10 @@ async function handleChatMessage(message: string) {
 }
 
 async function handleCommand(message: string) {
+  if (clientToolOf(message) === "item_preview") {
+    (await import("./itempreview.js")).default.toggle();
+    return;
+  }
   const command = message.substring(1);
   if (isCryptoSupported) {
     const chatDecryptionKey = sessionStorage.getItem("chatDecryptionKey");

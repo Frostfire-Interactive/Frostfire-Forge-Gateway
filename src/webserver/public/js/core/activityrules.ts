@@ -13,11 +13,13 @@ export type StepView =
   | { kind: "timing"; text: string; animation: string | null; face: boolean; zone: number; cross: number; hits: number; misses: number; round: number };
 /** What only one done on dead creatures asks. `stays` in ms. */
 export interface BodyRules { looted: boolean; who: "anyone" | "group"; stays: number; goes: boolean }
+/** What only one done on tiles asks: how long (ms) a used spot stays bare for that player, and how far (px) around it. */
+export interface SpotRules { rests: number; around: number }
 /** `usual`: the rule set one done anywhere goes by where no zone has one for it. `used_by`: the professions that have it. */
 export interface ActivityView {
   id: number; name: string; builtin: "gathering" | "fishing" | "crafting" | null; where: Where; verb: string; reach: number;
   tool: "none" | "hand" | "bags"; uses: Array<{ item: string; quantity: number }>; level: number; peace: boolean; steps: StepView[];
-  success: Ending; failure: Ending; texts: Record<string, string>; body: BodyRules; usual: number | null; used_by: string[];
+  success: Ending; failure: Ending; texts: Record<string, string>; body: BodyRules; spots: SpotRules; usual: number | null; used_by: string[];
 }
 export interface Give { item: string; chance: number; min: number; max: number; skill: number }
 /** The dead creatures a rule set is for: those of a type between two levels, and those picked by name (their ids). */
@@ -36,7 +38,7 @@ export interface AreaView {
   /** It stays once it was used. */
   stays: boolean;
 }
-export interface ActivityLimits { name: number; verb: number; text: number; steps: number; ms: number; reach: number; walk: number; uses: number; quantity: number; level: number; wait: number; stays: number; hits: number; misses: number }
+export interface ActivityLimits { name: number; verb: number; text: number; steps: number; ms: number; reach: number; walk: number; uses: number; quantity: number; level: number; wait: number; stays: number; rests: number; around: number; hits: number; misses: number }
 export interface RuleLimits { name: number; gives: number; tools: number; quantity: number; xp: number; chanceMin: number; types: number; creatures: number; perLevel: number }
 export interface AreaLimits { radiusMin: number; radiusMax: number; sizeMin: number; sizeMax: number; nodesMax: number; respawnMax: number; coordinateMax: number }
 
@@ -108,6 +110,7 @@ export const activityDraft = (activity: ActivityView): any => {
   });
   for (const ending of [draft.success, draft.failure]) ending.wait /= 1000;
   draft.body.stays /= 1000;
+  draft.spots.rests /= 1000;
   draft.moved = null;
   return draft;
 };
@@ -137,7 +140,7 @@ export function activityPacket(draft: any) {
     uses: draft.uses.map((used: any) => ({ item: text(used.item), quantity: Number(used.quantity) })),
     steps: draft.steps.map(stepPacket),
     success: ending(draft.success), failure: canFail(draft) ? ending(draft.failure) : { message: "", tool_chance: 0, wait: 0 }, texts: copyOf(draft.texts),
-    body: { ...draft.body, stays: msOf(draft.body.stays) }, usual: draft.where === "anywhere" && draft.usual ? Number(draft.usual) : null,
+    body: { ...draft.body, stays: msOf(draft.body.stays) }, spots: { rests: msOf(draft.spots.rests), around: Number(draft.spots.around) }, usual: draft.where === "anywhere" && draft.usual ? Number(draft.usual) : null,
   };
 }
 
@@ -202,6 +205,10 @@ export function activityErrors(draft: any, data: Built): Errors {
     seconds(errors, `${key}.wait`, draft[key].wait, 0, limits.wait, (most) => `The wait must be 0 to ${most} seconds.`);
   }
   if (draft.where === "creatures") seconds(errors, "body.stays", draft.body.stays, 0, limits.stays, (most) => `It can stay for 0 to ${most} seconds.`);
+  if (draft.where === "tiles") {
+    seconds(errors, "spots.rests", draft.spots.rests, 0, limits.rests, (most) => `It can stay bare for 0 to ${most} seconds.`);
+    whole(errors, "spots.around", draft.spots.around, 0, limits.around, "The distance");
+  }
   if (draft.where === "anywhere" && draft.usual && ruleOf(data, draft.usual)?.activity_id !== draft.id) errors.usual = "Pick one of its own rule sets.";
   for (const key of Object.keys(draft.texts)) words(errors, `texts.${key}`, draft.texts[key], limits.text, "The text", false);
   return errors;
@@ -255,6 +262,12 @@ export function activitySummary(draft: any, data: Built): string[] {
     lines.push(`On dead creatures${looted ? ", once their loot is taken" : ""}. ${who === "group" ? "Only those who killed it" : "Anyone"} can do it, and the body ${goes ? "is gone then" : "stays"}.`);
     if (Number(stays) > 0) lines.push(`A body stays ${secondsOf(stays)} for it at least.`);
   }
+  if (draft.where === "tiles") {
+    const { rests, around } = draft.spots;
+    if (Number(rests) > 0) lines.push(`A spot that gave something is bare for that player for ${secondsOf(rests)}${Number(around) > 0 ? `, with all of them within ${around} px` : ""}.`);
+    // water is not used up, and needs no word of it
+    else if (!draft.steps.some((step: any) => step.kind === "line")) lines.push("A spot is never used up: the same tile gives again and again.");
+  }
   if (draft.where === "anywhere") lines.push(...anywhereWords(draft, data));
   else lines.push(station ? "The recipe says what it takes, gives and asks for." : `They may be up to ${draft.reach || "?"} px away.`);
   if (Number(draft.level) > 0) lines.push(`They must be level ${draft.level}.`);
@@ -286,7 +299,7 @@ export function textsOf(where: Where, steps: any[]): string[] {
   const all = ["gone", "far", ...anywhere];
   if (where === "world") return [...all, "lost"];
   if (where === "creatures") return [...all, "lost", "unready", "unlooted", "notyours"];
-  return [...all, "unready", ...(steps.some((step) => step.kind === "line") ? ["missed", "strayed", "stowed"] : [])];
+  return [...all, "unready", "bare", ...(steps.some((step) => step.kind === "line") ? ["missed", "strayed", "stowed"] : [])];
 }
 
 const counted = (n: number, word: string) => (n ? [`${n} ${word}${n === 1 ? "" : "s"}`] : []);

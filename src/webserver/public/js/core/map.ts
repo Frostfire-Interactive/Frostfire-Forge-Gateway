@@ -176,7 +176,7 @@ export default async function loadMap(metadata: any): Promise<boolean> {
       snowfields: Array.isArray(metadata?.snowfields) ? metadata.snowfields : null,
       // its named zones (outlines in tiles): the zone text and music of where the player is (areazones.ts)
       zones: Array.isArray(metadata?.zones) ? metadata.zones : null,
-      // the name of the dungeon it is, where it is one: shown as a zone's is
+      // what the place is called: a dungeon's name, or the title its map file has. Shown as a zone's name is.
       title: typeof metadata?.title === "string" ? metadata.title : null,
       // the inside of a building (a house's room): no world map there, and the minimap stays zoomed all the way in
       interior: metadata?.interior === true,

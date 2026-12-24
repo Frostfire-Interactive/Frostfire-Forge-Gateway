@@ -1,7 +1,7 @@
 import Cache from "./cache.js";
 import { handleCommand } from "./chat.js";
 import { cachedPlayerId } from "./socket.js";
-import { commandFor, setAllowedStaffTools, staffToolGroups } from "./stafftools.js";
+import { commandFor, setAllowedStaffTools, staffToolGroups, withClientTools } from "./stafftools.js";
 import { icon } from "./toolicons.js";
 import { hideItemTooltip, setupTextTooltip } from "./tooltip.js";
 
@@ -17,7 +17,8 @@ function ownUsername(): string | null {
  * right edge of the screen. A button sends the tool's chat command, so it opens, or closes, as typing the command does,
  * and the server checks it as it does then.
  */
-export function showStaffTools(ids: unknown): void {
+export function showStaffTools(sent: unknown): void {
+  const ids = withClientTools(sent);
   const old = document.getElementById(BAR_ID);
   // a tooltip shown for one of its buttons goes with it
   if (old) { hideItemTooltip(); old.remove(); }

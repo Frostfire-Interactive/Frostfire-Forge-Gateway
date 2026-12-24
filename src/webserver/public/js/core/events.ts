@@ -49,6 +49,7 @@ import "./slotsearch.js";
 import "./bookpages.js";
 import { warpOnMap } from "./worldmap.js";
 import { clickWarp } from "./clickwarp.js";
+import { onWindows } from "./overwindows.js";
 
 const MOVE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>(["moveUp", "moveLeft", "moveDown", "moveRight"]);
 
@@ -793,7 +794,7 @@ document.addEventListener("contextmenu", (event) => {
     return;
   }
 
-  if ((event.target as HTMLElement)?.closest(".ui")) {
+  if (onWindows(event)) {
 
     const partyMember = (event.target as HTMLElement).closest(".party-member") as HTMLElement;
     if (partyMember) {
@@ -1114,7 +1115,7 @@ document.addEventListener("click", (event) => {
   if (!getIsLoaded()) return;
 
   if ((window as any).tileEditor?.isActive) return;
-  if ((event.target as HTMLElement)?.closest(".ui")) return;
+  if (onWindows(event)) return;
   if (clickUnitFrame(event.clientX, event.clientY)) return;
 
 

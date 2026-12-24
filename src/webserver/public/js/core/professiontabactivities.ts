@@ -17,7 +17,7 @@ const TEXTS: Record<string, string> = {
   unready: "The tile has no rule set yet", missed: "It was not reeled in in time", strayed: "The player walked too far from the line", stowed: "The tool was put away: {tool}",
   unknown: "The player does not know the recipe", place: "It is made at another station: {station}", trading: "The player is trading",
   tool: "The tool is missing: {tool}", uses: "An item it uses up is missing: {item}", level: "The level is too low: {level}", nothing: "It gave nothing", broke: "The tool broke: {tool}",
-  waiting: "It is too soon to do it again: {time}", unlooted: "The creature has loot left", notyours: "Others killed the creature",
+  waiting: "It is too soon to do it again: {time}", unlooted: "The creature has loot left", notyours: "Others killed the creature", bare: "The spot was used up",
 };
 
 /** What some of them are about at one of the places. */
@@ -52,6 +52,7 @@ export const activitiesTab: Tab = {
     const { data } = page;
     renderGeneral(main, draft, page);
     if (draft.where === "creatures") renderBody(main, draft, page);
+    if (draft.where === "tiles") renderSpots(main, draft, page);
     renderSteps(main, draft, page);
     renderUses(main, draft, page);
     renderEndings(main, draft, page);
@@ -113,6 +114,16 @@ function renderBody(main: HTMLElement, draft: any, page: Page): void {
   fields.appendChild(page.field({ key: "stays", label: "A body stays for it at least", type: "number", min: 0, max: stays / 1000, step: 5, unit: "seconds", hint: "After its loot is taken, or when it had none." }, "body.stays", draft.body));
   fields.appendChild(page.field({ key: "looted", label: "Only once its loot is taken", type: "switch" }, "body.looted", draft.body));
   fields.appendChild(page.field({ key: "goes", label: "The body is gone after a success", type: "switch", hint: "Off: it stays its time, for what else can be done on it." }, "body.goes", draft.body));
+}
+
+/** What only one done on tiles asks. Which tiles is marked in the map editor. */
+function renderSpots(main: HTMLElement, draft: any, page: Page): void {
+  const { rests, around } = page.data.limits.activity;
+  const fields = grid(card(main, "Spots", "Which tiles it is done on is marked in the map editor").body);
+  fields.appendChild(page.field({
+    key: "rests", label: "A used spot stays bare for", type: "number", min: 0, max: rests / 1000, step: 5, unit: "seconds", hint: "Only for the player who used it, and only when it gave something. 0: it is never used up.",
+  }, "spots.rests", draft.spots));
+  fields.appendChild(page.field({ key: "around", label: "With all within", type: "number", min: 0, max: around, step: 8, unit: "px", hint: "So that something drawn with several tiles is used up whole. 0: only that tile." }, "spots.around", draft.spots));
 }
 
 function renderSteps(main: HTMLElement, draft: any, page: Page): void {

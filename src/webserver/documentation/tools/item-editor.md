@@ -75,12 +75,16 @@ An item of type Consumable gets a second card on the General tab, **Using it**. 
 | --- | --- |
 | Restores health | Given at once, up to the most the player can have |
 | Restores stamina | The same for stamina |
+| Effect lasts | How many seconds it gives its stats to who uses it, up to 86400 (a day). The stats are those on the Stats tab. 0 is no effect. |
+| Effect group | Shown when it has an effect. Effects of one group replace each other, and those of different groups add up: with the groups "Elixir" and "Meal", a player has one of each. Capitals do not matter. Empty: only the same item replaces it. |
 | Cannot be used in combat | For food and the like. Players in a fight are told it cannot be used. |
 | Home item | Makes this the item that takes a player to their home inn. See below. |
 
-A consumable has to restore health or stamina, or be the home item. The server refuses to save one that does nothing.
+A consumable has to restore health or stamina, give an effect, or be the home item. The server refuses to save one that does nothing, and one whose effect has no stats.
 
-Using a consumable takes one from the stack and starts a 30 second cooldown that all consumables share. The level requirement on the General tab applies to using it.
+Using a consumable takes one from the stack. One that restores health or stamina starts a 30 second cooldown that all of those share; one that only gives an effect has no cooldown. The level requirement on the General tab applies to using it.
+
+An effect is kept with the character, so it goes on after a logout or a restart, and its time runs meanwhile. A change to the item counts for players who have its effect at their next login or use. The **Death ends item effects** [game setting](#/tools/game-settings) says whether dying takes it away.
 
 :::note The home item
 One item is the home item. Using it starts a 10 second cast that any damage or movement breaks, takes the player to the inn they set as their home, and then cannot be used again for 1 hour. It is never used up, and players cannot delete, trade or sell it.

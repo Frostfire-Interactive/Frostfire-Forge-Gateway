@@ -49,7 +49,9 @@ function look(): void {
   if (self?.username) reportCharacter(String(self.username));
   const at = playerTile(self);
   if (at) {
-    const zone = zoneOrTitle(zones, (window as any).mapData?.title, at.x, at.y);
+    const map = (window as any).mapData;
+    // a building's name is for the minimap: no banner at every door
+    const zone = zoneOrTitle(zones, map?.interior ? null : map?.title, at.x, at.y);
     const text = bannerStep(banner, zone, performance.now(), { fresh });
     fresh = false;
     reportArea(zone ? zone.text || zone.name : null);
