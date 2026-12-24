@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS spells (
   ground_duration INT NULL DEFAULT 0,
   is_thrown TINYINT(1) NULL DEFAULT 0,
   charge_distance INT NULL DEFAULT 0,
-  teleport_behind TINYINT(1) NULL DEFAULT 0
+  teleport_behind TINYINT(1) NULL DEFAULT 0,
+  replaces VARCHAR(255) NULL DEFAULT NULL
 );
 ```
 
@@ -57,10 +58,21 @@ CREATE TABLE IF NOT EXISTS spells (
 | `is_thrown` | number | `1` makes a ground spell arc through the air before it lands |
 | `charge_distance` | number | Pixels the caster dashes toward the target. Makes the spell an instant charge |
 | `teleport_behind` | number | `1` moves the caster behind the target instantly |
+| `replaces` | string | The spell this one is the next rank of, by name, see [Spell ranks](#/engine/spells/spell-ranks) |
 
 :::note The sprite field
 The global `SpellData` type also has a `sprite` field, and the login code passes it through when it is set. The `spells` table created by the setup script has no `sprite` column and the spell editor does not write one.
 :::
+
+### Spell ranks
+
+A spell whose `replaces` names another spell is the next rank of it. The server adds the column at startup when a database does not have it. The rules are in `src/systems/spellranks.ts`:
+
+- A player who knows several ranks has only the highest. Every rank they learned stays in `learned_spells`, so taking the highest away gives back the one below it.
+- Players see every rank under the first rank's name: in the spellbook, on the hotbar and the cast bar, on buffs and debuffs, and on the character creation page. Each rank keeps its own icon and description.
+- All ranks share one cooldown, kept under the first rank's id.
+- A cast request for any rank casts the highest one the player knows. A saved hotbar that holds a higher rank is given the first rank's name at login.
+- Events such as `SPELL_CAST` carry the first rank's name in `spellName`.
 
 ### Limits the spell editor enforces
 

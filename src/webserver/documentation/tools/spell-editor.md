@@ -61,9 +61,10 @@ The **In plain words** card stays beside the form on every tab. It shows the ico
 | Icon | Picked from the sprites the asset server has. Shown in the spell book and on the hotbar. The projectile that flies is the asset server's icon of the same name. |
 | Type | A category label. `spell` is the only value the game knows. |
 | Description | Tooltip text in the spell book. Up to 255 characters. |
+| Replaces | The spell this one is the next rank of. A player who knows both has only this one, shown under the first rank's name, and all ranks share one cooldown. A spell can have only one next rank. |
 
 :::warning A spell's name cannot be changed
-Players' spell books, hotbars and creatures refer to a spell by its name. Once a spell is saved the Name field is locked. To rename, use Duplicate, give the copy the new name, and delete the old spell when nothing uses it any more.
+Players' spell books, hotbars and creatures refer to a spell by its name. Once a spell is saved the Name field is locked. To rename, use Duplicate, give the copy the new name, and delete the old spell.
 :::
 
 ### Casting
@@ -137,7 +138,7 @@ The card **As it is saved** at the bottom of the tab shows the effects exactly a
 
 ## Plugin spells
 
-Spells registered by a plugin live in memory only. The editor lists them, marks them "Plugin spell" and opens them read-only, with a banner offering "Duplicate it". The copy is a normal database spell you can edit and save. See [Plugins](#/engine/plugins).
+Spells registered by a plugin live in memory only. The editor lists them, marks them "Plugin spell" and opens them read-only, with a banner offering "Duplicate it". Delete takes one out of the running game, but its plugin adds it again when the server next starts. The copy is a normal database spell you can edit and save. See [Plugins](#/engine/plugins).
 
 ## Saving
 
@@ -148,13 +149,20 @@ The window checks each field with the server's own rules before sending, so most
 | Open, reload | `SPELL_EDITOR_LIST` | Sends the rules, icons, particles and spell count |
 | Search | `SPELL_EDITOR_SEARCH` | Returns matching spells |
 | Save | `SPELL_EDITOR_SAVE` | Validates, writes the `spells` row, then refreshes the spell cache |
-| Delete | `SPELL_EDITOR_DELETE` | Deletes the row if nothing uses the spell |
+| Delete | `SPELL_EDITOR_DELETE` | Deletes the row and everything that refers to the spell |
 | Learn | `SPELL_EDITOR_LEARN` | Adds the spell to your own character |
 
 Open and reload are answered with `SPELL_EDITOR_DATA` and a search with `SPELL_EDITOR_RESULTS`. Save, Delete and Learn are answered with `SPELL_EDITOR_RESULT`. After a successful change the server also sends `SPELL_EDITOR_UPDATED` to every other player who may have the editor open, so their lists reload.
 
-:::note A spell in use cannot be deleted
-Delete is refused with "is still in use and was not deleted", followed by what uses it, while any player has learned the spell or anything else refers to it. Remove those uses first.
+:::warning Delete always goes through
+A spell is deleted whatever still uses it, after one confirmation, and it cannot be undone:
+
+- Every player who learned it forgets it, online or not. It leaves their spell book and hotbar at once. A player who knows a lower rank has that one again.
+- Every creature ability that casts it is removed.
+- Every class that teaches it stops teaching it.
+- The rank above it becomes the next rank of the one below it. When the first rank is deleted, the second becomes the first, and the spell shows under its name.
+
+A message says how many players, creatures and classes had it.
 :::
 
 ## Tips

@@ -72,6 +72,8 @@ Some spells can be cast while moving. Others need you to stand still.
 
 After a spell is used, it goes on cooldown and its slot is dimmed until it is ready again. Cooldowns are shown both on the hotbar and in the spellbook.
 
+Some spells grow as you level. The stronger version takes the place of the one you had, in your spellbook and on your hotbar, so there is nothing to swap.
+
 ### Friendly spells
 
 Heals and other helpful spells only work on you and your party members. If you cast one while an enemy or a stranger is targeted, it lands on you instead of failing.

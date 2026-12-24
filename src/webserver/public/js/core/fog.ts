@@ -51,10 +51,10 @@ function driftOf(direction: string | null): [number, number] {
 }
 
 const layers = (isMobileDevice
-  ? [{ size: 160, scale: 4, parallax: 0.9, alpha: 0.45, speed: 0.6 }]
+  ? [{ size: 160, scale: 4, alpha: 0.45, speed: 0.6 }]
   : [
-    { size: 256, scale: 4.5, parallax: 0.7, alpha: 0.4, speed: 0.35 },
-    { size: 384, scale: 2.4, parallax: 1, alpha: 0.28, speed: 0.6 },
+    { size: 256, scale: 4.5, alpha: 0.4, speed: 0.35 },
+    { size: 384, scale: 2.4, alpha: 0.28, speed: 0.6 },
   ]).map((layer) => ({ ...layer, cloud: null as HTMLCanvasElement | null, x: Math.random() * 1e4, y: Math.random() * 1e4 }));
 
 // paler where thicker
@@ -114,8 +114,8 @@ export function drawFog(ctx: CanvasRenderingContext2D, f: FogFrame): number {
     const periodX = layer.size * scaleX, periodY = layer.size * scaleY;
     layer.x = wrap(layer.x + dx * pace * layer.speed * seconds, periodX);
     layer.y = wrap(layer.y + dy * pace * layer.speed * seconds, periodY);
-    const ox = wrap(layer.x - f.cameraX * layer.parallax, periodX);
-    const oy = wrap(layer.y - f.cameraY * layer.parallax, periodY);
+    const ox = wrap(layer.x - f.cameraX, periodX);
+    const oy = wrap(layer.y - f.cameraY, periodY);
     pattern.setTransform(new DOMMatrix().translate(ox, oy).scale(scaleX, scaleY));
     ctx.globalAlpha = Math.min(1, layer.alpha * CLOUD_ALPHA * thick);
     ctx.fillStyle = pattern;

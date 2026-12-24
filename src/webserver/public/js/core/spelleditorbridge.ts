@@ -220,7 +220,15 @@ class SpellEditorBridge {
     }
     this.total = Math.max(0, this.total - 1);
     this.shell.setCount(this.total);
-    toast(`Deleted ${msg.name ?? asked}.`);
+    const was = msg.deleted ?? {};
+    const some = (n: unknown, one: string, many: string) => (Number(n) > 0 ? [`${Number(n)} ${Number(n) === 1 ? one : many}`] : []);
+    toast([
+      `Deleted ${msg.name ?? asked}.`,
+      ...some(was.players, "player forgot it.", "players forgot it."),
+      ...some(was.creatures, "creature no longer casts it.", "creatures no longer cast it."),
+      ...some(was.classes, "class no longer teaches it.", "classes no longer teach it."),
+      ...(was.plugin ? ["Its plugin adds it again when the server next starts."] : []),
+    ].join("\n"));
     this.runSearch();
   }
 
@@ -408,6 +416,12 @@ class SpellEditorBridge {
     return options;
   }
 
+  /** The spells this one can be the next rank of. */
+  private rankOptions(): AssetOption[] {
+    const others: any[] = (this.data.spellNames ?? []).filter((s: any) => s.name !== this.originalName);
+    return [{ value: "", label: "None" }, ...others.map((s) => ({ value: s.name, label: s.name, image: this.iconFor(s.icon) }))];
+  }
+
   private typeOptions(): Array<{ value: string; label: string }> {
     const types: string[] = this.data.types?.length ? this.data.types : ["spell"];
     const options = types.map((t) => ({ value: t, label: t }));
@@ -440,7 +454,7 @@ class SpellEditorBridge {
     return {
       name: "new_spell", damage: 10, mana: 5, range: 600, type: "spell", cast_time: 2, cooldown: 5, can_move: 0,
       description: "", icon: "", effects: [], particles: null, aoe_radius: 0, ground_aoe: 0, ground_duration: 0,
-      is_thrown: 0, charge_distance: 0, teleport_behind: 0,
+      is_thrown: 0, charge_distance: 0, teleport_behind: 0, replaces: null,
     };
   }
 
@@ -502,8 +516,7 @@ class SpellEditorBridge {
         tags: spell.plugin ? [tag("Plugin", "muted", "plug")] : [],
         actions: [
           { icon: "copy", label: `Duplicate ${spell.name}`, onClick: () => void this.duplicate(spell) },
-          // Plugin spells live in memory only: there is nothing to delete.
-          ...(spell.plugin ? [] : [{ icon: "trash" as const, label: `Delete ${spell.name}`, danger: true, onClick: () => void this.deleteEntry(spell) }]),
+          { icon: "trash", label: `Delete ${spell.name}`, danger: true, onClick: () => void this.deleteEntry(spell) },
         ],
         onOpen: () => void this.select(spell.name),
       });
@@ -547,18 +560,18 @@ class SpellEditorBridge {
     shell.setActions({
       open: true, dirty: this.dirty && !this.readOnly, extra: [learn],
       busy: this.pending ? (this.pending.kind === "save" ? "save" : deleting ? "delete" : "other") : null,
-      canSave: !this.readOnly, canDuplicate: saved, canDelete: saved && !this.readOnly,
+      canSave: !this.readOnly, canDuplicate: saved, canDelete: saved,
       why: {
         save: "A plugin spell cannot be saved here",
         duplicate: "Save it first, then it can be copied",
-        delete: this.readOnly ? "A plugin spell cannot be deleted here" : "It has not been saved, so there is nothing to delete",
+        delete: "It has not been saved, so there is nothing to delete",
       },
     });
     shell.setTabs(this.tab, this.problemsByTab());
     shell.setBanner(this.readOnly
       ? {
           tone: "info", icon: "plug",
-          text: "This spell comes from a plugin, so it cannot be changed or deleted here. Duplicate it to make a copy of your own that can be edited and saved.",
+          text: "This spell comes from a plugin, so it cannot be changed here. Duplicate it to make a copy of your own that can be edited and saved.",
           action: { label: "Duplicate it", onClick: () => void this.duplicate(this.openRow()) },
         }
       : null);
@@ -634,6 +647,14 @@ class SpellEditorBridge {
         hint: `Tooltip text in the spell book. Up to ${this.data.limits?.description ?? 255} characters.`,
       },
       this.draft, "description"
+    ));
+
+    spell.appendChild(this.field(
+      {
+        key: "replaces", label: "Replaces", type: "asset", fallback: "wand", assets: () => this.rankOptions(),
+        hint: "The spell this one is the next rank of. A player who knows both has only this one, under the first rank's name, and all ranks share one cooldown.",
+      },
+      this.draft, "replaces"
     ));
 
     const casting = this.section(main, "Casting", "What it costs and what it does on hit");
@@ -898,6 +919,8 @@ class SpellEditorBridge {
     const copy = this.toDraft(spell);
     delete copy.id;
     delete copy.plugin;
+    // (a spell has one next rank, and this copy is not it)
+    copy.replaces = null;
     copy.name = `${copy.name}_copy`;
     this.tab = "general";
     this.open(copy, null, true);
@@ -918,11 +941,15 @@ class SpellEditorBridge {
     this.beginRequest("save", "SPELL_EDITOR_SAVE", { ...this.draft, effects: this.cleanEffects(), originalName: this.originalName }, String(this.draft.name ?? ""));
   }
 
-  /** Delete a spell, from its list row or the top bar. The server refuses while the spell is still in use. */
+  /** Delete a spell, from its list row or the top bar, whatever still uses it. */
   private async deleteEntry(spell: any): Promise<void> {
     const name = String(spell?.name ?? "");
     if (!name || this.pending) return;
-    const agreed = await this.shell.confirmDelete(name, ["This cannot be undone.", "A spell that a player still knows or a creature still casts is not deleted: the server says where it is still used."]);
+    const agreed = await this.shell.confirmDelete(name, [
+      "This cannot be undone. It is deleted whatever still uses it.",
+      "Every player who learned it forgets it, every creature that casts it loses that ability, and no class teaches it any more.",
+      ...(spell?.plugin ? ["This spell comes from a plugin, which adds it again when the server next starts. Remove it from the plugin to be rid of it."] : []),
+    ]);
     if (!agreed || this.pending) return;
     this.beginRequest("delete", "SPELL_EDITOR_DELETE", { name }, name);
   }

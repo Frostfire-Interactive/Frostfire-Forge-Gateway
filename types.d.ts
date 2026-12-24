@@ -337,7 +337,8 @@ declare interface PlayerEditorOptions {
   /** Map sizes are in pixels, the unit positions are stored in. */
   maps: Array<{ name: string; width: number; height: number }>;
   mounts: Array<{ name: string; icon: Nullable<string> }>;
-  spells: Array<{ name: string; icon: Nullable<string> }>;
+  /** `of` is the first rank of the spell (itself when it has no ranks), `rank` counts from 1. */
+  spells: Array<{ name: string; icon: Nullable<string>; rank: number; of: string }>;
   quests: Array<{ id: number; name: string; level: number }>;
   guilds: Array<{ id: number; name: string; leader: string; members: number }>;
   permissionTypes: string[];

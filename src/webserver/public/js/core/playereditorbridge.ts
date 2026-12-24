@@ -908,9 +908,12 @@ class PlayerEditorBridge {
     }
 
     const spells = this.section(pair, "spells", "Spells");
-    const spellIcon = (spell: string) => this.iconUrl(options.spells.find((known) => known.name === spell)?.icon, "sprite");
+    const spellOf = (name: string) => options.spells.find((known) => known.name === name);
+    const ranked = new Set(options.spells.filter((spell) => spell.rank > 1).map((spell) => spell.of));
+    // The rank they have of each spell: only a higher one can be taught.
+    const ranksHad = new Map(s.spells.map((name) => [spellOf(name)?.of ?? name, spellOf(name)?.rank ?? 1]));
     const spellChoices: AssetOption[] = options.spells
-      .filter((spell) => !s.spells.includes(spell.name))
+      .filter((spell) => spell.rank > (ranksHad.get(spell.of) ?? 0))
       .map((spell) => ({ value: spell.name, label: spell.name, image: this.iconUrl(spell.icon, "sprite") }));
     const teach = this.action("Teach spell", "spell.learn", () => {
       this.fields.openAssetPicker("Teach a spell", spellChoices, (option) => {
@@ -924,11 +927,13 @@ class PlayerEditorBridge {
       const list = this.rows(spells.body);
       for (const spell of s.spells) {
         const fk = `spell.unlearn:${spell}`;
-        this.row(list, thumb(spellIcon(spell), { size: "lg", fallback: "wand" }), spell, "", [
-          this.removeButton(`Unlearn ${spell}`, fk, () => {
-            this.act("spell.unlearn", { spell }, { fk, done: `${name} no longer knows ${spell}.` });
+        const known = spellOf(spell);
+        const title = known?.of ?? spell;
+        this.row(list, thumb(this.iconUrl(known?.icon, "sprite"), { size: "lg", fallback: "wand" }), title, known && ranked.has(known.of) ? `Rank ${known.rank}` : "", [
+          this.removeButton(`Unlearn ${title}`, fk, () => {
+            this.act("spell.unlearn", { spell }, { fk, done: `${name} no longer knows ${title}.` });
           }),
-        ]);
+        ], known ? [] : [tag("No longer exists", "warning")]);
       }
     }
   }

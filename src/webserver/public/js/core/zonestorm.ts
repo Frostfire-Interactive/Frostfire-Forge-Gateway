@@ -168,10 +168,10 @@ export function makeZoneStorm(look: ZoneStormLook): (ctx: CanvasRenderingContext
   let fresh = true, wasWanted = false;
   let gust = 0;
   const billows = (isMobileDevice
-    ? [{ size: 160, scale: 4, parallax: 0.9, alpha: 0.45, speed: 0.6 }]
+    ? [{ size: 160, scale: 4, alpha: 0.45, speed: 0.6 }]
     : [
-      { size: 256, scale: 4.5, parallax: 0.7, alpha: 0.4, speed: 0.35 },
-      { size: 384, scale: 2.4, parallax: 1, alpha: 0.28, speed: 0.6 },
+      { size: 256, scale: 4.5, alpha: 0.4, speed: 0.35 },
+      { size: 384, scale: 2.4, alpha: 0.28, speed: 0.6 },
     ]).map((layer) => ({ ...layer, cloud: null as HTMLCanvasElement | null, x: 0, y: 0 }));
   /** How much longer a billow is along the wind than across it. */
   const STRETCH = 1.35;
@@ -286,7 +286,7 @@ export function makeZoneStorm(look: ZoneStormLook): (ctx: CanvasRenderingContext
     const falling = Math.min(1, Math.max(0, f.fall ?? 0));
     const fall = look.fall * falling;
 
-    // The camera's move since the last frame: what blows past moves against it, the nearest the most.
+    // The camera's move since the last frame: the motes move against it, so they stay where they are over the ground.
     const moveX = Number.isNaN(lastCameraX) ? 0 : f.cameraX - lastCameraX;
     const moveY = Number.isNaN(lastCameraY) ? 0 : f.cameraY - lastCameraY;
     lastCameraX = f.cameraX;
@@ -316,8 +316,8 @@ export function makeZoneStorm(look: ZoneStormLook): (ctx: CanvasRenderingContext
       const scaleX = layer.scale * STRETCH, periodX = layer.size * scaleX, periodY = layer.size * layer.scale;
       layer.x = wrap(layer.x + cos * pace * layer.speed * seconds, periodX);
       layer.y = wrap(layer.y + fall * layer.speed * seconds, periodY);
-      const ox = wrap(layer.x - f.cameraX * layer.parallax, periodX);
-      const oy = wrap(layer.y - f.cameraY * layer.parallax, periodY);
+      const ox = wrap(layer.x - f.cameraX, periodX);
+      const oy = wrap(layer.y - f.cameraY, periodY);
       pattern.setTransform(new DOMMatrix().translate(ox, oy).scale(scaleX, layer.scale));
       ctx.globalAlpha = Math.min(1, layer.alpha * look.billowAlpha * Math.min(1, thick * 1.5));
       ctx.fillStyle = pattern;
@@ -349,8 +349,11 @@ export function makeZoneStorm(look: ZoneStormLook): (ctx: CanvasRenderingContext
           if (look.swirl) m.across = m.across * pull + jolt() * push * 0.8;
           const run = Math.max(0, pace * look.drift * m.pace + m.along) * seconds;
           // along the wind (and, when it falls or swirls, down and about); the camera's move shifts them against it
-          m.x += cos * run - moveX * (0.4 + m.depth * 0.6);
-          m.y += (fall * m.pace + m.across) * seconds - moveY * (0.4 + m.depth * 0.6);
+          m.x += cos * run - moveX;
+          m.y += (fall * m.pace + m.across) * seconds - moveY;
+          // (one the camera left behind above or below comes in on the other side, so no strip of the view is without them)
+          if (moveY > 0 && m.y < -60) m.y += height + 120;
+          else if (moveY < 0 && m.y > height + 60) m.y -= height + 120;
           if (m.x < -60 || m.x > width + 60 || m.y < -60 || m.y > height + 60) {
             reset(m, width, height, false, cos, falling > 0);
             continue;
