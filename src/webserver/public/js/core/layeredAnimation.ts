@@ -47,7 +47,7 @@ async function fetchSpriteSheetTemplate(templateUrl: string): Promise<any> {
 }
 
 // Helper to convert SpriteUrl to SpriteSheetTemplate
-async function resolveSpriteUrl(spriteUrl: any): Promise<any> {
+export async function resolveSpriteUrl(spriteUrl: any): Promise<any> {
   // If it's already a template, return it
   if (spriteUrl.frameWidth) {
     return spriteUrl;
@@ -166,7 +166,7 @@ const BELT_Z = 5.5;
 const CAPE_Z = -0.5;
 
 /** A character's layers with the off hand item riding on the weapon layer, for every pass that advances or switches frames. */
-function withCompanions(layers: Array<AnimationLayer | null | undefined>): AnimationLayer[] {
+export function withCompanions(layers: Array<AnimationLayer | null | undefined>): AnimationLayer[] {
   const out: AnimationLayer[] = [];
   for (const layer of layers) {
     if (!layer) continue;
@@ -462,11 +462,12 @@ async function createAnimationLayer(
   return layer as AnimationLayer;
 }
 
+/** `now`: the time on the layers' own clock, for a preview that is paused, stepped or slowed. */
 export function updateLayeredAnimation(
   layeredAnim: LayeredAnimation,
-  deltaTime: number
+  deltaTime: number,
+  now: number = performance.now()
 ): void {
-  const now = performance.now();
   const layers = withCompanions(Object.values(layeredAnim.layers));
 
   if (layers.length === 0) return;

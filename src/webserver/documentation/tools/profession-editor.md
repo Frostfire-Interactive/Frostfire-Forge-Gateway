@@ -283,6 +283,17 @@ Only for an activity on dead creatures. Which creatures is in its [rule sets](#/
 
 When two players work on the same body, the first to finish gets it and the other is told so.
 
+### Spots on tiles
+
+Only for an activity on tiles. Which tiles is marked in the [Map Editor](#/tools/map-editor/activities-tab).
+
+| Field | What it is |
+| --- | --- |
+| **A used spot stays bare for** | 0 to 86400 seconds, 0 at first. How long a player has to wait before the same spot gives something again. 0: it is never used up, as with water. |
+| **With all within** | 0 to 4096 px around the tile that was used. Everything marked for the same activity there is bare with it, so that something drawn with several tiles is used up whole. 0: only that tile. |
+
+A spot is bare only for the player who used it, and only when the try gave something. Others can still use it. The map does not change: a player who tries is told that nothing is left. The server remembers spots by the player's name until it restarts, also over a new login.
+
 ### Steps
 
 What the player goes through, 1 to 8 of them, one after the other. There are three kinds: a **cast bar**, a **timing bar**, and on tiles a **line and reel**. This is the cast bar:
@@ -446,6 +457,8 @@ An activity done anywhere has a button on its profession's page in the professio
 
 Players click or tap a marked tile within the activity's reach. They are told what is missing, or the steps begin. When a tile is marked for several activities, the tool decides: the one whose tool the player has, and whose profession, skill and level they meet, is done. When more than one is left, a small menu asks which.
 
+A spot that gave something can be bare for that player for a while: see [Spots on tiles](#/tools/profession-editor/spots-on-tiles).
+
 What a try gives is settled when it begins, and written when its steps are done. On a line, it is settled again after each bite that got away. There has to be room in the bags for it both times.
 
 :::note Fishing before activities
@@ -500,7 +513,7 @@ Activities, rule sets and areas show what is wrong under each field.
 
 | When | Message |
 | --- | --- |
-| Made | "You made 2 Iron Bar." |
+| Made | Nothing: what is made is shown in the loot list. Write a success message in the activity to say something too |
 | Skill gained | "Your skill in Blacksmithing is now 51." |
 | Too far from a station of that kind | "You are too far from a Forge." |
 | No profession, or not enough skill | "You need Blacksmithing for that." or "You need 50 Blacksmithing for that." |

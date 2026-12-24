@@ -135,7 +135,7 @@ Every node name found in the engine source, and where it is checked.
 | `tools.npc_editor` | `/npceditor`, listing particles for the NPC editor | Yes |
 | `tools.particle_editor` | `/particleeditor`, listing particles | Yes |
 | `tools.creature_editor` | `/creatureeditor` and every creature editor packet | Yes |
-| `tools.item_editor` | `/itemeditor` and every item editor packet | Yes |
+| `tools.item_editor` | `/itemeditor`, `/itempreview` and every item editor packet | Yes |
 | `tools.mount_editor` | `/mounteditor` and every mount editor packet | Yes |
 | `tools.cutscene_editor` | `/cutsceneeditor`, `/cutscene` and every cutscene editor packet | Yes |
 | `tools.spell_editor` | `/spelleditor` and every spell editor packet | Yes |

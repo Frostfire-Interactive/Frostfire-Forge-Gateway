@@ -15,6 +15,7 @@ export const BRANDED_PAGES: ReadonlySet<string> = new Set([
   "/npc-editor",
   "/creature-editor",
   "/item-editor",
+  "/item-preview",
   "/mount-editor",
   "/game-settings",
   "/cutscene-editor",

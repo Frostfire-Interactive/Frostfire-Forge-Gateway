@@ -13,6 +13,7 @@ import { drawMapPin, pinLift, PIN_RADIUS } from "./mappin.js";
 import { drawMapSwirl, SWIRL_RADIUS } from "./mapswirl.js";
 import { markerAt, markerPinColor, markersOfKind } from "./mapmarkers.js";
 import { zoneOrTitle, zonesList } from "./zonelogic.js";
+import { fittedSize } from "./fittext.js";
 import { inPartyOf } from "./partytarget.js";
 import { hasName } from "./names.js";
 import { heldToRim, minimapView } from "./minimapview.js";
@@ -52,6 +53,15 @@ let minimapLocationEl: HTMLDivElement;
 let bufferCanvas: HTMLCanvasElement;
 let bufferCtx: CanvasRenderingContext2D;
 
+/** Makes the place's name small enough for its plaque: measured only when the name or the window changes. */
+function fitLocation(): void {
+  const el = minimapLocationEl;
+  if (!el) return;
+  el.style.fontSize = "";
+  const size = fittedSize(parseFloat(getComputedStyle(el).fontSize), el.clientWidth, el.scrollWidth);
+  if (size !== null) el.style.fontSize = `${size}px`;
+}
+
 function createMinimap() {
   minimapContainer = document.createElement("div");
   minimapContainer.id = "minimap-container";
@@ -73,6 +83,9 @@ function createMinimap() {
   minimapLocationEl.id = "minimap-location";
   minimapLocationEl.className = "ui";
   minimapContainer.appendChild(minimapLocationEl);
+  window.addEventListener("resize", fitLocation);
+  // the font may come after the first name
+  void document.fonts?.ready.then(fitLocation);
 
   // Mobile draws the map into its own #minimap-map canvas (no buffer).
   if (!MOBILE_RENDERER) {
@@ -148,7 +161,10 @@ function renderMinimap() {
     const zone = at ? zoneOrTitle(zonesList(window.mapData.zones), (window.mapData as any).title, at.x / (window.mapData.tilewidth || 16), at.y / (window.mapData.tileheight || 16)) : null;
     const rawName = (window.mapData?.name || "").replace(/\.json$/i, "");
     const displayName = zone?.name || rawName.charAt(0).toUpperCase() + rawName.slice(1);
-    if (minimapLocationEl.textContent !== displayName) minimapLocationEl.textContent = displayName;
+    if (minimapLocationEl.textContent !== displayName) {
+      minimapLocationEl.textContent = displayName;
+      fitLocation();
+    }
   }
 
   const playerX = currentPlayer.renderPosition?.x ?? currentPlayer.position.x;

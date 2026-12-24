@@ -58,6 +58,13 @@ function templatesFromLiveAnim(live: any): any | null {
   };
 }
 
+/** The own player's body and head as the game draws them, for the item preview. */
+export function ownCharacter(): { bodySprite: any; headSprite: any } {
+  const me = findPlayer(String(cachedPlayerId));
+  const look = me?.spriteData?.bodySprite ? me.spriteData : templatesFromLiveAnim(me?.layeredAnimation);
+  return { bodySprite: look?.bodySprite ?? null, headSprite: look?.headSprite ?? null };
+}
+
 async function rebuild(spriteData: any, key: any): Promise<void> {
   const token = ++buildToken;
   try {

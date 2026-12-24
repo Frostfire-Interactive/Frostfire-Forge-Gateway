@@ -77,6 +77,7 @@ Most commands take `<username | id>`. A value that is not a number is matched ag
 | `/particleeditor` | `/pe` | `tools.particle_editor` or `tools.*` | Opens the particle editor |
 | `/npceditor` | `/ne` | `tools.npc_editor` or `tools.*` | Opens the NPC editor |
 | `/itemeditor` | `/ie` | admin role, `tools.item_editor`, `tools.*` or `server.*` | Opens the item editor |
+| `/itempreview` | `/ip` | the item editor's | Opens the item preview. The client opens it itself |
 | `/mounteditor` | `/me` | admin role, `tools.mount_editor`, `tools.*`, `server.admin` or `server.*` | Opens the mount editor |
 | `/cutsceneeditor` | `/cse` | admin role, `tools.cutscene_editor`, `tools.*`, `server.admin` or `server.*` | Opens the cutscene editor |
 | `/cutscene <play \| stop \| list \| reset> ...` | none | admin role, `tools.cutscene_editor`, `tools.*`, `server.admin` or `server.*` | Plays, stops, lists and resets cutscenes |
@@ -233,7 +234,7 @@ Ends every cooldown a player is waiting on, at once. It acts on yourself when no
 |----------|------------------|
 | Spell cooldowns | In memory |
 | The spell lockout after an interrupt | In memory |
-| The 30 seconds all consumables share | In memory |
+| The wait all consumables share (30 seconds unless changed) | In memory |
 | The home item's hour | `player_home.used_at` in the database |
 | The dungeon entries used in the last hour | `dungeon_characters` (`window_start`, `used`) in the database. The player has all 10 entries again. |
 
@@ -535,6 +536,7 @@ These commands only tell the client to open a window. Each editor checks permiss
 | `/particleeditor` | `/pe` | `tools.particle_editor` or `tools.*` | [Particle editor](#/tools/particle-editor) |
 | `/npceditor` | `/ne` | `tools.npc_editor` or `tools.*` | [NPC editor](#/tools/npc-editor) |
 | `/itemeditor` | `/ie` | Admin role, `tools.item_editor`, `tools.*` or `server.*` | [Item editor](#/tools/item-editor) |
+| `/itempreview` | `/ip` | The item editor's | [Item preview](#/tools/item-preview) |
 | `/mounteditor` | `/me` | Admin role, `tools.mount_editor`, `tools.*`, `server.admin` or `server.*` | [Mount editor](#/tools/mount-editor) |
 | `/cutsceneeditor` | `/cse` | Admin role, `tools.cutscene_editor`, `tools.*`, `server.admin` or `server.*` | [Cutscene editor](#/tools/cutscene-editor) |
 | `/spelleditor` | `/se` | Admin role, `tools.spell_editor`, `tools.*`, `server.admin` or `server.*` | [Spell editor](#/tools/spell-editor) |

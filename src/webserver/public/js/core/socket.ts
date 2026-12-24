@@ -3552,10 +3552,12 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "ITEM_EDITOR_DATA": {
       import("./itemeditor.js").then((m) => m.default.onData(data));
+      import("./itempreview.js").then((m) => m.default.onData(data));
       break;
     }
     case "ITEM_EDITOR_RESULTS": {
       import("./itemeditor.js").then((m) => m.default.onResults(data));
+      import("./itempreview.js").then((m) => m.default.onResults(data));
       break;
     }
     case "ITEM_EDITOR_RESULT": {
@@ -3564,6 +3566,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "ITEM_EDITOR_UPDATED": {
       import("./itemeditor.js").then((m) => m.default.onUpdated(data));
+      import("./itempreview.js").then((m) => m.default.onUpdated(data));
       break;
     }
     case "TOGGLE_MOUNT_EDITOR": {
@@ -6078,7 +6081,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       break;
     }
     case "NOTIFY": {
-      showNotification(data.message, true, false);
+      showNotification(data.message, true, false, undefined, typeof data.about === "string" ? data.about : null);
       break;
     }
     case "WHISPER": {

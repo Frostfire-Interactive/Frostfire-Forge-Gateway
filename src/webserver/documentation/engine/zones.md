@@ -98,7 +98,15 @@ Four times a second the client works out the player's position in tiles and:
 
 A change of music crossfades over 5 seconds: the old track fades out to silence while the new one fades in from silence, from the start of its file. A track loops over its whole file: its last sample runs straight into its first, so music made to loop keeps its beat. Both fades are slow at the quiet end, so the music comes in and goes out gently. Walking back into a zone while its music is still fading out brings that music back up from where it is. The level follows the Music slider and the Muted box of the pause menu, and the music is silent during a cutscene. Leaving every zone with music fades the music out.
 
-The minimap's bottom label shows the name of the zone the player is in (the smallest one there), or the map's name outside every zone. The world map (M) draws every zone's border with its name inside it, at the point of the zone farthest from its edges, so a name stays out of a notch. Borders are drawn under the houses, caves, warps and tornadoes, and names over them. The zone under the mouse is lit with a brighter tint.
+The minimap's bottom label shows the name of the zone the player is in (the smallest one there), or the map's title outside every zone, or the name of its file when it has none. A name too long for the label is written smaller.
+
+### Map titles
+
+A map with no zones, such as the inside of a house, can have a title of its own: a custom property `title` of type string on the map in Tiled (**Map > Map Properties**). The engine sends it as `title` in the `LOAD_MAP` metadata. A dungeon goes by the name it has in the [Dungeon Tool](#/tools/dungeon-tool) instead.
+
+A title is shown on the minimap and, on entry, as a zone's text is. A map with the bool property `interior` shows it on the minimap only, so there is no text at every door. The World Map Editor lists a map by its title too.
+
+The world map (M) draws every zone's border with its name inside it, at the point of the zone farthest from its edges, so a name stays out of a notch. Borders are drawn under the houses, caves, warps and tornadoes, and names over them. The zone under the mouse is lit with a brighter tint.
 
 ## Editing
 

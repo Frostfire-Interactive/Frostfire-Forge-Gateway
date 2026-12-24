@@ -10,6 +10,13 @@ export interface StaffTool {
   command: string;
   /** Tools of one group stand together on the bar, with a line between groups. */
   group: "admin" | "world" | "content" | "effects";
+  /**
+   * A tool the client opens itself, which the server does not list: it is there for whoever may open the tool named here,
+   * and is fed by that tool's packets, on each of which the server checks the permission.
+   */
+  needs?: string;
+  /** The other name of the command of such a tool, as a command of the server has a long and a short one. */
+  alias?: string;
 }
 
 /** Every tool, in the order the bar shows them. */
@@ -26,6 +33,7 @@ export const STAFF_TOOLS: readonly StaffTool[] = [
   { id: "npc_editor", name: "NPC Editor", icon: "megaphone", command: "/ne", group: "content" },
   { id: "creature_editor", name: "Creature Editor", icon: "target", command: "/ce", group: "content" },
   { id: "item_editor", name: "Item Editor", icon: "box", command: "/ie", group: "content" },
+  { id: "item_preview", name: "Item Preview", icon: "eye", command: "/ip", alias: "/itempreview", needs: "item_editor", group: "content" },
   { id: "loot_editor", name: "Loot Editor", icon: "bag", command: "/le", group: "content" },
   { id: "spell_editor", name: "Spell Editor", icon: "wand", command: "/se", group: "content" },
   { id: "class_editor", name: "Class Editor", icon: "sword", command: "/cle", group: "content" },
@@ -38,6 +46,19 @@ export const STAFF_TOOLS: readonly StaffTool[] = [
 
 /** The ids of the tools the server last said this player may open (STAFF_TOOLS). */
 let allowedTools = new Set<string>();
+
+/** The ids the server sent, with the tools the client opens itself for whoever may open the tool they need. */
+export function withClientTools(ids: unknown): string[] {
+  const sent = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  return [...sent, ...STAFF_TOOLS.filter((tool) => tool.needs && sent.includes(tool.needs)).map((tool) => tool.id)];
+}
+
+/** The id of the tool a chat command opens in the client, or null for a command that goes to the server. */
+export function clientToolOf(command: string): string | null {
+  const typed = command.trim().toLowerCase();
+  const tool = STAFF_TOOLS.find((t) => t.needs && (t.command === typed || t.alias === typed));
+  return tool && allowedTools.has(tool.id) ? tool.id : null;
+}
 
 /** Keeps the ids the server sent in STAFF_TOOLS; anything that is not a list of ids allows none. */
 export function setAllowedStaffTools(ids: unknown): void {

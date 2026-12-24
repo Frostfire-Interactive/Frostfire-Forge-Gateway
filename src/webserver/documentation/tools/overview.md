@@ -25,6 +25,7 @@ Frostfire Forge ships its content tools inside the game client. An admin logs in
 | [NPC Editor](#/tools/npc-editor) | `/ne` or `/npceditor` | `/npc-editor` | `tools.npc_editor` or `tools.*` |
 | [Creature Editor](#/tools/creature-editor) | `/ce` or `/creatureeditor` | `/creature-editor` | Admin role, `tools.creature_editor`, `tools.*` or `server.*` |
 | [Item Editor](#/tools/item-editor) | `/ie` or `/itemeditor` | `/item-editor` | Admin role, `tools.item_editor`, `tools.*` or `server.*` |
+| [Item Preview](#/tools/item-preview) | `/ip` or `/itempreview` | `/item-preview` | The same as the Item Editor |
 | [Mount Editor](#/tools/mount-editor) | `/me` or `/mounteditor` | `/mount-editor` | Admin role, `tools.mount_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Game Settings](#/tools/game-settings) | `/gs` or `/gamesettings` | `/game-settings` | Admin role, `tools.gamesettings`, `tools.*`, `server.admin` or `server.*` |
 | [Cutscene Editor](#/tools/cutscene-editor) | `/cse` or `/cutsceneeditor` | `/cutscene-editor` | Admin role, `tools.cutscene_editor`, `tools.*`, `server.admin` or `server.*` |
@@ -44,7 +45,7 @@ The engine README lists a single `tools.<name>` permission per editor. The table
 
 ## How the tool windows work
 
-Every tool except the animator follows the same pattern.
+Every tool except the animator follows the same pattern. The item preview differs in one step: the game client opens it itself, for whoever may use the Item Editor, instead of sending its command to the server.
 
 1. You type the command in the game chat. The client sends it to the game server as a `COMMAND` packet.
 2. The server checks your permission. If you may use the tool it answers with a toggle packet such as `TOGGLE_SPELL_EDITOR`. If not, you see "You don't have permission to use this command".

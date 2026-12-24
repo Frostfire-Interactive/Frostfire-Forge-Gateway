@@ -15,7 +15,7 @@ const line = { kind: "line", animation: "cast_*", face: true, bite_from: 3000, b
 const ownTime = { kind: "cast", text: "{recipe}", ms: 1000, recipe_time: true, still: true, animation: "cast_*", face: false };
 const activity = (id: number, name: string, over: Record<string, any> = {}) => ({
   id, name, builtin: null, where: "world", verb: "mine", reach: 100, tool: "none", uses: [], level: 0, peace: true, steps: [step], success: { message: "", tool_chance: 0, wait: 0 }, failure: { message: "", tool_chance: 0, wait: 0 },
-  texts: { gone: "There is nothing there to {verb}." }, body: { looted: true, who: "anyone", stays: 60_000, goes: true }, usual: null, used_by: [], ...over,
+  texts: { gone: "There is nothing there to {verb}." }, body: { looted: true, who: "anyone", stays: 60_000, goes: true }, spots: { rests: 0, around: 0 }, usual: null, used_by: [], ...over,
 });
 const profession = (id: number, name: string, activities: number[], gains: any = GAINS) => ({ id, name, icon: null, description: "", kind: "primary", start_skill: 1, ranks: RANKS, gains, activities, trainers: [], players: 0 });
 const rule = (id: number, name: string, over: Record<string, any> = {}) => ({
@@ -39,7 +39,7 @@ const data: any = {
   creatures: [{ id: 31, name: "Wolf", type: "beast", from: 3, to: 5 }, { id: 32, name: "Old Grizzly", type: "beast", from: 60, to: 60 }, { id: 33, name: "Ghoul", type: "Undead", from: 8, to: 9 }],
   items: ["Copper Ore", "Iron Ore", "Pickaxe", "Iron Pick", "Pebbles"], animations: [{ value: "cast_*", label: "Cast" }, { value: "mine", label: "Mine" }], defaults: { ranks: RANKS, gains: GAINS, areaSize: 32 },
   limits: {
-    activity: { name: 64, verb: 32, text: 200, steps: 2, ms: 600_000, reach: 4096, walk: 4096, uses: 8, quantity: 999, level: 10_000, wait: 604_800_000, stays: 3_600_000, hits: 20, misses: 20 },
+    activity: { name: 64, verb: 32, text: 200, steps: 2, ms: 600_000, reach: 4096, walk: 4096, uses: 8, quantity: 999, level: 10_000, wait: 604_800_000, stays: 3_600_000, rests: 86_400_000, around: 4096, hits: 20, misses: 20 },
     rule: { name: 64, gives: 12, tools: 12, quantity: 999, xp: 1_000_000, chanceMin: 0.01, types: 16, type: 64, creatures: 64, perLevel: 1000 },
     area: { radiusMin: 32, radiusMax: 4096, nodesMax: 200, respawnMax: 86400, coordinateMax: 1_000_000, sizeMin: 8, sizeMax: 128 },
   },
@@ -215,6 +215,16 @@ describe("an activity on tiles or at stations", () => {
     expect(activitySummary(crafting(), data)).toEqual(["The player stands still for the time of the recipe, playing Cast.", "The recipe says what it takes, gives and asks for.", "It cannot be done in combat."]);
     expect(activitySummary({ ...crafting(), steps: [...mine().steps, ...crafting().steps] }, data)[0]).toBe("The player stands still for 3 seconds and the time of the recipe in 2 steps, playing Mine then Cast.");
   });
+});
+
+test("a spot on tiles is used up for as long as it says, edited in seconds", () => {
+  const draft = activityDraft({ ...data.activities[3], where: "tiles", spots: { rests: 300_000, around: 48 } });
+  expect(draft.spots).toEqual({ rests: 300, around: 48 });
+  expect(activityPacket(draft)).toMatchObject({ spots: { rests: 300_000, around: 48 } });
+  expect(activitySummary(draft, data)).toContain("A spot that gave something is bare for that player for 300 seconds, with all of them within 48 px.");
+  expect(activitySummary({ ...draft, spots: { rests: 0, around: 0 } }, data)).toContain("A spot is never used up: the same tile gives again and again.");
+  expect(activityErrors({ ...draft, spots: { rests: 90_000, around: -1 } }, data)).toMatchObject({ "spots.rests": "It can stay bare for 0 to 86400 seconds.", "spots.around": "The distance must be a whole number from 0 to 4096." });
+  expect(textsOf("tiles", draft.steps)).toContain("bare");
 });
 
 describe("a rule set", () => {

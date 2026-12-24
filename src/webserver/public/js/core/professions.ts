@@ -250,7 +250,7 @@ function render(): void {
   const scrolled = popup.querySelector(".craft-list")?.scrollTop ?? 0;
   startsShown = [];
   const other = recipesOf(now?.recipes ?? [], null), free = now?.starts ?? [], any = other.length + free.length > 0;
-  const shown = now?.professions.find((held) => held.id === picked) ?? (picked === OTHER && any ? undefined : now?.professions[0]);
+  const shown = now?.professions.find((held) => held.id === picked) ?? (picked === OTHER && any ? undefined : now && professionGroups(now).flatMap((group) => group.held)[0]);
   picked = shown?.id ?? OTHER;
 
   const close = button("✕", "panel-close", closeProfessions);

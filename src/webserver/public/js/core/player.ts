@@ -12,7 +12,7 @@ import { config } from "../web/global.js";
 import { unzoomAbout, worldZoom } from "./worldzoom.js";
 import { initializeLayeredAnimation, wornExtras } from "./layeredAnimation.js";
 import { getVisibleLayersSorted } from "./layeredAnimation.js";
-import { frameCanvas } from "./layercanvas.js";
+import { drawLayers } from "./layercanvas.js";
 import { formatDuration } from "./tooltip.js";
 import { NUMBER_FONT, TEXT_FONT } from "./fonts.js";
 import { inPartyOf } from "./partytarget.js";
@@ -157,9 +157,9 @@ async function createPlayer(data: any) {
       if (!Array.isArray(this.activeEffects) || this.activeEffects.length === 0) return;
 
       const now = Date.now();
-      // Buffs first, then debuffs. Visual-only effects excluded.
+      // Buffs first, then debuffs. Visual-only effects excluded, and what an item gave: it lasts long, and is in the buff bar.
       const active = this.activeEffects
-        .filter((e: any) => !e.isVisual && e.endTime > now)
+        .filter((e: any) => !e.isVisual && e.kind !== "item" && e.endTime > now)
         .sort((a: any, b: any) => (a.isDebuff ? 1 : 0) - (b.isDebuff ? 1 : 0))
         .slice(0, 10);
       if (active.length === 0) return;
@@ -437,42 +437,7 @@ async function createPlayer(data: any) {
         context.shadowBlur = 6 + 4 * ghostPulse;
       }
 
-      for (const layer of layers) {
-        if (layer.frames.length === 0) continue;
-
-        const frame = layer.frames[layer.currentFrame];
-        if (!frame || !frame.imageElement?.complete) continue;
-
-        const layerCanvas = frameCanvas(frame, ghostTint, () => {
-          const layerCanvas = document.createElement('canvas');
-          layerCanvas.width = frame.width;
-          layerCanvas.height = frame.height;
-          const layerCtx = layerCanvas.getContext('2d');
-
-          if (layerCtx) {
-
-            layerCtx.imageSmoothingEnabled = false;
-            layerCtx.clearRect(0, 0, layerCanvas.width, layerCanvas.height);
-            layerCtx.drawImage(frame.imageElement, 0, 0);
-            if (ghostTint) {
-              layerCtx.save();
-              layerCtx.globalCompositeOperation = 'source-atop';
-              layerCtx.fillStyle = 'rgba(150,195,255,0.55)';
-              layerCtx.fillRect(0, 0, layerCanvas.width, layerCanvas.height);
-              layerCtx.restore();
-            }
-          }
-          return layerCanvas;
-        });
-        const offsetX = frame.offset?.x || 0;
-        const offsetY = frame.offset?.y || 0;
-
-        context.drawImage(
-          layerCanvas,
-          Math.round(this.renderPosition.x - frame.width / 2 + offsetX),
-          Math.round(this.renderPosition.y - frame.height / 2 + offsetY - lift)
-        );
-      }
+      drawLayers(context, layers, this.renderPosition.x, this.renderPosition.y, { ghostTint, lift });
 
       context.restore();
       // The hand over their head.

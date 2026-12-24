@@ -1,6 +1,7 @@
 import { config } from "../web/global.js";
 import Cache from "./cache.js";
 import { teachesRecipe } from "./inventoryrows.js";
+import { effectText } from "./itemeffect.js";
 
 const cache = Cache.getInstance();
 
@@ -8,7 +9,8 @@ const cache = Cache.getInstance();
 export const ITEM_PREFIX = "item:";
 
 type Kind = "consumable" | "home";
-interface Remembered { iconUrl: string | null; home: boolean; quality?: string }
+/** `waits`: it has a clock; an item that only gives an effect has none. */
+interface Remembered { iconUrl: string | null; home: boolean; quality?: string; waits?: boolean }
 
 const lower = (text: unknown) => String(text ?? "").toLowerCase();
 const amount = (value: unknown) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.trunc(Number(value)) : 0);
@@ -37,8 +39,10 @@ export function teleportsHome(item: any): boolean {
 /** Whether using an item does anything. */
 export function isUsable(item: any): boolean {
   if (!item || item.type !== "consumable") return false;
-  return teleportsHome(item) || teachesRecipe(item) || amount(item.restore_health) > 0 || amount(item.restore_stamina) > 0;
+  return teleportsHome(item) || teachesRecipe(item) || restores(item) || effectText(item) !== null;
 }
+
+const restores = (item: any): boolean => amount(item.restore_health) > 0 || amount(item.restore_stamina) > 0;
 
 /** What using an item does, in the words of its tooltip. Nothing for an item with no use. */
 export function useText(item: any): string | null {
@@ -49,7 +53,8 @@ export function useText(item: any): string | null {
     amount(item.restore_health) > 0 ? `${amount(item.restore_health)} health` : "",
     amount(item.restore_stamina) > 0 ? `${amount(item.restore_stamina)} stamina` : "",
   ].filter(Boolean);
-  return `Use: Restores ${parts.join(" and ")}.`;
+  const effect = effectText(item);
+  return `Use: ${[parts.length > 0 ? `Restores ${parts.join(" and ")}.` : "", effect ? `${effect}.` : ""].filter(Boolean).join(" ")}`;
 }
 
 // ------------------------------------------------- items no longer in the bags
@@ -63,10 +68,10 @@ try {
 }
 
 function remember(item: any): void {
-  const next: Remembered = { iconUrl: item.iconUrl || null, home: teleportsHome(item), quality: item.quality };
+  const next: Remembered = { iconUrl: item.iconUrl || null, home: teleportsHome(item), quality: item.quality, waits: waits(item) };
   const key = lower(item.name);
   const before = remembered[key];
-  if (before && before.iconUrl === next.iconUrl && before.home === next.home && before.quality === next.quality) return;
+  if (before && before.iconUrl === next.iconUrl && before.home === next.home && before.quality === next.quality && before.waits === next.waits) return;
   remembered[key] = next;
   try {
     localStorage.setItem(REMEMBERED_KEY, JSON.stringify(remembered));
@@ -82,9 +87,11 @@ export function itemForSlot(slot: HTMLElement): any | null {
   const held = heldItem(name);
   if (held) return held;
   const known = remembered[lower(name)];
-  return known ? { name, type: "consumable", quality: known.quality || "common", iconUrl: known.iconUrl, teleports_home: known.home, quantity: 0 } : null;
+  return known ? { name, type: "consumable", quality: known.quality || "common", iconUrl: known.iconUrl, teleports_home: known.home, waits: known.waits !== false, quantity: 0 } : null;
 }
 
+/** Whether using it starts and minds the wait: one that only gives an effect, or teaches, does not. */
+const waits = (item: any): boolean => (item.waits !== undefined ? !!item.waits : teleportsHome(item) || restores(item));
 const kindOf = (item: any): Kind => (teleportsHome(item) ? "home" : "consumable");
 
 // ------------------------------------------------------------------- cooldowns
@@ -99,11 +106,11 @@ const bagSlots = () => Array.from(document.querySelectorAll("#inventory #grid .s
 function slotsOf(kind: Kind): HTMLDivElement[] {
   const bags = bagSlots().filter((slot) => {
     const item = heldItem(slot.dataset.itemName);
-    return isUsable(item) && kindOf(item) === kind;
+    return isUsable(item) && waits(item) && kindOf(item) === kind;
   });
   const bar = hotbarSlots().filter((slot) => {
     const item = itemForSlot(slot);
-    return !!item && kindOf(item) === kind;
+    return !!item && waits(item) && kindOf(item) === kind;
   });
   return [...bags, ...bar];
 }
@@ -180,7 +187,7 @@ export function clearItemCooldowns(): void {
 /** Whether an item cannot be used yet. */
 function onCooldown(item: any): boolean {
   const cooldown = cooldowns[kindOf(item)];
-  return !!cooldown && performance.now() < cooldown.end;
+  return waits(item) && !!cooldown && performance.now() < cooldown.end;
 }
 
 // ------------------------------------------------------------------------ using

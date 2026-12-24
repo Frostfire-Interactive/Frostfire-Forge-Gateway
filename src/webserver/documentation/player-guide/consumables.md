@@ -4,7 +4,7 @@ description: Use potions and food from your bags or your hotbar to get health an
 order: 62
 ---
 
-Consumables are items you use up, such as potions and food. Using one gives you health, stamina or both straight away.
+Consumables are items you use up, such as potions and food. Using one gives you health, stamina or both straight away. Some make you stronger for a while instead, or as well.
 
 Hover over an item to see what it does. A consumable has a green line that starts with "Use:", for example "Use: Restores 50 health."
 
@@ -16,6 +16,18 @@ There are two ways:
 - **From your hotbar.** Press the slot's number key, or select the slot.
 
 One is taken from the stack each time. The health and stamina are added at once, and never go above your maximum.
+
+## Items that make you stronger for a while
+
+Some items, such as elixirs and hearty meals, raise your stats for a time. Their tooltip says by how much and for how long, for example "Use: +12 Damage for 30 minutes."
+
+- While it lasts, its icon is in the row of effects at the top of the screen, with the time left. Hover over it to see what it gives.
+- Items of one kind replace each other: a second elixir takes the place of the first. An elixir and a meal work together.
+- Using the same item again starts its time anew. It does not add up.
+- The time keeps running while you are logged out.
+- Right-click the icon to end it early.
+
+An item that only does this can be used at any time: it does not wait for the cooldown below, and does not start it.
 
 ## Putting one on your hotbar
 
@@ -31,9 +43,9 @@ To move the slot, hold **Shift** and drag it to another slot. To remove it, hold
 
 ## The cooldown
 
-After you use a consumable you have to wait 30 seconds before you can use another. The wait is shared: using a health potion also holds back your food and every other consumable.
+After you use a consumable that gives back health or stamina you have to wait 30 seconds before you can use another. A developer can change this with the **Wait between consumables** game setting. The wait is shared: using a health potion also holds back your food and everything else that restores.
 
-The clock is drawn over every consumable in your bags and on your hotbar, so you can see when they are ready. Logging out does not clear it.
+The clock is drawn over every item it holds back, in your bags and on your hotbar, so you can see when they are ready. Logging out does not clear it.
 
 The time left is written over the clock:
 
@@ -47,8 +59,8 @@ The time left is written over the clock:
 
 | Message | Why |
 |---------|-----|
-| "You cannot use another item yet." | The 30 second cooldown is still running |
-| "Your health is already full." | Everything the item restores is already at its maximum, so nothing is used up |
+| "You cannot use another item yet." | The cooldown is still running |
+| "Your health is already full." | Everything the item restores is already at its maximum, so nothing is used up. An item that also makes you stronger can still be used. |
 | "... cannot be used in combat." | Some items, usually food, only work out of combat. Their tooltip says "Cannot be used in combat." |
 | "You must be level ... to use ..." | The item has a level requirement |
 | "You cannot use items while dead." | Wait until you are alive again |
