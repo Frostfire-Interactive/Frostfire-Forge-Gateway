@@ -1,4 +1,4 @@
-import { arrowKeys, brandName, button, confirmDialog, count, el, empty, icon, iconButton, num, oneStop, openDialog, pill, screen, segments, setBusy, setIcon, switchControl, toast, tooltip, type IconName } from "./toolkit.js";
+import { arrowKeys, brandLogo, brandName, button, confirmDialog, count, el, empty, icon, iconButton, num, oneStop, openDialog, pill, screen, segments, setBusy, setIcon, switchControl, toast, tooltip, type IconName } from "./toolkit.js";
 import { FieldRenderer, setFieldError } from "./toolfields.js";
 import { drawPrint } from "./footprintdraw.js";
 import { config } from "../web/global.js";
@@ -422,7 +422,7 @@ class TileEditorBridge {
   private buildSide() {
     const brand = el("div", "tl-brand");
     const brandMark = el("span", "tl-brand-mark");
-    brandMark.appendChild(icon("flame", 18));
+    brandMark.appendChild(brandLogo());
     const name = el("span", "tl-brand-words");
     name.append(el("span", "tl-brand-name", brandName()), el("span", "tl-brand-sub", "Map Editor"));
     brand.append(brandMark, name);

@@ -91,6 +91,21 @@ describe("the walk is played at once", () => {
     expect(p.movedWithin(2000, 100)).toBe(false);
   });
 
+  test("the walk ends on the same px at a wall whatever the frame rate, also along it, so the engine's stop moves nothing", () => {
+    for (const from of [100, 101, 102.4, 103]) for (const hz of [30, 60, 75, 144, 240, 500]) for (const direction of ["right", "downright"]) {
+      p = new SelfPredictor();
+      p.start(from, 100, 0);
+      const seq = p.input(direction, 0);
+      let now = 0;
+      while (now < 1300) { now += 1000 / hz; p.advance(1000 / hz, now, walled()); }
+      // The box reaches 12 px to the right: 308 is the last whole px before the wall at 320.
+      expect(p.x).toBe(308);
+      if (direction !== "right") { expect(p.y).toBeGreaterThan(300); continue; }
+      expect(p.answer({ seq, elapsed: 1200, x: 308, y: 100, speed: 180, stopped: true }, now)).toBe("kept");
+      expect(p.drawn(now)).toEqual({ x: 308, y: 100 });
+    }
+  });
+
   test("a diagonal into a wall slides along it", () => {
     p.start(300, 100, 0);
     p.input("downright", 0);
@@ -202,6 +217,48 @@ describe("the engine's answers check the walk", () => {
     expect(p.answer({ seq, elapsed: 300, x: 900, y: 900, speed: 180, stopped: false }, 500)).toBe("snapped");
     expect(p.drawn(500).x).toBeGreaterThan(890);
     expect(p.snaps).toBe(1);
+  });
+
+  test("a walk starts and ends when the key goes down and up, not a frame before or after it", () => {
+    // 60 frames a second, the key down for 40 ms between them: 40 ms of walking, whatever the frames.
+    for (const down of [1, 5, 9, 15]) {
+      p = new SelfPredictor();
+      p.start(100, 100, 0);
+      p.advance(TICK, 0, null);
+      p.input("downright", down);
+      for (let f = 1; f * TICK < down + 40; f++) p.advance(TICK, f * TICK, null);
+      const before = p.at(down)!;
+      expect(before).toEqual({ x: 100, y: 100 });
+      p.input("", down + 40);
+      expect(p.x).toBe(Math.round(100 + 180 * 0.04));
+      expect(p.y).toBe(p.x);
+      p.advance(TICK, down + 60, null);
+      expect(p.x).toBe(Math.round(100 + 180 * 0.04));
+    }
+  });
+
+  test("the engine's whole px on a diagonal do not move the player to and fro", () => {
+    const seq = p.input("downright", 0);
+    let most = 0;
+    for (let now = 10; now <= 2000; now += 10) {
+      p.advance(10, now, null);
+      if (now % 100 !== 0) continue;
+      const x = p.x;
+      // A px or so off on both axes, the other way each time.
+      const off = (now / 100) % 2 ? 1.3 : -1.3;
+      const real = 100 + 0.18 * now;
+      expect(p.answer({ seq, elapsed: now, x: real + off, y: real + off, speed: 180, stopped: false }, now)).toBe("kept");
+      most = Math.max(most, Math.abs(p.x - x));
+    }
+    expect(most).toBeLessThan(0.6);
+  });
+
+  test("a small difference is not folded into a wall the player stands at", () => {
+    const seq = p.input("downright", 0);
+    p.advance(2000, 2000, walled());
+    expect(p.x).toBe(308);
+    p.answer({ seq, elapsed: 2000, x: 310, y: Math.round(p.y), speed: 180, stopped: false }, 2000);
+    expect(p.x).toBe(308);
   });
 
   test("a stop of the newest input stands the player on the engine's point (a wall it knows of, a stun)", () => {
@@ -353,8 +410,8 @@ describe("many turns", () => {
           } else if (server.to !== dir) {
             server.from = server.to;
             server.to = dir;
+            // (the part of a px it carries goes on through the turn, for a client that predicts)
             server.turnAt = now;
-            server.cx = server.cy = 0;
           }
         });
       });

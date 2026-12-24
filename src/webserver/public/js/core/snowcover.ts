@@ -4,7 +4,7 @@
 // snowy already. The server keeps how much has settled on each world (systems/snowsettle.ts in the engine) and sends it
 // with the weather; between its packets the client moves it on by the same rules.
 
-import { inAnyZone } from "./zonelogic.js";
+import { inAnyZone, zoneTiles } from "./zonelogic.js";
 import { groundLayer, hiddenLayer, playerLayer, type LayerCut } from "./groundlayers.js";
 
 export const GID_MASK = 0x1fffffff;
@@ -44,6 +44,8 @@ export function groundCover(level: number): number {
 }
 
 let cover: { level: number; at: number } | null = null;
+/** Whether snow was falling when the snow on the ground was last moved on. */
+let falling = false;
 
 /** The snow settled on the world now, as the server sent it with the weather (`now` in ms, performance.now()). */
 export function seedSnowCover(level: unknown, now: number): void {
@@ -54,8 +56,10 @@ export function seedSnowCover(level: unknown, now: number): void {
 /** The snow on the ground now (`now` in ms), moved on since the last frame by the weather there is. */
 export function snowCoverOn(type: string | null, data: any, now: number): number {
   const was = cover ?? { level: 0, at: now };
-  const level = stepSnowCover(was.level, snowFalling(type, data), data?.temperature, (now - was.at) / 1000);
+  const share = snowFalling(type, data);
+  const level = stepSnowCover(was.level, share, data?.temperature, (now - was.at) / 1000);
   cover = { level, at: now };
+  falling = share > 0;
   return level;
 }
 
@@ -64,9 +68,16 @@ export function groundSnowNow(): number {
   return groundCover(cover?.level ?? 0);
 }
 
+/** Whether there is any snow to work out where it lies for: some shows on the ground, or it is snowing and some will.
+ *  Snow left from a snowfall still shows after it, until it has melted. */
+export function snowAbout(): boolean {
+  return falling || groundSnowNow() > 0;
+}
+
 /** Forget the snow (tests). */
 export function clearSnowCover(): void {
   cover = null;
+  falling = false;
 }
 
 // The tiles snow settles on (the map editor's Snow tab, kept by the server in tile_snow): only these.
@@ -134,12 +145,16 @@ export function snowCells(chunk: any, originX: number, originY: number, gids: Se
   const out = new Uint8Array(w * h);
   if (!gids.size || !w || !h) return out;
   const layers = snowLayers(chunk, cuts);
+  // (all at once: each cell asked for itself took a second in the frame a warp's chunks came in)
+  const zoned = Array.isArray(zones) && zones.length > 0 ? zoneTiles(zones, originX, originY, w, h) : null;
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = y * w + x;
-      const cell = snowCell(layers, i, gids, zones, originX + x, originY + y);
+      // (a cell in a snow zone has no settled snow, and is no bare ground)
+      if (zoned?.[i]) continue;
+      const cell = snowCell(layers, i, gids);
       if (!cell) {
-        if (bares) bares[i] = bareCell(layers, i, gids, zones, originX + x, originY + y);
+        if (bares) bares[i] = bareCell(layers, i, gids);
         continue;
       }
       out[i] = 255;
@@ -166,7 +181,7 @@ function snowLayers(chunk: any, cuts: LayerCut[]): SnowLayer[] {
 
 /** The snow in one cell (index `i` of the chunk, map tile `tx`, `ty`), as snowCells has it: the marked tile it lies on (its
  *  gid, and raw with its flips), and the tile not marked laid over that (0: none), or null where none lies. */
-function snowCell(layers: SnowLayer[], i: number, gids: Set<number>, zones: any[] | null | undefined, tx: number, ty: number): { top: number; raw: number; cover: number } | null {
+function snowCell(layers: SnowLayer[], i: number, gids: Set<number>): { top: number; raw: number; cover: number } | null {
   let top = 0, topRaw = 0, cover = 0;
   for (const l of layers) {
     const raw = l.data[i];
@@ -181,20 +196,17 @@ function snowCell(layers: SnowLayer[], i: number, gids: Set<number>, zones: any[
     if (!cover) cover = raw >>> 0;
   }
   if (!top) return null;
-  if (Array.isArray(zones) && zones.length > 0 && inAnyZone(zones, tx + 0.5, ty + 0.5)) return null;
   return { top, raw: topRaw, cover };
 }
 
 /** The bare ground in a cell with no snow (as snowCell has it): the topmost tile on a layer snow may lie on; 0 where
- *  there is none, a marked tile is there (in a snow zone), or the cell is in a snow zone. */
-function bareCell(layers: SnowLayer[], i: number, gids: Set<number>, zones: any[] | null | undefined, tx: number, ty: number): number {
+ *  there is none or it is a marked tile. */
+function bareCell(layers: SnowLayer[], i: number, gids: Set<number>): number {
   for (const l of layers) {
     if (!l.snows) continue;
     const gid = l.data[i] & GID_MASK;
     if (!gid) continue;
-    if (gids.has(gid)) return 0;
-    if (Array.isArray(zones) && zones.length > 0 && inAnyZone(zones, tx + 0.5, ty + 0.5)) return 0;
-    return gid;
+    return gids.has(gid) ? 0 : gid;
   }
   return 0;
 }
@@ -204,7 +216,8 @@ function bareCell(layers: SnowLayer[], i: number, gids: Set<number>, zones: any[
 export function snowCellAt(chunk: any, originX: number, originY: number, x: number, y: number, gids: Set<number>, cuts: LayerCut[], zones: any[] | null | undefined): { top: number; cover: number } | null {
   const w = Number(chunk?.width) || 0, h = Number(chunk?.height) || 0;
   if (!gids.size || x < 0 || y < 0 || x >= w || y >= h) return null;
-  const cell = snowCell(snowLayers(chunk, cuts), y * w + x, gids, zones, originX + x, originY + y);
+  const zoned = Array.isArray(zones) && zones.length > 0 && inAnyZone(zones, originX + x + 0.5, originY + y + 0.5);
+  const cell = zoned ? null : snowCell(snowLayers(chunk, cuts), y * w + x, gids);
   return cell && { top: cell.top, cover: cell.cover };
 }
 

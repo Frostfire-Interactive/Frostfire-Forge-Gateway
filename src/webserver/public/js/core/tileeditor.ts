@@ -1,7 +1,8 @@
 import { cachedPlayerId, sendRequest } from "./socket.js";
 import { canOpenStaffTool } from "./stafftools.js";
 import Cache from "./cache.js";
-import { canvas, ctx, collisionTilesDebugCheckbox, noPvpDebugCheckbox, shadowsDebugCheckbox } from "./ui.js";
+import { canvas, ctx } from "./ui.js";
+import { clearEditorOverlays, editorOverlays } from "./editoroverlays.js";
 import { ensureChunkForTile, parseChunkKey, clearChunkFromCache } from "./map.js";
 import { invalidateChunk } from "./glmap/index.js";
 import { invalidateChunk as invalidateChunkMobile } from "./glmap-mobile/index.js";
@@ -15,6 +16,7 @@ import { getSnowFootstep, getTileSnow, onTileSnow } from "./snowcover.js";
 import { getTileReflect, onTileReflect } from "./reflection.js";
 import { fillChanges, inBatches } from "./tileeditorfill.js";
 import type { ClientZone } from "./zonelogic.js";
+import { zoneKindColors } from "./gamelooks.js";
 import { buildSaveZones, checkZoneEdit, fillHoles, fitZoneEdit, shiftZones, zoneBox, zoneProblems } from "./tileeditorzones.js";
 import { applyObjectMutation as applyMutationToStore, hitTestOrder, keyLoadedObjects, labelKey, recordPropertyEdit, UnsavedMarks, type ObjectKind, type ObjectMutation as MapObjectMutation } from "./tileeditorobjects.js";
 
@@ -305,13 +307,7 @@ class TileEditor {
 
     await this.restoreLayerSnapshot();
 
-    collisionTilesDebugCheckbox.checked = false;
-    noPvpDebugCheckbox.checked = false;
-
-    const gridCheckbox = document.getElementById('show-grid-checkbox') as HTMLInputElement;
-    if (gridCheckbox) {
-      gridCheckbox.checked = false;
-    }
+    clearEditorOverlays();
   }
 
   private onWindowClosed() {
@@ -331,13 +327,7 @@ class TileEditor {
 
     this.restoreLayerSnapshot();
 
-    collisionTilesDebugCheckbox.checked = false;
-    noPvpDebugCheckbox.checked = false;
-
-    const gridCheckbox = document.getElementById('show-grid-checkbox') as HTMLInputElement;
-    if (gridCheckbox) {
-      gridCheckbox.checked = false;
-    }
+    clearEditorOverlays();
   }
 
   private saveLayerSnapshot() {
@@ -570,10 +560,7 @@ class TileEditor {
           this.closeZoneMap();
           sendRequest({ type: 'EDITOR_CLOSE', data: null });
           this.restoreLayerSnapshot();
-          collisionTilesDebugCheckbox.checked = false;
-          noPvpDebugCheckbox.checked = false;
-          const gc = document.getElementById('show-grid-checkbox') as HTMLInputElement;
-          if (gc) gc.checked = false;
+          clearEditorOverlays();
           break;
         }
       }
@@ -808,11 +795,9 @@ class TileEditor {
     const isNoPvp = lowerName.includes('nopvp') || lowerName.includes('no-pvp');
     const isShadow = lowerName.includes('shadow');
 
-    collisionTilesDebugCheckbox.checked = isCollision;
-
-    noPvpDebugCheckbox.checked = isNoPvp;
-
-    shadowsDebugCheckbox.checked = isShadow;
+    editorOverlays.collision = isCollision;
+    editorOverlays.noPvp = isNoPvp;
+    editorOverlays.shadows = isShadow;
 
     this.sendToEditor({ type: 'layerSelectUpdate', layerName });
   }
@@ -1671,6 +1656,7 @@ class TileEditor {
         },
         assetServerUrl: (window as any).__assetServerUrl || '',
         zones: this.zoneMapZones(),
+        kindColors: zoneKindColors(),
         unsaved: this.unsavedLayers.has('Zones'),
         player: this.zoneMapPlayer()
       });
@@ -1989,10 +1975,7 @@ class TileEditor {
   }
 
   private toggleGrid() {
-    const gridCheckbox = document.getElementById('show-grid-checkbox') as HTMLInputElement;
-    if (gridCheckbox) {
-      gridCheckbox.checked = !gridCheckbox.checked;
-    }
+    editorOverlays.grid = !editorOverlays.grid;
   }
 
   private screenToWorld(screenX: number, screenY: number): { x: number, y: number } {

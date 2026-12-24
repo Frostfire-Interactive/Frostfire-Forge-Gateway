@@ -142,7 +142,7 @@ export default async function loadMap(metadata: any): Promise<boolean> {
     const objectLayers = metadata?.objectLayers || [];
 
     // Check for preloaded chunks from warp preloading
-    const preloadedMapData = (window as any).__preloadedMaps?.[mapName];
+    const preloadedMapData = preloadedMap(mapName, String(mapVersion));
     const preloadedChunks = new Map(preloadedMapData?.loadedChunks || []);
 
     window.mapData = {
@@ -170,13 +170,14 @@ export default async function loadMap(metadata: any): Promise<boolean> {
       dungeonPortals: metadata?.dungeonPortals || null,
       summoningStones: metadata?.summoningStones || null,
       shadowLayerNames: metadata?.shadowLayerNames || null,
-      sections: Array.isArray(metadata?.sections) ? metadata.sections : null,
       // the map's desert zones, when it has them (outlines in tiles): a sandstorm is only drawn inside them (sandstorm.ts)
       deserts: Array.isArray(metadata?.deserts) ? metadata.deserts : null,
       // and its snow zones: a blizzard is only drawn inside them (blizzard.ts)
       snowfields: Array.isArray(metadata?.snowfields) ? metadata.snowfields : null,
       // its named zones (outlines in tiles): the zone text and music of where the player is (areazones.ts)
       zones: Array.isArray(metadata?.zones) ? metadata.zones : null,
+      // the name of the dungeon it is, where it is one: shown as a zone's is
+      title: typeof metadata?.title === "string" ? metadata.title : null,
       // the inside of a building (a house's room): no world map there, and the minimap stays zoomed all the way in
       interior: metadata?.interior === true,
       objectLayers: objectLayers,
@@ -285,6 +286,7 @@ export default async function loadMap(metadata: any): Promise<boolean> {
           tilewidth: tilewidth,
           tileheight: tileheight,
           chunkSize: CHUNK_SIZE,
+          version: String(mapVersion),
           loadedChunks: new Map(),
         };
       }
@@ -329,58 +331,59 @@ export default async function loadMap(metadata: any): Promise<boolean> {
     return true;
 }
 
+/** How many pieces of a map sent ahead are fetched at once: enough to have them in time, few enough that the map the
+ *  player is walking on still loads. */
+const PRELOAD_AT_ONCE = 4;
+
+/** What was made of a map sent ahead, or was loaded of it, at an older version is not used. */
+function preloadedMap(mapName: string, version: string): any {
+  const all = ((window as any).__preloadedMaps ??= {});
+  const kept = all[mapName];
+  if (kept && kept.version && version && kept.version !== version) delete all[mapName];
+  return all[mapName];
+}
+
+/** Fetches the far side of a warp or portal the player nears: its tile pictures and the map round where they come out. */
 export async function preloadChunks(data: any): Promise<void> {
   if (!window.mapData) return;
 
   const { mapName, chunks, tilewidth, tileheight, width, height } = data;
+  const version = String(data.mapVersion ?? "");
 
-  let preloadMapData = (window as any).__preloadedMaps?.[mapName];
+  // (their failure is told where the map is loaded; here nothing waits for them)
+  if (data.tilesets?.length) void loadTilesets(data.tilesets).catch(() => {});
 
-  if (!preloadMapData) {
-    const CHUNK_SIZE_CONFIG: { [key: number]: number } = {
-      16: 64,
-      32: 32,
-      64: 16,
-    };
-    const actualChunkSize = CHUNK_SIZE_CONFIG[tilewidth] || 32;
-
-    preloadMapData = {
-      name: mapName,
-      width: width,
-      height: height,
-      tilewidth: tilewidth,
-      tileheight: tileheight,
-      chunkSize: actualChunkSize,
+  let ahead = preloadedMap(mapName, version);
+  if (!ahead) {
+    const sizes: { [key: number]: number } = { 16: 64, 32: 32, 64: 16 };
+    ahead = (window as any).__preloadedMaps[mapName] = {
+      name: mapName, width, height, tilewidth, tileheight, version,
+      chunkSize: sizes[tilewidth] || 32,
       loadedChunks: new Map<string, ChunkData>(),
     };
-
-    if (!(window as any).__preloadedMaps) {
-      (window as any).__preloadedMaps = {};
-    }
-    (window as any).__preloadedMaps[mapName] = preloadMapData;
+  }
+  if (!Array.isArray(chunks)) return;
+  if (version && (await getCachedMapVersion(mapName)) !== version) {
+    await clearMapCache(mapName);
+    await setCachedMapVersion(mapName, version);
   }
 
-  if (Array.isArray(chunks)) {
-    for (const chunk of chunks) {
-      const chunkKey = `${chunk.x}-${chunk.y}`;
-
-      if (!preloadMapData.loadedChunks.has(chunkKey)) {
-        try {
-          const chunkData = await requestChunkViaAssetServer(mapName, chunk.x, chunk.y);
-          if (chunkData) {
-            preloadMapData.loadedChunks.set(chunkKey, chunkData);
-            try {
-              void saveChunkToCache(mapName, chunk.x, chunk.y, chunkData);
-            } catch (err) {
-              // Cache save error is non-fatal
-            }
-          }
-        } catch (err) {
-          console.warn(`Failed to preload chunk ${chunkKey} for map ${mapName}: ${err}`);
-        }
+  const waiting = chunks.filter((c) => !ahead.loadedChunks.has(`${c.x}-${c.y}`));
+  const fetchNext = async (): Promise<void> => {
+    for (let chunk = waiting.shift(); chunk; chunk = waiting.shift()) {
+      const key = `${chunk.x}-${chunk.y}`;
+      try {
+        const kept = await loadChunkFromCache(mapName, chunk.x, chunk.y);
+        const loaded = kept ?? await requestChunkViaAssetServer(mapName, chunk.x, chunk.y, ahead.chunkSize);
+        if (!loaded) continue;
+        ahead.loadedChunks.set(key, loaded);
+        if (!kept) void saveChunkToCache(mapName, chunk.x, chunk.y, loaded);
+      } catch (err) {
+        console.warn(`Failed to preload chunk ${key} for map ${mapName}: ${err}`);
       }
     }
-  }
+  };
+  await Promise.all(Array.from({ length: PRELOAD_AT_ONCE }, fetchNext));
 }
 
 export async function loadTilesets(tilesets: any[]): Promise<HTMLImageElement[]> {
@@ -756,12 +759,13 @@ function installChunk(mapData: any, chunkKey: string, chunkData: ChunkData): voi
   recordChunkLoadTime(chunkKey);
 }
 
-async function requestChunkViaAssetServer(mapName: string, chunkX: number, chunkY: number): Promise<ChunkData | null> {
+async function requestChunkViaAssetServer(mapName: string, chunkX: number, chunkY: number, size?: number): Promise<ChunkData | null> {
   if (!window.mapData) {
     throw new Error("Map data not initialized");
   }
 
-  const chunkSize = window.mapData.chunkSize;
+  // (another map's chunks may be of another size than this one's)
+  const chunkSize = size ?? window.mapData.chunkSize;
   const assetServerUrl = (window as any).__assetServerUrl || "";
 
   try {

@@ -53,9 +53,10 @@ Most commands take `<username | id>`. A value that is not a number is matched ag
 | `/admin <username \| id>` | `/setadmin` | `server.admin` or `server.*` | Toggles the admin role of an account |
 | `/kill [username \| id]` | none | `admin.kill` or `admin.*` | Kills an online player through the normal death flow |
 | `/revive [username \| id]` | none | `admin.revive` or `admin.*` | Revives a dead or ghost player in place |
-| `/respawn [username \| id]` | none | `admin.respawn` or `admin.*` | Sends a player to the default map's spawn at full health |
+| `/respawn [username \| id]` | none | `admin.respawn` or `admin.*` | Sends a player to the entrance of the dungeon they are in, or else to the default map's spawn, at full health |
 | `/cooldowns [username \| id]` | `/resetcooldowns` | `admin.cooldowns` or `admin.*` | Ends every cooldown an online player is waiting on, and gives back their dungeon entries |
 | `/speed <multiplier \| reset>` | none | `admin.speed` or `admin.*` | Sets your own total walk speed |
+| `/zoom <0.1 to 3 \| reset>` | none | `admin.zoom` or `admin.*` | Sets the size you are drawn at, for everyone |
 | `/summon <username \| id>` | none | `admin.summon` or `admin.*` | Brings an online player to you |
 | `/goto <username \| id>` | `/teleport` | `admin.summon` or `admin.*` | Takes you to an online player |
 | `/permission <mode> <username \| id> [permissions]` | `/permissions` | `admin.permission` or `admin.*`, plus the mode's own permission | Reads or changes a player's permissions |
@@ -67,6 +68,7 @@ Most commands take `<username | id>`. A value that is not a number is matched ag
 | `/warp <map>` | none | `admin.warp` or `admin.*` | Moves you to another map |
 | `/reloadmap <map>` | none | `admin.reloadmap` or `admin.*` | Reloads a map and resends it to everyone on it |
 | `/weather <name \| clear \| random \| weather_api \| tornado>` | none | `admin.weather` or `admin.*` | Sets the weather of the world you are in |
+| `/time [time \| day \| night \| reset]` | none | `admin.time` or `admin.*` | Tells or changes the time of day for everyone |
 | `/give <username \| id> <item> [amount]` | none | `admin.items` or `admin.*` | Adds an item to a player's inventory |
 | `/drop <item> [amount]` | none | `admin.items` or `admin.*` | Drops loot on the ground at your position, for anyone to pick up |
 | `/spawnchest table <id>` or `/spawnchest inline ...` | none | `admin.items` or `admin.*` | Spawns a loot chest at your position |
@@ -86,6 +88,7 @@ Most commands take `<username | id>`. A value that is not a number is matched ag
 | `/mailbox` | | admin role, `tools.mailbox_editor`, `tools.*`, `server.admin` or `server.*` | Opens the mailbox editor |
 | `/professions` | | admin role, `tools.profession_editor`, `tools.*`, `server.admin` or `server.*` | Opens the profession editor |
 | `/achievements` | | admin role, `tools.achievement_editor`, `tools.*`, `server.admin` or `server.*` | Opens the achievement editor |
+| `/worldmap` | | admin role, `tools.worldmap_editor`, `tools.*`, `server.admin` or `server.*` | Opens the world map editor |
 | `/questeditor` | `/qe` | admin role, `tools.quest_editor`, `tools.*` or `server.*` | Opens the quest editor |
 | `/creatureeditor` | `/ce` | admin role, `tools.creature_editor`, `tools.*` or `server.*` | Opens the creature editor |
 | `/looteditor` | `/le` | `admin.loot` or `admin.*` | Opens the loot table editor |
@@ -209,7 +212,7 @@ All three act on yourself when no player is named. `/kill` and `/respawn` leave 
 |---------|--------|-----------|
 | `/kill` | Online only | Runs the normal death flow with you as the killer. Fails with `<Name> is already dead` for a corpse or ghost. |
 | `/revive` | Online only | Brings a corpse or ghost back in place at full health and stamina. Fails with `<Name> is not dead` otherwise. Emits `onPlayerRevived`. |
-| `/respawn` | Online or offline | Moves the player to the spawn of the default map (`default_map` in the settings, `main` when unset), or to the centre of that map when it has no spawn. Clears the death state and restores health and stamina. Emits `onPlayerRespawn`. |
+| `/respawn` | Online or offline | Inside a dungeon, moves the player to its entrance. Anywhere else, or when the dungeon no longer exists, moves the player to the spawn of the default map (`default_map` in the settings, `main` when unset), or to the centre of that map when it has no spawn. Clears the death state and restores health and stamina. Emits `onPlayerRespawn`. |
 
 ```text title="Example"
 /kill alice
@@ -267,6 +270,28 @@ The speed is kept in memory on the server you are on, until you log out or move 
 ```text title="Example"
 /speed 3
 /speed reset
+```
+
+### /zoom
+
+```text title="Syntax"
+/zoom <size>
+/zoom reset
+```
+
+Sets the size you are drawn at, from `0.1` to `3` times the usual size. Everyone who sees you sees it. It changes looks only: your collision, reach, speed and stats stay as they are, and your name and bars keep their size. `/zoom reset`, `/zoom 1` or `/zoom` alone gives you back your usual size.
+
+The size is kept in memory until you log out. It goes with you to other maps and other servers of a cluster.
+
+| Answer | When |
+|--------|------|
+| `Your size is set to <size>x` | It was set |
+| `Your size is back to normal` | It was reset |
+| `Usage: /zoom <0.1 to 3 \| reset>` | The value is not a number from 0.1 to 3 |
+
+```text title="Example"
+/zoom 2.5
+/zoom reset
 ```
 
 ### /summon and /goto
@@ -427,6 +452,21 @@ Sets the weather of the world you are standing in and sends `CHANGE_WEATHER` to 
 /weather clear
 ```
 
+### /time
+
+```text title="Syntax"
+/time [21:30 | 9pm | day | night | reset]
+```
+
+Changes the time of day for every player on every map, on every server of the region. A time is written with 24 hours (`21:30`, or `21` for the full hour) or with `am` and `pm`. `day` is noon and `night` is midnight. The clock runs on from there at its normal speed. `reset` goes back to the real time, and so does a restart of the server. With nothing after it, the command tells you the time and whether it was changed.
+
+Day and night, torches and lamps, shadows and the hours NPCs keep all follow it. NPCs with a day and a night path stand at once where they would be at that hour. Cooldowns, daily resets and everything else that measures time go by the real clock. A map without weather is always lit as at noon. See [Time of day](#/engine/weather).
+
+```text title="Example"
+/time 9:30 pm
+/time reset
+```
+
 ## Items and loot
 
 ### /give
@@ -505,6 +545,7 @@ These commands only tell the client to open a window. Each editor checks permiss
 | `/mailbox` | | Admin role, `tools.mailbox_editor`, `tools.*`, `server.admin` or `server.*` | [Mailbox editor](#/tools/mailbox-editor) |
 | `/professions` | | Admin role, `tools.profession_editor`, `tools.*`, `server.admin` or `server.*` | [Profession editor](#/tools/profession-editor) |
 | `/achievements` | | Admin role, `tools.achievement_editor`, `tools.*`, `server.admin` or `server.*` | [Achievement editor](#/tools/achievement-editor) |
+| `/worldmap` | | Admin role, `tools.worldmap_editor`, `tools.*`, `server.admin` or `server.*` | [World map editor](#/tools/world-map-editor) |
 | `/questeditor` | `/qe` | Admin role, `tools.quest_editor`, `tools.*` or `server.*` | [Quest editor](#/tools/quest-editor) |
 | `/creatureeditor` | `/ce` | Admin role, `tools.creature_editor`, `tools.*` or `server.*` | [Creature editor](#/tools/creature-editor) |
 | `/looteditor` | `/le` | `admin.loot` or `admin.*` | [Loot editor](#/tools/loot-editor) |
@@ -527,6 +568,6 @@ Some admin actions are packets sent by the client, not chat commands:
 |--------|-------------|--------------|
 | `NOCLIP` | Admin role | Toggles walking through collision |
 | `STEALTH` | Admin role | Toggles admin stealth. To other players you look offline: they stop seeing you, your contacts are told you went offline, the realm list's player count leaves you out, and their whispers to you are refused as to an offline player. Other admins still see and whisper you |
-| `TELEPORTXY` | Admin role | Moves you to a position on the current map |
+| `TELEPORTXY` | Admin role | Moves you to a position on the current map. **Right-click** a spot on the world map to go there |
 | `GET_ONLINE_PLAYERS` | Admin role | Asks for the list of online players, answered with `ONLINE_PLAYERS_LIST` |
-| `DRAG_PLAYER_START`, `DRAG_UPDATE`, `DRAG_PLAYER_STOP` | `admin.drag` or `admin.*` | Drags another player around the map |
+| `DRAG_PLAYER_START`, `DRAG_UPDATE`, `DRAG_PLAYER_STOP` | `admin.drag` or `admin.*` | Drags another player around the map (Ctrl or Shift and the left mouse button). They are taken off their mount, and cannot walk or mount until put down |

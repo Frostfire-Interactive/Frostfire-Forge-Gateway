@@ -2,7 +2,7 @@ import { LineChart, barList, columns, meter, shares, sparkline, type Bar, type P
 import { nameKey, sameName } from "./names.js";
 import { subscriptionEnds } from "./subscriptionends.js";
 import {
-  ago, arrowKeys, avatar, brandName, clock, confirmDialog, count, dayAndTime, duration, el, empty, forbid, icon, listed, memory, num, screen, segments, short, shown, subcard,
+  ago, arrowKeys, avatar, brandLogo, brandName, clock, confirmDialog, count, dayAndTime, duration, el, empty, forbid, icon, listed, memory, num, screen, segments, short, shown, subcard,
   tag, titleCount, toast, type IconName,
 } from "./toolkit.js";
 
@@ -769,7 +769,7 @@ class ControlPanel {
   private buildShell(): void {
     const brand = el("div", "tl-brand");
     const mark = el("span", "tl-brand-mark");
-    mark.appendChild(icon("flame", 18));
+    mark.appendChild(brandLogo());
     const words = el("span", "tl-brand-words");
     words.append(el("span", "tl-brand-name", brandName()), el("span", "tl-brand-sub", "Control Panel"));
     brand.append(mark, words);

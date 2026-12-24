@@ -130,12 +130,13 @@ Both health and mana come back on their own:
 
 You count as being in combat for 5 seconds after the last hit you dealt or took. While in combat you also cannot mount, cannot change equipment and cannot travel through warps.
 
-Press **C** to see your stats: Level, Health, Mana, Damage, Armor, Critical Chance, Critical Damage and Avoidance. Better equipment raises them. See [Inventory and Equipment](#/player-guide/inventory-and-equipment).
+Press **C** to see your stats: Level, Damage, Healing, Armor, Critical Chance, Critical Damage and Avoidance. Better equipment raises them. Damage makes your attacks stronger and Healing makes your heals stronger: neither does anything for the other. Armor takes its percent off the hits of creatures and players, up to 75%, and Avoidance is the chance that a hit misses you. See [Inventory and Equipment](#/player-guide/inventory-and-equipment).
 
 ## Fighting creatures
 
 - The first player to hit a creature claims it. A creature claimed by someone outside your party shows a grey name, and gives you nothing.
 - Defeating a creature you claimed gives experience, and often loot and coins.
+- A creature attacks whoever has hurt it most. Some classes learn a **taunt**, which makes it attack them instead and keeps it on them while they go on fighting. Use it to protect your group. It can be resisted, and it does nothing to other players.
 - Creatures well below your level give less experience, and eventually none. Tougher kinds of creatures give more.
 - In a party, experience is shared between the members who are close by. See [Parties](#/player-guide/parties).
 

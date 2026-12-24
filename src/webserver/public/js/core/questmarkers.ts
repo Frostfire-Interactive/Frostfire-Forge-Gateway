@@ -4,14 +4,15 @@ import { getScreenView, worldToScreenCss } from "./skeletons.js";
 import { isSelfDead, isSelfGhost } from "./death.js";
 import { getCachedImage } from "./images.js";
 import { trackedQuestPlaces, type QuestPlace } from "./quest.js";
+import { warpsToMark, type QuestWarp } from "./questwarps.js";
 
 /**
  * Quest markers, the way death markers show the body: where the tracked quests send the player, all drawn with the quest
  * "?". An unfinished kill objective marks where its creature spawns, an unfinished explore objective its point (and area
  * as a ring on the maps), and a quest ready to turn in the NPCs that end it. They show on the minimap and the world map,
  * and on the game screen: the "?" at its edge with the distance while the spot is off screen, bobbing over it while it is
- * on, unless it is an NPC, which shows its own "?" over its head. A quest with no spot on this map is marked at the warps
- * here that lead to one. The places come from the server (quests/places.ts on the engine, quest.ts here).
+ * on, unless it is an NPC, which shows its own "?" over its head. A quest with no spot on this map is marked at the warp
+ * here that comes out nearest to one. The places come from the server (quests/places.ts on the engine, quest.ts here).
  */
 
 /** A spot of a tracked quest on this map, or the warp here toward a map it has one on. */
@@ -21,8 +22,6 @@ export interface QuestSpot {
   y: number;
   /** An explore objective's area, in pixels. */
   radius: number | null;
-  /** The spot is on another map: this is the warp toward it. */
-  viaWarp: boolean;
   /** The NPC standing there (turning the quest in). */
   npcId?: number;
 }
@@ -49,34 +48,39 @@ function hidden(): boolean {
   return isSelfDead() || isSelfGhost();
 }
 
-/** The warps on this map that lead to one of `maps`, each at its middle. */
-function warpsToward(maps: ReadonlySet<string>): Array<{ x: number; y: number }> {
-  const warps = (window as any).mapData?.warps;
-  if (!warps || maps.size === 0) return [];
-  const out: Array<{ x: number; y: number }> = [];
-  for (const warp of Object.values(warps) as any[]) {
-    if (!warp?.position || !maps.has(mapKey(warp.map))) continue;
-    out.push({ x: warp.position.x + (warp.size?.width ?? 0) / 2, y: warp.position.y + (warp.size?.height ?? 0) / 2 });
-  }
-  return out;
+/** The warps on a map. */
+function warpsOf(map: any): QuestWarp[] {
+  const warps = map?.warps;
+  if (!warps) return [];
+  return (Object.values(warps) as any[]).filter((warp) => warp?.position).map((warp) => ({
+    map: mapKey(warp.map),
+    at: { x: warp.position.x + (warp.size?.width ?? 0) / 2, y: warp.position.y + (warp.size?.height ?? 0) / 2 },
+    out: { x: Number(warp.x) || 0, y: Number(warp.y) || 0 },
+    part: warp.part,
+  }));
 }
 
-/** Each tracked quest's spots on this map: its own places here, or, with none here, the warps toward the maps it has places on. */
-export function questSpotsHere(): QuestSpot[] {
+/** Each tracked quest's spots on the map the player is on. */
+export const questSpotsHere = (): QuestSpot[] => questSpotsOn((window as any).mapData, selfPlayer()?.position ?? null);
+
+/** Each tracked quest's spots on a map: its own places there, or, with none there, the way toward each map it has places on (questwarps.ts). `from` is where the player is on it. */
+export function questSpotsOn(map: any, from: { x: number; y: number } | null): QuestSpot[] {
   if (hidden()) return [];
-  const here = mapKey((window as any).mapData?.name);
+  const here = mapKey(map?.name);
   if (!here) return [];
   const out: QuestSpot[] = [];
+  let warps: QuestWarp[] | null = null;
   for (const quest of trackedQuestPlaces()) {
     const local = quest.places.filter((p) => mapKey(p.map) === here && hasPoint(p));
     if (local.length) {
-      for (const p of local) out.push({ questId: quest.questId, x: Number(p.x), y: Number(p.y), radius: p.radius, viaWarp: false, npcId: p.npcId });
+      for (const p of local) out.push({ questId: quest.questId, x: Number(p.x), y: Number(p.y), radius: p.radius, npcId: p.npcId });
       continue;
     }
     // On this map with nowhere to stand (a whole-map explore objective, done on arrival): nothing to point to.
     if (quest.places.some((p) => mapKey(p.map) === here)) continue;
-    const elsewhere = new Set(quest.places.map((p) => mapKey(p.map)).filter(Boolean));
-    for (const w of warpsToward(elsewhere)) out.push({ questId: quest.questId, x: w.x, y: w.y, radius: null, viaWarp: true });
+    warps ??= warpsOf(map);
+    const elsewhere = quest.places.map((p) => ({ map: mapKey(p.map), x: hasPoint(p) ? Number(p.x) : null, y: hasPoint(p) ? Number(p.y) : null, part: p.part })).filter((p) => p.map);
+    for (const w of warpsToMark(warps, elsewhere, from)) out.push({ questId: quest.questId, x: w.x, y: w.y, radius: null });
   }
   return out;
 }
@@ -97,7 +101,7 @@ export function questMarks(): QuestMark[] {
 
 /**
  * Draws a quest spot on a map canvas at (x, y): an explore area as a ring when it has a radius (`radiusPx` on this
- * canvas), then the "?", or a yellow dot until it has loaded. A warp toward a quest is a smaller mark.
+ * canvas), then the "?", or a yellow dot until it has loaded.
  */
 export function drawQuestSpot(ctx: CanvasRenderingContext2D, spot: QuestSpot, x: number, y: number, size: number, radiusPx = 0): void {
   if (radiusPx > 2) {
@@ -113,14 +117,13 @@ export function drawQuestSpot(ctx: CanvasRenderingContext2D, spot: QuestSpot, x:
     ctx.restore();
   }
   const picture = getCachedImage(QUESTION_MARK);
-  const drawn = spot.viaWarp ? size * 0.75 : size;
   if (picture.complete && picture.naturalWidth > 0) {
-    const h = drawn, w = (picture.naturalWidth / picture.naturalHeight) * h;
+    const h = size, w = (picture.naturalWidth / picture.naturalHeight) * h;
     ctx.drawImage(picture, x - w / 2, y - h / 2, w, h);
     return;
   }
   ctx.beginPath();
-  ctx.arc(x, y, drawn / 4, 0, Math.PI * 2);
+  ctx.arc(x, y, size / 4, 0, Math.PI * 2);
   ctx.fillStyle = QUEST_COLOR;
   ctx.fill();
   ctx.strokeStyle = "#3a2a00";

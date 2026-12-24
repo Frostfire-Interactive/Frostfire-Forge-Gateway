@@ -46,6 +46,8 @@ The ranges below are what the server accepts. The window's own checks are only a
 | Max stamina | `100 + level ^ 1.5 * 3` | Formula |
 | Level cap | 0 (no cap) | Whole number, 0 for no cap |
 
+The three formulas come first, then the level cap, then one table with what the formulas give at each level: the XP to leave it, the XP needed in all to reach it, the health and the stamina. The table follows the formulas as you type. It goes up to the saved level cap, or to level 60 without one. **Key levels** shows levels 1 to 10, every fifth level after them and the last. **Every level** shows them all. A formula the server cannot use leaves its column empty and says why under the field.
+
 ### Movement
 
 | Setting | Default | Range |
@@ -62,6 +64,7 @@ Walk speed times the larger of the mount and ghost multipliers must be at most 9
 | --- | --- | --- |
 | Health regen (% per tick) | 1 | 0 to 100 |
 | Stamina regen (% per tick) | 5 | 0 to 100 |
+| Spell particles on one target | 8 | 0 to 40 |
 | Combat flag (seconds) | 5 | 0 to 600 |
 | Resurrection sickness (minutes) | 15 | 0 to 240 |
 | Sickness health multiplier | 0.8 | 0.1 to 1 |
@@ -70,8 +73,17 @@ Walk speed times the larger of the mount and ghost multipliers must be at most 9
 | Critical heal multiplier | 1.5 | 1 to 10 |
 | Creature spell damage per level (lowest) | 0.8 | 0 to 50 |
 | Creature spell damage per level (highest) | 1.8 | 0 to 50 |
+| Creature chase speed, at least (x player walk speed) | 1.25 | 0 to 5 |
+| Creatures never give up in dungeons (1 on, 0 off) | 1 | 0 or 1 |
+| Space between creatures on one player (px) | 28 | 0 to 200 |
 
 A spell a creature casts adds between the two creature spell amounts, times the creature's level past 1, to the spell's own damage or heal. Creatures fight only with their abilities, so these set how hard every creature hits.
+
+**Creature chase speed, at least** is the slowest any creature runs after a player, times **Walk speed (px/s)**. Above 1, a player on foot cannot outrun a creature. A creature whose own run speed is higher keeps it, and slows still work. 0 leaves each creature its own run speed.
+
+**Space between creatures on one player** is how far apart creatures that fight the same player stand. Each takes a place of its own round the player, and creatures that run side by side step apart. 0 lets them stand on one spot.
+
+With **Creatures never give up in dungeons** on, a creature inside a dungeon has no leash range and never drops a player it cannot reach. It turns to one it can reach first. It resets once every player it fights is dead, hidden or gone from the dungeon.
 
 The instant spell time is not a cooldown and does not space casts apart. It is the cast time an instant spell counts as when its bonus from stats is worked out: a spell scales with max(this, its cast time) / 3.5.
 
@@ -146,15 +158,57 @@ Raid size cannot be below the party size, and party size cannot be above the rai
 | --- | --- | --- |
 | Loot pickup radius (px) | 100 | 10 to 1000 |
 | Ground loot lifetime (minutes) | 30 | 1 to 1440 |
+| Loot list row (seconds) | 5 | 1 to 60 |
+| Loot list rows | 6 | 1 to 20 |
 | Corpse with loot (seconds) | 300 | 10 to 3600 |
 | Empty corpse (seconds) | 60 | 10 to 3600 |
+| Spirit Healer name | Spirit Healer | 1 to 40 characters |
 | Respawn time multiplier | The creatures' configured multiplier, 1 unless set | 0.05 to 20 |
 
 ### World
 
 | Setting | Default | Range |
 | --- | --- | --- |
+| NPC talk pause (seconds) | 8 | 0 to 300, whole number; 0 does not stop them |
+| NPC talk reach (pixels) | 60 | 16 to 400, whole number; how near a player must stand to talk to an NPC |
+| Dragged player height (pixels) | 14 | 0 to 100, whole number; how high a player hangs while an admin drags them |
+| Dragged player wiggle (degrees) | 9 | 0 to 45, whole number; how far they swing from side to side while carried about |
+| Dragged player sway when held still (degrees) | 1.5 | 0 to 45; how far they sway, slowly, while held in one place, 0 to hang still |
+| NPC give way distance (pixels) | 32 | 0 to 200, whole number; 0 turns it off |
+| NPC day begins (hour) | 6 | 0 to 24, by the game's clock |
+| NPC night begins (hour) | 20 | 0 to 24; the same as the day hour turns nights off |
+| NPC hours spread (minutes) | 60 | 0 to 240, whole number |
+| Party on the world map (seconds) | 1 | 0 to 60, whole number; 0 turns it off |
+| Character shadows by day (%) | 35 | 0 to 100, whole number |
+| Character shadows in the dark (%) | 12 | 0 to 100, whole number |
+| Shadows thrown by lights (%) | 85 | 0 to 100, whole number; 0 throws none |
+| Character shadow length (%) | 60 | 0 to 200, whole number; 0 leaves only the shade under the feet |
+| Character shadow softness (pixels) | 2.5 | 0 to 10; 0 gives a sharp edge |
+| Farthest zoom | 2 | 1 to 4, times the world's normal size; how far players can zoom out on a computer. Only zooms that give every pixel of the art the same whole number of screen pixels are used, so 1.5 becomes 2 on most screens |
+| Farthest zoom on phones and tablets | 1 | 1 to 4, times the world's normal size; the next pixel-perfect zoom is used here too |
+| Closest zoom | 3 | 1 to 6, times the world's normal size; how far players can zoom in |
+| Name size (pixels) | 21 | 8 to 32, in pixels of the screen, the same at every zoom; the titles and guilds under names are a little smaller |
+| Name size on phones and tablets (pixels) | 12 | 8 to 32 |
+| Warp preload range (px) | 500 | 0 to 5000, whole number; 0 sends nothing ahead |
 | Weather cycle (minutes) | 30 | 1 to 1440, whole number |
+
+### Maps
+
+The colors of the minimap and the world map. A color is picked from the swatch or typed as `#rrggbb`.
+
+| Setting | Default |
+| --- | --- |
+| Dungeon icon color | `#1448be` |
+| Raid icon color | `#0e7a2c` |
+| House icon color | `#c8553d` |
+| Cave icon color | `#5b6270` |
+| Inn icon color | `#d99a2b` |
+| Merchant icon color | `#3d8f62` |
+| Zone colors by kind | `grassland #6f9a45, forest #3f7440, rock #8a6848, desert #dcb96e, snow #dfe8ee` |
+
+The light shades of a dungeon's or raid's swirl, and the color its name is written in, are worked out from its color.
+
+"Zone colors by kind" is a list: each kind of zone with its color, with commas between them. A kind is one lower-case word. The kinds listed are offered in the zone map of the [map editor](#/tools/map-editor). A zone with a World map color of its own keeps it, and a zone whose kind is not listed shows the map's own tiles.
 
 ## Formulas
 
@@ -195,6 +249,7 @@ A saved value is live at once on the game server, and each setting takes effect 
 | Party size and raid size | On new joins and invites |
 | Respawn time multiplier | On the next respawn schedule |
 | Resurrection sickness settings | On the next death |
+| Spirit Healer name and the colors under Maps | At once, for everyone in the game |
 | Every other setting | From its next use, as the line under it says |
 
 ## Saving

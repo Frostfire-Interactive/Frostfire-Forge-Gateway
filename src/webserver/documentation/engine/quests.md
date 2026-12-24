@@ -137,7 +137,7 @@ Quest definitions are loaded into memory at startup and indexed by target. Rows 
 The client sends `NPC_INTERACT` with the NPC's id. The server:
 
 1. Ignores the request from a corpse or ghost, for a hidden NPC, and for an NPC on another map.
-2. Checks the player is within 120 pixels of the NPC, otherwise it answers `QUEST_ERROR` with code `too_far`.
+2. Checks the player is within the **NPC talk reach** game setting (`npcReach`, 60 px unless changed) of the NPC, and a little more, otherwise it answers `QUEST_ERROR` with code `too_far`.
 3. Credits any `talk` objective that targets this NPC and sends `QUEST_PROGRESS` for it.
 4. Works out what this NPC can show this player, then answers with one packet:
 
@@ -186,7 +186,7 @@ Any `${player...}` expression in NPC text is filled in by the client from the pl
 | `${player.mounted}` | `true` or `false` |
 | `${player.isAdmin}` | `true` or `false` |
 | `${player.isGuest}` | `true` or `false` |
-| `${player.stats.<stat>}` | Any stat: `level`, `xp`, `max_xp`, `health`, `max_health`, `total_max_health`, `stamina`, `max_stamina`, `total_max_stamina`, `stat_damage`, `stat_armor`, `stat_health`, `stat_stamina`, `stat_critical_chance`, `stat_critical_damage`, `stat_avoidance` |
+| `${player.stats.<stat>}` | Any stat: `level`, `xp`, `max_xp`, `health`, `max_health`, `total_max_health`, `stamina`, `max_stamina`, `total_max_stamina`, `stat_damage`, `stat_healing`, `stat_armor`, `stat_health`, `stat_stamina`, `stat_critical_chance`, `stat_critical_damage`, `stat_avoidance` |
 | `${player.currency.<coin>}` | `copper`, `silver` or `gold` |
 
 `name` and `level` are shortcuts. Every other path is followed as written on the client's player object, so the table lists the paths the NPC editor suggests rather than a closed set. A path that leads nowhere, or to an object instead of a value, is left in the text as written.
@@ -256,7 +256,7 @@ Every refusal is a `QUEST_ERROR` packet with a `code` and a `message`.
 
 | Code | When |
 |------|------|
-| `too_far` | More than 120 pixels from the NPC |
+| `too_far` | Further from the NPC than the `npcReach` game setting allows |
 | `not_giver` | The NPC does not offer that quest |
 | `not_ender` | The NPC does not complete that quest |
 | `not_active` | The quest is not in the player's log |
@@ -373,14 +373,14 @@ The quests the player tracks (the quest log's Track button, up to 5) are marked 
 |------|-------------------------|
 | A `kill` or `collect` objective with an area, not done yet | Its area, as a ring on the minimap and the world map |
 | A `kill` objective without an area, not done yet | Every spawn point of the creature template (a spawn pool's copies left out) |
-| An `explore` objective not done yet | Its point, with its area as a ring on the minimap and the world map. A whole-map objective points to the warps toward that map |
+| An `explore` objective not done yet | Its point, with its area as a ring on the minimap and the world map. A whole-map objective points to the warp toward that map that is nearest to the player |
 | A quest that is `ready` | The NPCs that end it, instead of its objectives |
 
 `talk` objectives, and `collect` objectives without an area, are not marked.
 
 - On the minimap and the world map, each spot on the player's map shows as a gold `?`. On the minimap, each quest's nearest spot is held to the rim when it is farther away.
 - On the game screen, each tracked quest's nearest spot gets the `?` at the screen's edge, with the quest's name and the distance, while it is off screen. While it is on screen the `?` bobs over it, unless it is an NPC: the NPC shows its own `?` over its head, so nothing more is drawn.
-- A quest with no spot on the player's map points to the warps on this map that lead to a map where it has one.
+- A quest with no spot on the player's map points to one warp on this map for each map where it has one: the warp that comes out nearest to a spot. In a world, a warp is passed over when no open ground joins where it comes out to the spot, such as one that comes out on an island. The engine reads the joined parts of each world's ground as the world loads and again when it changes (`src/modules/walkparts.ts`), and sends them to the client as `part`, with the warps and with the places.
 - Nothing is marked while the player is dead or a ghost.
 
 The client asks for the places with `QUEST_PLACES`, naming its tracked quests, whenever they change and whenever the quest log changes. The server answers for the quests in the player's log, read from the live spawn points and NPC list each time, so editor changes show at the next ask.

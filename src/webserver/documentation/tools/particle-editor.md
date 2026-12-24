@@ -55,6 +55,8 @@ A particle's name is what NPCs, spells and mounts refer to it by. Names must be 
 
 The Preview card runs the particle continuously as you change settings. Its two buttons pause or run the preview and start it over. Facts under the canvas summarise the particle.
 
+A static light also shows the light it throws on the ground, as it looks at night. A light with an opacity of 0 is seen by that light alone. The game lights the ground only for a Size of 6 or more and a Glow intensity of 1 or more: the line under the canvas says when a particle has less.
+
 The preview has no wind, so "Affected by weather" can only be judged in the game.
 
 ## Settings
@@ -78,6 +80,23 @@ The preview has no wind, so "Affected by weather" can only be judged in the game
 | Glow intensity | How strong the halo is. At 0 there is none. |
 | Glow radius | How far the halo reaches, in pixels. At 0 it is sized from the particle. |
 | Static light | One steady light at the particle's position: no emission, lifetime, movement or spread. |
+| Light on the ground | 0 to 1: how much of the night's dark it lifts from the ground around it, so the ground shows its own colors again. At 0 a glow of 1 or more on a particle of 6 pixels or larger still tints the ground. |
+| Flicker | 0 to 1: how much its light wavers, and how far a flame leans. 0 is steady. |
+
+Lights do not add up: where several reach the same ground, they merge smoothly, only a little brighter than the brightest of them. A light also throws the shadows of players, NPCs and creatures away from it, darker the closer they stand (see the Character shadows and Shadows thrown by lights game settings).
+
+### Over its life
+
+What each particle turns into as it ages, as a flame goes from orange to red and thins out. A static light does not age.
+
+| Setting | Notes |
+| --- | --- |
+| Fade in | 0 to 1: the share of its life it takes to appear. 0.4 unless set; at 0 it is there at once, as smoke at the mouth of a chimney is. Saved as `fade_in`. |
+| Size at the end | Pixels. At 0 it keeps its size. |
+| Changes color | On: it goes from its color to the color at the end. |
+| Color at the end | The color it has when its life is over |
+
+Light adds up: where many particles overlap, a pale color turns white. For fire, use a deep orange with little blue in it, or the Normal blend.
 
 ### Image
 

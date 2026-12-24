@@ -2,7 +2,7 @@ import { setZoneMusic, updateZoneMusic } from "./audio.js";
 import { cutsceneActive } from "./cutscene.js";
 import { cachedPlayerId } from "./socket.js";
 import Cache from "./cache.ts";
-import { bannerStep, musicAt, zoneAt, zonesList, type BannerState } from "./zonelogic.js";
+import { bannerStep, musicAt, zoneOrTitle, zonesList, type BannerState } from "./zonelogic.js";
 import { clearBanner, showBanner as putBanner } from "./bannerview.js";
 import { reportArea, reportCharacter } from "./desktophost.js";
 
@@ -49,7 +49,7 @@ function look(): void {
   if (self?.username) reportCharacter(String(self.username));
   const at = playerTile(self);
   if (at) {
-    const zone = zoneAt(zones, at.x, at.y);
+    const zone = zoneOrTitle(zones, (window as any).mapData?.title, at.x, at.y);
     const text = bannerStep(banner, zone, performance.now(), { fresh });
     fresh = false;
     reportArea(zone ? zone.text || zone.name : null);

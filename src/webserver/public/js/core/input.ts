@@ -1,19 +1,19 @@
+import { toggleFps } from "./fpscounter.js";
 import { isNetworkMenuOpen, toggleNetworkMenu } from "./netmenu.js";
 import { sendRequest, getIsLoaded, cachedPlayerId } from "./socket.js";
 import { isSelfDead, isSelfActionLocked } from "./death.js";
 import Cache from "./cache.js";
 import { parseCreatureTarget } from "./creature.js";
-import { playerAt } from "./playerpick.js";
 import { toggleWorldMap, isWorldMapOpen, closeWorldMap } from "./worldmap.js";
 const cache = Cache.getInstance();
-import { toggleUI, toggleDebugContainer, handleStatsUI, createGuildUI, collectablesUI, hotbarSlots, spellCooldowns, refreshSpellbookCooldowns, questLogUI, questFrameUI } from "./ui.js";
+import { toggleUI, handleStatsUI, createGuildUI, collectablesUI, hotbarSlots, spellCooldowns, refreshSpellbookCooldowns, questLogUI, questFrameUI } from "./ui.js";
 import { handleCommand, handleChatMessage } from "./chat.js";
 import { itemOfSlot, useItem } from "./consumables.js";
 import { setDirection, setPendingRequest } from "./renderer.js";
+import { setupPlayerDrag } from "./playerdrag.js";
 import { chatInput } from "./chat.js";
 import { friendsListSearch } from "./friends.js";
 import { inventoryUI, spellBookUI, friendsListUI, pauseMenu, menuElements, guildContainer } from "./ui.js";
-import { screenToWorld } from "./worldzoom.js";
 import { closeProfessions, isProfessionsOpen, toggleProfessions } from "./professions.js";
 import { closeAchievements, isAchievementsOpen, toggleAchievements } from "./achievements.js";
 import { endLogoutCountdown, isLoggingOut } from "./logoutcountdown.js";
@@ -81,9 +81,7 @@ function openInventory() {
 }
 
 export const keyHandlers = {
-  F2: () => {
-    toggleDebugContainer();
-  },
+  F2: () => toggleFps(),
   F3: () => toggleNetworkMenu(),
   Escape: () => handleEscapeKey(),
   KeyB: () => {
@@ -613,128 +611,14 @@ function setIsKeyPressed(value: boolean) {
     isKeyPressed = value;
 }
 
-// Drag player functionality
-let isDragging = false;
-let draggedPlayerId: number | null = null;
-let lastDragUpdateTime = 0;
-const DRAG_UPDATE_THROTTLE = 50; // ms between drag updates
-
-// Helper function to get canvas - lazy load to ensure it exists
-function getCanvas(): HTMLCanvasElement | null {
-    if (!canvas) {
-        canvas = document.getElementById("game") as HTMLCanvasElement;
-    }
-    return canvas;
-}
-
-let canvas: HTMLCanvasElement | null = null;
-
-// Helper function to find player at canvas coordinates
-function getPlayerAtCanvasPosition(clientX: number, clientY: number): any | null {
-    // Get canvas bounding rect to convert screen coords to canvas coords
-    const gameCanvas = getCanvas();
-    if (!gameCanvas) return null;
-
-    const rect = gameCanvas.getBoundingClientRect();
-    const screenX = clientX - rect.left;
-    const screenY = clientY - rect.top;
-
-    // Same projection as the context menu (worldzoom.ts)
-    const { x: worldX, y: worldY } = screenToWorld(screenX, screenY);
-
-    // Same pick as the context menu: the player drawn on top
-    return playerAt(worldX, worldY);
-}
-
-// Setup drag event listeners
+// An admin drags a player (playerdrag.ts), once the game's canvas is there.
 function setupDragListeners() {
-    const gameCanvas = getCanvas();
+    const gameCanvas = document.getElementById("game") as HTMLCanvasElement | null;
     if (!gameCanvas) {
         setTimeout(setupDragListeners, 500);
         return;
     }
-
-    gameCanvas.addEventListener('mousedown', (event: MouseEvent) => {
-        // Check if admin is holding Ctrl or Shift and left-clicking
-        if ((event.ctrlKey || event.shiftKey) && event.button === 0) {
-            const player = getPlayerAtCanvasPosition(event.clientX, event.clientY);
-
-            if (player) {
-                const currentPlayer = Array.from(cache.players || []).find(p => p.id === cachedPlayerId);
-
-                // Only allow admins to drag OTHER players (not themselves)
-                if (currentPlayer && currentPlayer.isAdmin && player.id !== cachedPlayerId) {
-                    isDragging = true;
-                    draggedPlayerId = player.id;
-
-                    // Send DRAG_PLAYER_START packet
-                    sendRequest({
-                        type: "DRAG_PLAYER_START",
-                        data: { id: draggedPlayerId }
-                    });
-
-                    event.preventDefault();
-                }
-            }
-        }
-    });
-
-    document.addEventListener('mousemove', (event: MouseEvent) => {
-        if (isDragging && draggedPlayerId !== null) {
-            // Throttle drag updates to avoid overwhelming the server
-            const now = performance.now();
-            if (now - lastDragUpdateTime < DRAG_UPDATE_THROTTLE) {
-                return;
-            }
-            lastDragUpdateTime = now;
-
-            // Send position update using same coordinate system as context menu
-            const gameCanvas = getCanvas();
-            if (!gameCanvas) return;
-
-            const rect = gameCanvas.getBoundingClientRect();
-            const screenX = event.clientX - rect.left;
-            const screenY = event.clientY - rect.top;
-
-            // Same projection as the context menu (worldzoom.ts)
-            const { x: worldX, y: worldY } = screenToWorld(screenX, screenY);
-
-            sendRequest({
-                type: "DRAG_UPDATE",
-                data: {
-                    id: draggedPlayerId,
-                    x: Math.round(worldX),
-                    y: Math.round(worldY)
-                }
-            });
-        }
-    });
-
-    document.addEventListener('mouseup', (event: MouseEvent) => {
-        if (isDragging && draggedPlayerId !== null) {
-            // Send DRAG_PLAYER_STOP packet
-            sendRequest({
-                type: "DRAG_PLAYER_STOP",
-                data: { id: draggedPlayerId }
-            });
-
-            isDragging = false;
-            draggedPlayerId = null;
-        }
-    });
-
-    // Also listen for window mouseleave in case user leaves the window while dragging
-    window.addEventListener('mouseleave', (event: MouseEvent) => {
-        if (isDragging && draggedPlayerId !== null) {
-            sendRequest({
-                type: "DRAG_PLAYER_STOP",
-                data: { id: draggedPlayerId }
-            });
-
-            isDragging = false;
-            draggedPlayerId = null;
-        }
-    });
+    setupPlayerDrag(gameCanvas);
 }
 
 // Initialize drag listeners when page is ready
@@ -822,7 +706,6 @@ const CLOSABLE: Array<[element: HTMLElement | null, close: () => void]> = [
   [questFrameUI, () => { import("./questframe.js").then((m) => m.closeQuestFrame()); }],
   // looked up here, not imported: the X is added while the modules are still loading
   [document.getElementById("achievements-container"), () => closeAchievements()],
-  [document.getElementById("debug-container"), () => { if (document.getElementById("debug-container")!.style.display === "block") toggleDebugContainer(); }],
   [document.getElementById("network-container"), () => { if (isNetworkMenuOpen()) toggleNetworkMenu(); }],
 ];
 for (const [element, close] of CLOSABLE) {

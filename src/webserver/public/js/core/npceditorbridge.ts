@@ -1,6 +1,7 @@
 import { EditorShell, type ListRow } from "./tooleditor.js";
 import { FieldRenderer, coinWords, inAnimationsFolder, orderFields, sheetOptions, type AssetOption, type Field } from "./toolfields.js";
 import { button, card, confirmDialog, count, el, empty, iconButton, listed, tag, thumb, toast, tooltip } from "./toolkit.js";
+import { FoldedList, groupEntries, spotOf, type Place, type ListGroup } from "./listgroups.js";
 import { manyField, type Choice } from "./questnpcparts.js";
 import { titleLine } from "./npcplate.js";
 import { trainerFields, trainerPacket, trainerWords, type TrainedProfession } from "./npctrainer.js";
@@ -45,17 +46,50 @@ const WALK_SPEED_MAX = 1000;
 const WALK_WAIT_MAX_S = 600;
 const WALK_MAX_POINTS = 64;
 /** The path as it is sent: null for one with fewer than two points, which stands still. */
-function walkPacket(walk: any): { speed: number; points: Array<{ x: number; y: number; wait: number }> } | null {
-  const points = Array.isArray(walk?.points) ? walk.points.filter((p: any) => Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y))) : [];
-  if (points.length < 2) return null;
+/** `begun`: a point of a round being made here (not saved), and not where an NPC that stands by day stands. */
+type WalkPoint = { x: number; y: number; wait: number; map?: string; begun?: boolean };
+type WalkPacket = { speed: number; points: WalkPoint[]; face?: string; night?: { way: WalkPoint[]; points: WalkPoint[]; face?: string } };
+/** The path as it is saved. One that only stands by day stands where the NPC was placed, facing as it was told to. */
+function walkPacket(walk: any, place?: { x?: unknown; y?: unknown; direction?: unknown }): WalkPacket | null {
+  const read = (raw: any): WalkPoint[] => (Array.isArray(raw) ? raw : [])
+    .filter((p: any) => Number.isFinite(Number(p?.x)) && Number.isFinite(Number(p?.y)))
+    .map((p: any) => ({ x: Math.round(Number(p.x)), y: Math.round(Number(p.y)), wait: Math.max(0, Math.round(Number(p.wait) || 0)), ...(p.map ? { map: String(p.map) } : {}) }));
+  const points = read(walk?.points), nights = read(walk?.night?.points);
+  if (points.length < (nights.length > 0 ? 1 : 2)) return null;
   const speed = Math.round(Math.min(WALK_SPEED_MAX, Math.max(WALK_SPEED_MIN, Number(walk.speed) || WALK_SPEED)));
-  return { speed, points: points.map((p: any) => ({ x: Math.round(Number(p.x)), y: Math.round(Number(p.y)), wait: Math.max(0, Math.round(Number(p.wait) || 0)) })) };
+  if (nights.length === 0) return { speed, points };
+  const night = { way: read(walk.night.way), points: nights, ...(walk.night.face ? { face: String(walk.night.face) } : {}) };
+  if (points.length > 1) return { speed, points, night };
+  const x = Number(place?.x), y = Number(place?.y), stands = Number.isFinite(x) && Number.isFinite(y) ? [{ x: Math.round(x), y: Math.round(y), wait: 0 }] : points;
+  return { speed, points: stands, face: String(place?.direction || walk.face || "down"), night };
 }
 /** How far a new sound NPC is heard, and the least and most it can be (the server's limit), in pixels. */
 const SOUND_RADIUS = 256, SOUND_RADIUS_MIN = 16, SOUND_RADIUS_MAX = 2048;
 /** A sound NPC's radius as it is saved: whole pixels, within the limits. */
 const radiusOf = (value: unknown): number => Math.min(SOUND_RADIUS_MAX, Math.max(SOUND_RADIUS_MIN, Math.round(Number(value) || SOUND_RADIUS)));
 /** A sound NPC only has its General tab: nothing else it could be given is heard. */
+/** What an NPC is, in the order the list has them. One that is several of them is listed under each. */
+const ROLES = [
+  { id: "quests", name: "Quest givers" },
+  { id: "vendor", name: "Vendors" },
+  { id: "inn", name: "Innkeepers" },
+  { id: "trainer", name: "Trainers" },
+  { id: "auction", name: "Auctioneers" },
+  { id: "sound", name: "Sounds" },
+  { id: "other", name: "Others" },
+];
+function rolesOf(npc: any): string[] {
+  if (isSound(npc)) return ["sound"];
+  const some = (list: unknown) => Array.isArray(list) && list.length > 0;
+  const roles = [
+    npc.quest_giver || some(npc.questsGiven) || some(npc.questsEnded) ? "quests" : "",
+    some(npc.vendor_items) ? "vendor" : "",
+    npc.innkeeper ? "inn" : "",
+    npc.trainer_profession ? "trainer" : "",
+    npc.auctioneer ? "auction" : "",
+  ].filter(Boolean);
+  return roles.length ? roles : ["other"];
+}
 const isSound = (npc: any): boolean => npc?.sound_npc === true;
 
 /** With no answer for this long, the page stops waiting and says so. */
@@ -124,6 +158,9 @@ class NpcEditorBridge {
   private placeInputs: Array<HTMLInputElement | null> = [];
   private headThumb: { key: string; node: HTMLElement } | null = null;
   private completer = new Completer();
+  /** The map the NPCs are on, and its NPCs under their zones and roles. */
+  private place: Place | undefined;
+  private folded = new FoldedList<any>(() => this.renderList());
 
   private shell = new EditorShell({
     tool: "NPC Editor", noun: "NPC", plural: "NPCs", icon: "user", tabs: TABS,
@@ -189,6 +226,7 @@ class NpcEditorBridge {
   }
 
   private handleInit(msg: any): void {
+    if (msg.place) this.place = msg.place;
     this.npcs = msg.npcs || [];
     this.availableParticles = msg.particles || [];
     if (msg.quests) this.setAvailableQuests(msg.quests);
@@ -222,6 +260,7 @@ class NpcEditorBridge {
 
   /** The list as it is now: after a save, a delete, a drag in the world, or another admin's change. */
   private onList(msg: any): void {
+    if (msg.place) this.place = msg.place;
     this.npcs = msg.npcs || [];
     this.settled = true;
     let redraw = msg.quests ? this.setAvailableQuests(msg.quests) : false;
@@ -451,35 +490,59 @@ class NpcEditorBridge {
     if (!this.settled) return this.shell.setList({ rows: [], loading: true });
     this.shell.setCount(this.npcs.length);
     const q = this.shell.query.toLowerCase();
-    const rows: ListRow[] = [];
-    for (const npc of this.npcs) {
-      const open = !!this.draft && npc.id === this.selectedNpcId;
+    const isOpen = (npc: any) => !!this.draft && npc.id === this.selectedNpcId;
+    const isFresh = (npc: any) => npc.id === null || npc.id === undefined;
+    const found = this.npcs.filter((npc) => !q || this.haystack(npc).includes(q));
+    const rowOf = (npc: any): ListRow => {
+      const open = isOpen(npc);
       const label = open ? this.liveLabel() : this.npcLabel(npc);
-      if (q && label.toLowerCase().indexOf(q) === -1 && (!npc.name || String(npc.name).toLowerCase().indexOf(q) === -1) && titleLine(npc.subname).toLowerCase().indexOf(q) === -1) continue;
-      const fresh = npc.id === null || npc.id === undefined;
+      const fresh = isFresh(npc);
       const tags: HTMLElement[] = [];
       if (fresh) tags.push(tag("New", "warning"));
       else if (this.unsaved.has(npc.id) || (open && this.dirty)) tags.push(tag("Unsaved", "warning"));
       if (isSound(open ? this.draft : npc)) tags.push(tag("Sound", "muted", "megaphone"));
       if ((open ? this.draft : npc).hidden) tags.push(tag("Hidden", "muted", "eyeOff"));
-      rows.push({
+      return {
         id: fresh ? "\u0000new" : String(npc.id), name: label,
         note: `${fresh ? "Not saved yet" : `#${npc.id}`} · ${this.placeOf(open ? this.draft : npc)}`,
         thumb: this.thumbOf(open ? this.draft : npc), tags, selected: open,
         actions: [{ icon: "trash", label: `${fresh ? "Discard" : "Delete"} ${label}`, danger: true, onClick: () => void this.deleteNpc(npc) }],
         onOpen: () => this.selectNpc(npc),
-      });
-    }
+      };
+    };
     this.shell.setList({
-      rows,
+      // One that was never saved heads the list, under no zone.
+      rows: [...found.filter(isFresh).map(rowOf), ...this.folded.rows(this.grouped(found), { query: q, rowOf, holds: isOpen })],
       empty: q
         ? { icon: "search", title: "No NPCs match that search", text: "Check the spelling, or search for less of the name." }
         : { title: "No NPCs on this map yet", text: "Place the first one with New NPC: it appears where your character stands." },
     });
   }
 
+  /** The saved NPCs by the zone they stand in and what they are. The open one is where its fields say it is. */
+  private grouped(npcs: any[]): ListGroup<any>[] {
+    const now = (npc: any) => (this.draft && npc.id === this.selectedNpcId ? this.draft : npc);
+    return groupEntries(npcs.filter((npc) => npc.id !== null && npc.id !== undefined), (npc) => [this.spotOfNpc(now(npc))], (npc) => rolesOf(now(npc)), ROLES);
+  }
+
+  private spotOfNpc(npc: any) {
+    return spotOf(this.place?.map ?? "", Number(npc?.position?.x), Number(npc?.position?.y), this.place);
+  }
+
+  /** What a search looks through: an NPC's name as it is and as it is being typed, its title, its zone and what it is. */
+  private haystack(npc: any): string {
+    const open = !!this.draft && npc.id === this.selectedNpcId;
+    const roles = rolesOf(open ? this.draft : npc);
+    return [open ? this.liveLabel() : "", this.npcLabel(npc), titleLine(npc.subname), this.spotOfNpc(npc).name, ...ROLES.filter((role) => roles.includes(role.id)).map((role) => role.name)].join(" ").toLowerCase();
+  }
+
   /** Bring the open NPC's row into view, as when it was picked in the world. */
   private showSelection(): void {
+    const isOpen = (npc: any) => npc.id === this.selectedNpcId;
+    if (this.selectedNpcId !== null) {
+      this.folded.show(this.grouped(this.npcs), isOpen);
+      this.renderList();
+    }
     document.querySelector("#tl-side .tl-list-row.is-selected")?.scrollIntoView({ block: "nearest" });
   }
 
@@ -620,57 +683,107 @@ class NpcEditorBridge {
   private renderWalk(main: HTMLElement): void {
     const d = this.draft;
     const walk = d.walk && Array.isArray(d.walk.points) ? d.walk : null;
-    const part = card(main, "Walk path", "A loop it walks round, waiting at each point. A player who talks to it stops it a while, facing them (the NPC talk pause game setting)");
-    if (walk && walk.points.length > 0) {
+    const night = walk?.night && Array.isArray(walk.night.points) ? walk.night : null;
+    // One point and a night path: by day it stands where it was placed.
+    const stands = !walk || walk.points.length === 0 || (walk.points.length === 1 && !!night && !walk.points[0].begun);
+    const part = card(main, "Walk path", "A loop it walks round, waiting at each point. A point on another map is reached at once, as through a door. A player who talks to it stops it a while, facing them (the NPC talk pause game setting)");
+    if (walk && !stands) {
       part.tools.appendChild(iconButton("trash", "Stand still: clear the path", () => {
-        d.walk = null;
+        d.walk = night ? { ...walk, points: [this.standingPoint()] } : null;
         this.touched("walk");
         this.renderForm();
       }, { danger: true, size: 15 }));
     }
-    if (!walk || walk.points.length === 0) {
-      empty(part.body, "route", "Stands still", "Walk your character to each point of the path and add it below. From the last point it walks back to the first.");
+    if (stands) {
+      empty(part.body, "route", night ? "Stands still by day" : "Stands still", "Walk your character to each point of the path and add it below. From the last point it walks back to the first. To send it through a door, add a point in front of the door, go in, and add the next one inside.");
     } else {
-      const grid = el("div", "tl-fields");
-      part.body.appendChild(grid);
-      grid.appendChild(this.field({ key: "speed", label: "Speed", type: "number", min: WALK_SPEED_MIN, max: WALK_SPEED_MAX, step: 5, unit: "px/s", hint: `How fast it walks, ${WALK_SPEED_MIN} to ${WALK_SPEED_MAX} px a second.` }, walk, "walk.speed"));
       if (walk.points.length < 2) part.body.appendChild(el("p", "tl-card-lead", "Add one more point: it needs two places to walk between."));
-      walk.points.forEach((point: any, index: number) => {
-        const row = el("div", "tl-fields ne-walk-point");
-        const where = el("div", "tl-field");
-        where.append(el("div", "tl-fact-label", `Point ${index + 1}`), el("div", "tl-fact-value", `${Math.round(point.x)}, ${Math.round(point.y)}`));
-        const waits = { seconds: Math.round((Number(point.wait) || 0) / 100) / 10 };
-        const wait = this.fields.renderField(
-          { key: "seconds", label: "Wait", type: "number", min: 0, max: WALK_WAIT_MAX_S, step: 0.5, unit: "s", path: `walk.points.${index}.wait`, hint: "How long it stands here before walking on." },
-          waits,
-          () => {
-            point.wait = Math.round(Math.min(WALK_WAIT_MAX_S, Math.max(0, Number(waits.seconds) || 0)) * 1000);
-            this.touched("walk");
-          }
-        );
-        const remove = el("div", "tl-field ne-bring");
-        remove.appendChild(iconButton("trash", `Remove point ${index + 1}`, () => {
-          walk.points.splice(index, 1);
-          this.touched("walk");
-          this.renderForm();
-        }, { danger: true, size: 15 }));
-        row.append(where, wait, remove);
-        part.body.appendChild(row);
-      });
+      this.renderPoints(part.body, walk.points, "walk.points", "Point");
     }
-    if (!walk || walk.points.length < WALK_MAX_POINTS) {
-      const add = el("div", "ne-walk-add");
-      add.appendChild(button("Add where I stand", () => this.send({ type: "addWalkPoint" }), { icon: "pin", tip: "Adds where your character stands as the next point of the path" }));
-      part.body.appendChild(add);
+    if (stands || walk.points.length < WALK_MAX_POINTS) this.addPointButton(part.body, "day", "Add where I stand", "Adds where your character stands as the next point of the path");
+
+    const dark = card(main, "Night path", "Where it goes when night begins and stays until day (the NPC day and night hours in the game settings): one point to stand at, or several to walk round");
+    if (night) {
+      dark.tools.appendChild(iconButton("trash", "No night: it keeps to its day path", () => {
+        delete walk.night;
+        if (walk.points.length < 2) d.walk = null;
+        this.touched("walk");
+        this.renderForm();
+      }, { danger: true, size: 15 }));
+      if (night.points.length === 0) dark.body.appendChild(el("p", "tl-card-lead", "Add where it spends the night: until then it keeps to its day path."));
+      if (night.way.length > 0) this.renderPoints(dark.body, night.way, "walk.night.way", "On the way");
+      if (night.points.length > 0) this.renderPoints(dark.body, night.points, "walk.night.points", "Night point");
+    } else {
+      empty(dark.body, "route", "The same day and night", "Add the way it walks home, point by point from the first point of its day, then where it spends the night. In the morning it walks the same way back.");
+    }
+    if (!night || night.way.length < WALK_MAX_POINTS) this.addPointButton(dark.body, "way", "Add to the way", "Adds where your character stands to the way it walks there");
+    if (!night || night.points.length < WALK_MAX_POINTS) this.addPointButton(dark.body, "night", "Spends the night here", "Adds where your character stands as a point of the night, facing as you do");
+
+    if (walk && (!stands || night)) {
+      const pace = card(main, "Pace", "How fast it walks its paths");
+      const grid = el("div", "tl-fields");
+      grid.appendChild(this.field({ key: "speed", label: "Speed", type: "number", min: WALK_SPEED_MIN, max: WALK_SPEED_MAX, step: 5, unit: "px/s", hint: `How fast it walks, ${WALK_SPEED_MIN} to ${WALK_SPEED_MAX} px a second.` }, walk, "walk.speed"));
+      pace.body.appendChild(grid);
     }
   }
 
-  /** Where the character stood when Add where I stand was pressed: the next point of the open NPC's path. */
+  /** A list of a path's points: where each is, how long it waits there, and a button to take it out. */
+  private renderPoints(body: HTMLElement, points: any[], path: string, name: string): void {
+    points.forEach((point: any, index: number) => {
+      const row = el("div", "tl-fields ne-walk-point");
+      const where = el("div", "tl-field");
+      where.append(el("div", "tl-fact-label", `${name} ${index + 1}`), el("div", "tl-fact-value", `${Math.round(point.x)}, ${Math.round(point.y)}${point.map ? ` on ${point.map}` : ""}`));
+      const waits = { seconds: Math.round((Number(point.wait) || 0) / 100) / 10 };
+      const wait = this.fields.renderField(
+        { key: "seconds", label: "Wait", type: "number", min: 0, max: WALK_WAIT_MAX_S, step: 0.5, unit: "s", path: `${path}.${index}.wait`, hint: "How long it stands here before walking on." },
+        waits,
+        () => {
+          point.wait = Math.round(Math.min(WALK_WAIT_MAX_S, Math.max(0, Number(waits.seconds) || 0)) * 1000);
+          this.touched("walk");
+        }
+      );
+      const remove = el("div", "tl-field ne-bring");
+      remove.appendChild(iconButton("trash", `Remove ${name.toLowerCase()} ${index + 1}`, () => {
+        points.splice(index, 1);
+        this.touched("walk");
+        this.renderForm();
+      }, { danger: true, size: 15 }));
+      row.append(where, wait, remove);
+      body.appendChild(row);
+    });
+  }
+
+  /** `to` is the list the point is for: the day path, the way home or the night path. */
+  private addPointButton(body: HTMLElement, to: "day" | "way" | "night", label: string, tip: string): void {
+    const add = el("div", "ne-walk-add");
+    add.appendChild(button(label, () => this.send({ type: "addWalkPoint", to }), { icon: "pin", tip }));
+    body.appendChild(add);
+  }
+
+  /** Where an NPC that does not walk by day stands. */
+  private standingPoint(): WalkPoint {
+    return { x: Math.round(Number(this.draft.position?.x) || 0), y: Math.round(Number(this.draft.position?.y) || 0), wait: 0 };
+  }
+
+  /** Where the character stood when a point was added: the next point of the open NPC's day path, way home or night path. */
   private onWalkPoint(msg: any): void {
     if (!this.draft || !Number.isFinite(msg?.x) || !Number.isFinite(msg?.y)) return;
-    const walk = this.draft.walk && Array.isArray(this.draft.walk.points) ? this.draft.walk : (this.draft.walk = { speed: WALK_SPEED, points: [] });
-    if (walk.points.length >= WALK_MAX_POINTS) return;
-    walk.points.push({ x: Math.round(msg.x), y: Math.round(msg.y), wait: WALK_WAIT_MS });
+    const d = this.draft, to = msg.to === "way" || msg.to === "night" ? msg.to : "day";
+    if (!d.walk || !Array.isArray(d.walk.points)) d.walk = { speed: WALK_SPEED, points: [] };
+    const walk = d.walk;
+    if (to !== "day") {
+      walk.night ??= { way: [], points: [] };
+      if (walk.points.length === 0) walk.points.push(this.standingPoint());
+    } else if (walk.night && walk.points.length === 1) {
+      // It stood by day: from now on it walks, and the first point added is where its round begins.
+      if (!walk.points[0].begun) walk.points.length = 0;
+    }
+    const points: WalkPoint[] = to === "day" ? walk.points : to === "way" ? walk.night.way : walk.night.points;
+    if (points.length >= WALK_MAX_POINTS) return;
+    if (to === "night" && points.length === 0 && msg.face) walk.night.face = String(msg.face);
+    // Its own map goes without saying.
+    const map = String(msg.map ?? "").trim(), own = String(d.map ?? "").replace(".json", "");
+    points.push({ x: Math.round(msg.x), y: Math.round(msg.y), wait: to === "day" ? WALK_WAIT_MS : 0, ...(map && map.toLowerCase() !== own.toLowerCase() ? { map } : {}), ...(to === "day" ? { begun: true } : {}) });
     this.touched("walk");
     this.renderForm();
   }
@@ -1070,7 +1183,7 @@ class NpcEditorBridge {
       sound_npc: sound,
       sound: sound ? text(d?.sound) : null,
       sound_radius: sound ? radiusOf(d?.sound_radius) : 0,
-      walk: sound ? null : walkPacket(d?.walk),
+      walk: sound ? null : walkPacket(d?.walk, { ...d?.position, direction: this.edit?.direction ?? d?.position?.direction }),
     };
     // A sound NPC keeps none of what its hidden tabs hold: nothing of it would be seen, and nothing is saved unseen.
     if (sound) {

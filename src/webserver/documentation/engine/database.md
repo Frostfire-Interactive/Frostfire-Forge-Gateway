@@ -361,7 +361,7 @@ Created by `src/utility/database_setup.ts`. Column lists are shortened to the on
 | `currency` | Coins | `username`, `copper`, `silver`, `gold` |
 | `mounts` | Mount definitions | `name`, `description`, `particles`, `icon` |
 | `collectables` | Collected mounts and similar | `username`, `type`, `item` |
-| `loot_tables`, `loot_table_items` | Loot tables and their entries | `name`; `loot_table_id`, `item_name`, `min_quantity`, `max_quantity`, `drop_chance` |
+| `loot_tables`, `loot_table_items` | Loot tables and their entries | `name`, `gear_min` (how many pieces of gear every roll holds); `loot_table_id`, `item_name`, `min_quantity`, `max_quantity`, `drop_chance` |
 
 ### Spells, quests and the world
 
@@ -375,6 +375,7 @@ Created by `src/utility/database_setup.ts`. Column lists are shortened to the on
 | `npcs` | NPCs, their position, dialog and sprites. `subname` is the title under the name, added at server start when missing. `vendor_items` is what a vendor stocks, as JSON: a list of `{ item, price }` with the price in copper. `innkeeper` (0 or 1) lets players make the NPC's inn their home. `trainer_profession` is the id of the profession it teaches and `trainer_ranks` how many of its ranks (null: every one). | `id`, `name`, `subname`, `map`, `position`, `dialog`, `quest_giver`, `vendor_items`, `innkeeper`, `trainer_profession`, `trainer_ranks` |
 | `particles` | Particle definitions | `name` |
 | `weather` | Weathers. See [Weather](#/engine/weather). | `name`, `temperature`, `humidity`, `wind_speed`, `wind_direction`, `precipitation`, `ambience` |
+| `map_places` | What a map's world map names. See [World Map Editor](#/tools/world-map-editor). A map with no places that draws its zones has no row | `map`, `places` (JSON list of `{ name, x, y, size }`), `zones` |
 | `mailbox_spots` | Mailboxes placed by hand, one row per map. See [Mailbox Editor](#/tools/mailbox-editor). Made at server start when missing. | `map`, `spots` (JSON: `[{"x", "y"}]`) |
 | `crafting_recipes` | Crafting recipes. See [Profession Editor](#/tools/profession-editor). An empty `station` is made anywhere, and `learned_by` is `known`, `skill`, `trainer` or `item`. Made at server start when missing. | `id`, `name`, `station`, `materials` (JSON: `[{"item", "quantity"}]`), `result_item`, `result_quantity`, `profession_id`, `required_skill`, `learned_by`, `train_cost`, `colors` (JSON), `tools` (JSON), `craft_ms`, `xp`, `xp_gray`, `updated_at`, `updated_by` |
 | `crafting_known` | The recipes each character learned from a recipe item or a trainer. Made at server start when missing. | `character_id`, `recipe_id` |
@@ -391,7 +392,7 @@ Created by `src/utility/database_setup.ts`. Column lists are shortened to the on
 | `fishing_tiles` | From before `activity_tiles`: each row is carried over once, and `carried` says so. Not made on a new database. | `tileset`, `tile_id`, `catches` (JSON), `tools` (JSON), `ground_id`, `carried` |
 | `achievements` | Achievements. See [Achievement Editor](#/tools/achievement-editor). Made at server start when missing. | `id`, `name` (unique), `description`, `icon`, `type`, `target`, `count`, `reward_item`, `reward_quantity`, `reward_mount`, `enabled` |
 | `player_achievements` | Each player's progress toward each achievement. Written every 60 s and when the player leaves; a completion at once. Made at server start when missing. | `username`, `achievement_id` (together the key), `progress`, `completed_at` (ISO date text, empty until earned) |
-| `classes` | Character classes. See [Class Editor](#/tools/class-editor). Made at server start when missing. | `id`, `name`, `description`, `max_health`, `max_stamina`, `stat_damage`, `stat_armor`, `stat_critical_chance`, `stat_critical_damage`, `stat_avoidance`, `spells` (JSON: `[{"spell", "level"}]`), `items` (JSON: `[{"item", "quantity"}]`, the starter items; added at server start when missing) |
+| `classes` | Character classes. See [Class Editor](#/tools/class-editor). Made at server start when missing. | `id`, `name`, `description`, `max_health`, `max_stamina`, `stat_damage`, `stat_healing`, `stat_armor`, `stat_critical_chance`, `stat_critical_damage`, `stat_avoidance`, `spells` (JSON: `[{"spell", "level"}]`), `items` (JSON: `[{"item", "quantity"}]`, the starter items; added at server start when missing) |
 | `worlds` | Each world and the weather it is set to | `name`, `weather` |
 
 ### Social
@@ -416,7 +417,7 @@ Created by `src/utility/database_setup.ts`. Column lists are shortened to the on
 | Table | Holds |
 |-------|-------|
 | `creature_templates` | What a creature is: level range, health, damage, speeds, loot table, sprite |
-| `creature_abilities` | Spells a template casts and when |
+| `creature_abilities` | Spells a template casts and when. The `area_*` columns mark ground for the spell's cast time before it hits (shape, size, width, how many players, damage as a share of their health, and ground that goes on burning), and `warning` is the text players see. The engine adds these columns to an older database when it starts |
 | `creature_spawns` | Where templates spawn: map, position, respawn times, movement type |
 | `creature_patrol_paths` | Patrol routes |
 | `creature_link_groups` | Groups of spawns that fight together |

@@ -39,14 +39,41 @@ The editor uses the shared workbench described in [Tools Overview](#/tools/overv
 
 | Area | Contents |
 | --- | --- |
-| Side pane | Search field, the NPCs of the current map, and New |
+| Side pane | Search field, the NPCs of the current map by zone and role, and New |
 | Top bar | The open NPC, its state, then Delete and Save |
 | Tabs | General, Appearance, Dialogue, Quests, Vendor & Inn, Effects |
 | Page | The form, with the "At a glance" card beside it |
 
 There is no Duplicate button: an NPC is placed, not copied.
 
-The list holds only the NPCs of the map you are on. To edit another map's NPCs, walk or warp there. The search field filters the list.
+The list holds only the NPCs of the map you are on. To edit another map's NPCs, walk or warp there.
+
+NPCs are grouped by the zone they stand in, then by what they are: Quest givers, Vendors, Innkeepers, Trainers, Auctioneers, Sounds and Others. An NPC that is more than one of these is listed under each. Everything starts closed, except on a map with a single group. Picking an NPC in the game window opens its group. An NPC you have not saved yet heads the list.
+
+The search looks at names, titles, zones and roles, and opens every group with a match.
+
+### Walk path
+
+**Walk path** on the General tab makes the NPC walk a loop of points, waiting at each. Walk your character to a point and press **Add where I stand**.
+
+A point can be on another map. The NPC then steps straight from the point before it to that one, as through a door, so an NPC can go into a house and come out again: add a point in front of the door, go in, add the points inside, and add one in front of the door again. Players see it only on the map it is on at that moment, and can talk to it there. The editor lists it on the map it was placed on.
+
+### Night path
+
+**Night path** on the General tab gives an NPC a day and a night. By day it is on its walk path, or stands where it was placed. When night begins it finishes its round, walks to where it spends the night, and stays there until day, when it walks the same way back.
+
+1. Start at the first point of its walk path (or where it stands). Walk your character home and press **Add to the way** at each turn, in front of the door and just inside it.
+2. Stand where it should spend the night, facing the way it should face, and press **Spends the night here**. Add more points to have it walk round at night instead, such as a guard on patrol.
+
+It can be talked to wherever it is. When the day and the night begin is set for all NPCs in the game settings, under World:
+
+| Setting | What it does |
+|---|---|
+| **NPC day begins (hour)** | The hour NPCs come back out, by the clock on the minimap. |
+| **NPC night begins (hour)** | The hour NPCs go to their night path. The same as the day hour turns nights off. |
+| **NPC hours spread (minutes)** | NPCs do not all go at once: each goes up to this long after the hour, always at its own time. |
+
+NPCs with something to sell or a quest to give are best left without a night path, so players can always find them.
 
 The **At a glance** card beside the form shows the NPC as players find it.
 

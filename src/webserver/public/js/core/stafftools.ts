@@ -21,6 +21,7 @@ export const STAFF_TOOLS: readonly StaffTool[] = [
   { id: "dungeon_editor", name: "Dungeon Tool", icon: "layers", command: "/de", group: "world" },
   { id: "weather_editor", name: "Weather Editor", icon: "cloud", command: "/we", group: "world" },
   { id: "mailbox_editor", name: "Mailbox Editor", icon: "send", command: "/mailbox", group: "world" },
+  { id: "worldmap_editor", name: "World Map Editor", icon: "pin", command: "/worldmap", group: "world" },
   { id: "profession_editor", name: "Profession Editor", icon: "brush", command: "/professions", group: "world" },
   { id: "npc_editor", name: "NPC Editor", icon: "megaphone", command: "/ne", group: "content" },
   { id: "creature_editor", name: "Creature Editor", icon: "target", command: "/ce", group: "content" },

@@ -61,7 +61,8 @@ The key travels in the request body. Over plain HTTP on a public network it can 
 | GET | `/asset-version` | None | One hash over the sprites, icons and sprite sheets read at startup: `{ "version" }`. The gateway's service worker drops the copies it keeps when it changes. See [How responses are cached](#/assets/overview/the-games-service-worker). |
 | GET | `/tileset` | `name`: file name with extension | One tileset file as JSON: `{ "name", "data" }`, where `data` is the file gzipped and base64 encoded. Revalidated with an `ETag`. |
 | GET | `/map-chunk` | `map`, `x`, `y`, `size` (default 25) | One chunk of a map or world as JSON. Gzipped when the client accepts it. |
-| GET | `/worldmap` | `name`, optional `rx` and `ry` | The baked map image as PNG. With `rx` and `ry`, one full detail region of a world. |
+| GET | `/worldmap` | `name`, optional `rx` and `ry`, or `sharp` | The baked map image as PNG. With `rx` and `ry`, one full detail region of a world. With `sharp=1`, a map that is no world drawn from its tiles' own art. On one with an object layer named `Dungeon Portals`, only the ground that can be reached from a portal and the cliffs along it are drawn, and the rest is transparent. A dungeon in solid rock is drawn whole. |
+| GET | `/worldmap-picture` | `name` | The picture uploaded for a map in the [World Map Editor](#/tools/world-map-editor), with an `ETag`. 404 when it has none. |
 | GET | `/sprite` | `name`: with or without `.png` | A sprite as PNG. Falls back to the `missing_icon` image. Revalidated with an `ETag`, as are `/icon`, `/sprite-sheet-image` and `/sprite-sheet-template`. |
 | GET | `/sprites` | None | Names of all sprites: `{ "sprites": [{ "name" }] }`. |
 | GET | `/icon` | `name`: with or without `.png` | An icon as PNG. Falls back to the `missing_icon` image. |
@@ -90,6 +91,8 @@ All of these take a JSON body that includes `authKey`.
 | POST | `/update-map` | `mapName`, `mapData`, `serverId` | Replaces a whole map in the cache. Not written to disk. Refused for worlds. |
 | POST | `/create-map` | `name`, `kind` (`map` or `world`), `width`, `height`, `infinite`, `tilesets` | Writes a new, blank map or world into the maps folder. Sent by the map editor's New map form. |
 | POST | `/save-tile-sounds` | `changes`: `[{ "tileset", "ids", "sound" }]` | Saves footstep sounds of tiles to `tilesounds.json` in the assets folder. |
+| POST | `/worldmap-pictures` | None | Lists every uploaded world map picture: `{ map, type, width, height, version }`. |
+| POST | `/save-worldmap-picture` | `map`, `data` (base64, or null to delete) | Keeps the picture of a map as `worldmaps/<map>.png`, `.jpg` or `.webp` in the assets folder, or deletes it. |
 
 ### General behaviour
 

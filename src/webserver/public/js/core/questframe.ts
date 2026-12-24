@@ -9,6 +9,7 @@ import {
   makeRewardSlot,
   setLastNpcId,
   getLastNpcId,
+  reachOfNpc,
   selfLevel,
   formatNpcText,
   escapeHtml,
@@ -332,7 +333,8 @@ export function closeQuestFrame(): void {
   hideFrame();
 }
 
-const FRAME_CLOSE_RADIUS = 160;
+/** How much further than the reach to talk a player may stray before the window closes: as far as the server still takes an answer. */
+const STRAY = 16;
 
 export function checkFrameProximity(playerX: number, playerY: number): void {
   if (frameState.mode === null || frameState.npcId === null || frameState.npcId === undefined) return;
@@ -345,7 +347,7 @@ export function checkFrameProximity(playerX: number, playerY: number): void {
   const nx = Number(npc.position?.x);
   const ny = Number(npc.position?.y);
   if (!Number.isFinite(nx) || !Number.isFinite(ny)) return;
-  if (Math.hypot(playerX - nx, playerY - ny) > FRAME_CLOSE_RADIUS) {
+  if (Math.hypot(playerX - nx, playerY - ny) > reachOfNpc() + STRAY) {
     hideFrame();
   }
 }

@@ -7,7 +7,7 @@ import {
   preloadSpriteSheetImage,
   validateSpriteSheetTemplate
 } from './spritesheetParser.js';
-import { nameLayerSheets } from './layersheets.ts';
+import { FAILED_SHEET_MS, NO_SHEET_MS, isUndrawn, nameLayerSheets, noteUndrawn, noteUndrawnLayers } from './layersheets.ts';
 import { switchLayers } from './layerswitch.ts';
 
 const spriteSheetCache: SpriteSheetCache = {};
@@ -32,13 +32,12 @@ async function fetchSpriteSheetTemplate(templateUrl: string): Promise<any> {
     try {
       const response = await fetch(templateUrl);
       if (!response.ok) {
-        throw new Error(`Failed to fetch sprite template: ${response.statusText}`);
+        throw Object.assign(new Error(`Failed to fetch sprite template: ${response.statusText}`), { status: response.status });
       }
       return await response.json();
     } catch (error) {
       // Remove from cache on error so it can be retried
       spriteSheetTemplateCache.delete(templateUrl);
-      console.error(`Error fetching sprite template from ${templateUrl}:`, error);
       throw error;
     }
   })();
@@ -114,10 +113,14 @@ async function resolveSpriteUrl(spriteUrl: any): Promise<any> {
 }
 
 async function resolveWornSprite(spriteUrl: any): Promise<any> {
+  // An item without a picture is worn unseen, and its sheet is not asked for again at every step.
+  if (isUndrawn(spriteUrl)) return null;
   try {
     return await resolveSpriteUrl(spriteUrl);
   } catch (error) {
-    console.warn(`Worn sprite sheet "${spriteUrl?.name}" could not be loaded, so it is not drawn:`, error);
+    const none = (error as { status?: number })?.status === 404;
+    noteUndrawn(spriteUrl, none ? NO_SHEET_MS : FAILED_SHEET_MS);
+    if (!none) console.warn(`Worn sprite sheet "${spriteUrl?.name}" could not be loaded, so it is not drawn:`, error);
     return null;
   }
 }
@@ -362,10 +365,12 @@ export async function initializeLayeredAnimation(
     armor_wristguards: armorWristguardsLayer,
   };
   // A worn item's template carries a base sheet's name; each layer keeps the sheet it was asked for (layersheets.ts).
-  nameLayerSheets(layers, {
+  const asked = {
     mountSprite, bodySprite, headSprite, armorHelmetSprite, armorShoulderguardsSprite, armorNeckSprite,
     armorHandsSprite, armorChestSprite, armorFeetSprite, armorLegsSprite, armorWeaponSprite, ...extra,
-  });
+  };
+  nameLayerSheets(layers, asked);
+  noteUndrawnLayers(layers, asked);
 
   return {
     layers,

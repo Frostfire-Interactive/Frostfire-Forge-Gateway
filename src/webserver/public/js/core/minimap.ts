@@ -9,11 +9,13 @@ import { renderMinimapMap } from "./glmap/index.js";
 import { renderMinimapMap as renderMinimapMapMobile } from "./glmap-mobile/index.js";
 import { MOBILE_RENDERER } from "./renderpath.js";
 import { bakedMap, mapDetailPiece, DETAIL_TILES } from "./bakedmap.js";
-import { drawMapPin, PIN_LIFT, PIN_RADIUS } from "./mappin.js";
-import { markerAt, markerIconUrl, markersOfKind } from "./mapmarkers.js";
-import { zoneAt, zonesList } from "./zonelogic.js";
+import { drawMapPin, pinLift, PIN_RADIUS } from "./mappin.js";
+import { drawMapSwirl, SWIRL_RADIUS } from "./mapswirl.js";
+import { markerAt, markerPinColor, markersOfKind } from "./mapmarkers.js";
+import { zoneOrTitle, zonesList } from "./zonelogic.js";
 import { inPartyOf } from "./partytarget.js";
 import { hasName } from "./names.js";
+import { heldToRim, minimapView } from "./minimapview.js";
 
 const cache = Cache.getInstance();
 
@@ -22,6 +24,8 @@ const ZOOM_LEVELS = [8, 6, 4, 3, 2, 1.5, 1, 0.75, 0.5];
 const ZOOM_DEFAULT = 3;
 const ZOOM_STORE = "minimapZoomLevel";
 const LIVE_MAX_ZOOM = 4;
+/** What shows where the map has no tiles (round the rooms of a house) or they are not in yet: the brown of the frame, not black. */
+const NOTHING_THERE = "#7a5c42";
 let zoomIndex = (() => {
   try {
     const i = ZOOM_LEVELS.indexOf(Number(localStorage.getItem(ZOOM_STORE)));
@@ -35,7 +39,7 @@ let minimapZoom = 16 / ZOOM_DEFAULT;
 /** The kinds of marker the minimap draws a pin for (mapmarkers.ts), the last drawn on top. Houses are the world map's. */
 const PINNED = ["cave", "merchant", "inn"];
 /** How far (minimap px) a merchant's pin stands to the side of an inn's on the same door, so both show. */
-const SHARED_DOOR_SHIFT = PIN_RADIUS + 3;
+const SHARED_DOOR_SHIFT = PIN_RADIUS * 2 + 2;
 
 const BUFFER_SCALE = 4;
 const BUFFER_SIZE = MINIMAP_SIZE * BUFFER_SCALE;
@@ -97,6 +101,33 @@ function createMinimap() {
 
   requestAnimationFrame(minimapLoop);
 }
+let unlit: CanvasRenderingContext2D | null = null;
+/** Shows the black of the map itself (round a house's rooms, the solid rock of a cave) as NOTHING_THERE. By blending only: nothing is read back from the canvas. */
+function browned(ctx: CanvasRenderingContext2D): void {
+  if (!unlit) {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = MINIMAP_SIZE;
+    unlit = canvas.getContext("2d")!;
+  }
+  const over = (how: GlobalCompositeOperation, color: string) => {
+    unlit!.globalCompositeOperation = how;
+    unlit!.fillStyle = color;
+    unlit!.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
+  };
+  unlit.globalCompositeOperation = "copy";
+  unlit.drawImage(minimapCanvas, 0, 0);
+  // (black is up to 8 of 255 here: a cave's rock is drawn as 4)
+  over("difference", "#fff");
+  over("lighter", "#080808");
+  over("difference", "#fff");
+  over("color-dodge", "#fff"); // all that is not black turns white
+  over("difference", "#fff"); // the other way round
+  over("multiply", NOTHING_THERE);
+  ctx.globalCompositeOperation = "lighter";
+  ctx.drawImage(unlit.canvas, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+}
+
 function renderMinimap() {
   if (!minimapCtx || !window.mapData) return;
 
@@ -114,7 +145,7 @@ function renderMinimap() {
   if (minimapLocationEl) {
     // the zone the player is in (the smallest there), else the map's name (USER REQUEST 2026-11-18)
     const at = currentPlayer.renderPosition ?? currentPlayer.position;
-    const zone = at ? zoneAt(zonesList(window.mapData.zones), at.x / (window.mapData.tilewidth || 16), at.y / (window.mapData.tileheight || 16)) : null;
+    const zone = at ? zoneOrTitle(zonesList(window.mapData.zones), (window.mapData as any).title, at.x / (window.mapData.tilewidth || 16), at.y / (window.mapData.tileheight || 16)) : null;
     const rawName = (window.mapData?.name || "").replace(/\.json$/i, "");
     const displayName = zone?.name || rawName.charAt(0).toUpperCase() + rawName.slice(1);
     if (minimapLocationEl.textContent !== displayName) minimapLocationEl.textContent = displayName;
@@ -124,17 +155,19 @@ function renderMinimap() {
   const playerY = currentPlayer.renderPosition?.y ?? currentPlayer.position.y;
 
   const tw = window.mapData.tilewidth || 16, th = window.mapData.tileheight || 16;
-  const pxPerTile = window.mapData.interior ? ZOOM_LEVELS[0]! : ZOOM_LEVELS[zoomIndex]!;
+  const asked = window.mapData.interior ? ZOOM_LEVELS[0]! : ZOOM_LEVELS[zoomIndex]!;
   const editing = !!(window as any).tileEditor?.isActive;
   const bakedNow = bakedMap(), bakedScale = bakedNow.scale;
-  const baked = editing || (bakedScale !== 1 && tw / pxPerTile <= LIVE_MAX_ZOOM) ? null : bakedNow.image;
+  const baked = editing || (bakedScale !== 1 && tw / asked <= LIVE_MAX_ZOOM) ? null : bakedNow.image;
   // the overlays' scale; the live render can only cover the loaded chunks, so it stops at LIVE_MAX_ZOOM
-  minimapZoom = baked ? tw / pxPerTile : Math.min(LIVE_MAX_ZOOM, tw / pxPerTile);
+  // (never past the map's edge: nothing black round it)
+  const { x: viewX, y: viewY, pxPerTile } = minimapView(window.mapData, { x: playerX, y: playerY }, asked, MINIMAP_SIZE / 2 - 3, baked ? Infinity : LIVE_MAX_ZOOM);
+  minimapZoom = tw / pxPerTile;
 
   const worldViewWidth = BUFFER_SIZE * minimapZoom / BUFFER_SCALE;
   const worldViewHeight = BUFFER_SIZE * minimapZoom / BUFFER_SCALE;
-  const worldLeft = playerX - worldViewWidth / 2;
-  const worldTop = playerY - worldViewHeight / 2;
+  const worldLeft = viewX - worldViewWidth / 2;
+  const worldTop = viewY - worldViewHeight / 2;
 
   if (baked) {
     // the baked image is drawn straight onto the minimap below (no live render)
@@ -145,7 +178,7 @@ function renderMinimap() {
   } else {
     // Compose all chunks into the offscreen buffer
     bufferCtx.clearRect(0, 0, BUFFER_SIZE, BUFFER_SIZE);
-    bufferCtx.fillStyle = "#0a0a0a";
+    bufferCtx.fillStyle = NOTHING_THERE;
     bufferCtx.fillRect(0, 0, BUFFER_SIZE, BUFFER_SIZE);
     bufferCtx.imageSmoothingEnabled = true;
     bufferCtx.imageSmoothingQuality = "high";
@@ -184,13 +217,13 @@ function renderMinimap() {
   ctx.clip();
 
   if (baked) {
-    ctx.fillStyle = "#0a0a0a";
+    ctx.fillStyle = NOTHING_THERE;
     ctx.fillRect(0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
     const span = MINIMAP_SIZE / pxPerTile;
     // a world's coarse image is smoothed (it is only what shows until its pieces load)
     ctx.imageSmoothingEnabled = bakedScale !== 1 || pxPerTile < 1;
     ctx.imageSmoothingQuality = "high";
-    const sx = playerX / tw - span / 2, sy = playerY / th - span / 2;
+    const sx = viewX / tw - span / 2, sy = viewY / th - span / 2;
     // the part of the view inside the image (in tiles), drawn where it falls on the minimap
     const x0 = Math.max(0, sx), y0 = Math.max(0, sy), x1 = Math.min(baked.naturalWidth * bakedScale, sx + span), y1 = Math.min(baked.naturalHeight * bakedScale, sy + span);
     if (x1 > x0 && y1 > y0) {
@@ -212,6 +245,8 @@ function renderMinimap() {
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bufferCanvas, 0, 0, BUFFER_SIZE, BUFFER_SIZE, 0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
   }
+
+  if (!MOBILE_RENDERER) browned(ctx);
 
   // Tinted overlay to desaturate and give a map-like feel
   ctx.globalAlpha = 0.35;
@@ -239,8 +274,8 @@ function renderMinimap() {
     if (player.isDead) continue;
     // Ghosts pending teleport render only once their spawn confirm lands.
     if (player.isGhost && player.ghostTeleportPending) continue;
-    const px = halfSize + (player.position.x - playerX) / minimapZoom;
-    const py = halfSize + (player.position.y - playerY) / minimapZoom;
+    const px = halfSize + (player.position.x - viewX) / minimapZoom;
+    const py = halfSize + (player.position.y - viewY) / minimapZoom;
     if (Math.hypot(px - halfSize, py - halfSize) <= radius - 2) {
       let color = "#FFFFFF";
       let size = 2;
@@ -264,12 +299,18 @@ function renderMinimap() {
     for (const marker of markersOfKind(kind, markedMap)) {
       // A house that is an inn and a shop: its two pins stand side by side, the inn's on the door.
       const beside = kind === "merchant" && markerAt("inn", marker.x, marker.y, markedMap) ? SHARED_DOOR_SHIFT : 0;
-      const ix = halfSize + (marker.x - playerX) / minimapZoom + beside;
-      const iy = halfSize + (marker.y - playerY) / minimapZoom;
+      const ix = halfSize + (marker.x - viewX) / minimapZoom + beside;
+      const iy = halfSize + (marker.y - viewY) / minimapZoom;
       // Drawn whole or not at all: a pin whose head would cross the rim is left out.
-      if (!(Math.hypot(ix - halfSize, iy - PIN_LIFT - halfSize) <= radius - PIN_RADIUS - 2)) continue;
-      drawMapPin(ctx, getCachedImage(markerIconUrl(kind)), ix, iy);
+      if (!(Math.hypot(ix - halfSize, iy - pinLift(PIN_RADIUS) - halfSize) <= radius - PIN_RADIUS - 2)) continue;
+      drawMapPin(ctx, ix, iy, markerPinColor(kind));
     }
+  }
+
+  // the dungeons, and in one its entrance and its exit
+  for (const dungeon of [...markersOfKind("dungeon", markedMap), ...markersOfKind("entrance", markedMap), ...markersOfKind("exit", markedMap)]) {
+    const ix = halfSize + (dungeon.x - viewX) / minimapZoom, iy = halfSize + (dungeon.y - viewY) / minimapZoom;
+    if (Math.hypot(ix - halfSize, iy - halfSize) <= radius - SWIRL_RADIUS - 3) drawMapSwirl(ctx, ix, iy, SWIRL_RADIUS, dungeon.raid);
   }
 
   const corpse = getCorpseMarkerTarget();
@@ -277,8 +318,8 @@ function renderMinimap() {
     const corpseImg = getCachedImage(getSkeletonSpriteUrl());
     if (corpseImg.complete && corpseImg.naturalWidth > 0) {
       const iconSize = 22;
-      let ix = halfSize + (corpse.x - playerX) / minimapZoom;
-      let iy = halfSize + (corpse.y - playerY) / minimapZoom;
+      let ix = halfSize + (corpse.x - viewX) / minimapZoom;
+      let iy = halfSize + (corpse.y - viewY) / minimapZoom;
       const dx = ix - halfSize;
       const dy = iy - halfSize;
       const dist = Math.hypot(dx, dy);
@@ -294,8 +335,8 @@ function renderMinimap() {
   // The body on another map: a red marker on the warp that leads there, held to the rim when it is farther.
   const warp = corpse ? null : getCorpseWarpTarget();
   if (warp) {
-    let ix = halfSize + (warp.x - playerX) / minimapZoom;
-    let iy = halfSize + (warp.y - playerY) / minimapZoom;
+    let ix = halfSize + (warp.x - viewX) / minimapZoom;
+    let iy = halfSize + (warp.y - viewY) / minimapZoom;
     const dx = ix - halfSize;
     const dy = iy - halfSize;
     const dist = Math.hypot(dx, dy);
@@ -318,23 +359,25 @@ function renderMinimap() {
   const QUEST_ICON = 18;
   const questRim = radius - 6 - QUEST_ICON / 2;
   for (const spot of questSpotsHere()) {
-    const ix = halfSize + (spot.x - playerX) / minimapZoom;
-    const iy = halfSize + (spot.y - playerY) / minimapZoom;
+    const ix = halfSize + (spot.x - viewX) / minimapZoom;
+    const iy = halfSize + (spot.y - viewY) / minimapZoom;
     if (Math.hypot(ix - halfSize, iy - halfSize) > questRim) continue;
     drawQuestSpot(ctx, spot, ix, iy, QUEST_ICON, spot.radius ? spot.radius / minimapZoom : 0);
   }
   for (const mark of questMarks()) {
-    const dx = (mark.x - playerX) / minimapZoom;
-    const dy = (mark.y - playerY) / minimapZoom;
+    const dx = (mark.x - viewX) / minimapZoom;
+    const dy = (mark.y - viewY) / minimapZoom;
     const dist = Math.hypot(dx, dy);
     if (dist <= questRim || dist === 0) continue;
     drawQuestSpot(ctx, mark, halfSize + (dx / dist) * questRim, halfSize + (dy / dist) * questRim, QUEST_ICON);
   }
 
-  // Current player marker
+  // Current player marker: in the middle, or off it where the map ends
+  const own = heldToRim((playerX - viewX) / minimapZoom, (playerY - viewY) / minimapZoom, radius - 12);
+  const ownX = halfSize + own.dx, ownY = halfSize + own.dy;
   ctx.fillStyle = "#4488FF";
   ctx.beginPath();
-  ctx.arc(halfSize, halfSize, 3.5, 0, Math.PI * 2);
+  ctx.arc(ownX, ownY, 3.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.strokeStyle = "#FFFFFF";
   ctx.lineWidth = 1.5;
@@ -354,8 +397,8 @@ function renderMinimap() {
     downright: Math.PI / 4,
   };
   const arrowAngle = arrowAngles[dir] ?? Math.PI / 2;
-  const arrowTipX = halfSize + Math.cos(arrowAngle) * 8;
-  const arrowTipY = halfSize + Math.sin(arrowAngle) * 8;
+  const arrowTipX = ownX + Math.cos(arrowAngle) * 8;
+  const arrowTipY = ownY + Math.sin(arrowAngle) * 8;
   ctx.fillStyle = "#FFFFFF";
   ctx.beginPath();
   ctx.arc(arrowTipX, arrowTipY, 2, 0, Math.PI * 2);

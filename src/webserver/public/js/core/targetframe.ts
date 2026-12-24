@@ -1,6 +1,6 @@
 import Cache from "./cache.js";
 import { creatures, parseCreatureTarget, levelColor } from "./creature.js";
-import { getLayerStillFrame } from "./layeredAnimation.js";
+import { drawHead, drawWhole } from "./portrait.js";
 import { getFarPartyTarget } from "./partytarget.js";
 import { frameDebuffs, type FrameDebuff } from "./framedebuffs.js";
 import { formatDuration, removeItemTooltip, setupSpellTooltip } from "./tooltip.js";
@@ -8,11 +8,6 @@ import { config } from "../web/global.js";
 
 const cache = Cache.getInstance();
 const isMobileDevice = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
-
-const PORTRAIT_CROP = { x: 16, y: 12, w: 32, h: 32 };
-
-/** Layers that make up a humanoid portrait, drawn in this order. */
-const PORTRAIT_LAYERS = ["head", "armor_helmet"];
 
 interface UnitView {
   /** Identifies the unit, so the portrait is only redrawn when it changes. */
@@ -82,32 +77,8 @@ class UnitFrame {
     ctx.clearRect(0, 0, size, size);
     ctx.imageSmoothingEnabled = false;
 
-    if (view.anim) {
-      // The head must be ready; a helmet is optional and drawn over it.
-      if (!getLayerStillFrame(view.anim.layers?.head, "idle_down")) return false;
-      for (const name of PORTRAIT_LAYERS) {
-        const layer = view.anim.layers?.[name];
-        if (!layer) continue;
-        const still = getLayerStillFrame(layer, "idle_down");
-        // A helmet whose sheet is still loading: try again next frame.
-        if (!still) return false;
-        const sx = (PORTRAIT_CROP.x / 64) * still.width;
-        const sy = (PORTRAIT_CROP.y / 64) * still.height;
-        const sw = (PORTRAIT_CROP.w / 64) * still.width;
-        const sh = (PORTRAIT_CROP.h / 64) * still.height;
-        ctx.drawImage(still.image, sx, sy, sw, sh, 0, 0, size, size);
-      }
-      return true;
-    }
-
-    const img = view.image;
-    if (img) {
-      if (!img.complete || !img.naturalWidth) return false;
-      const fit = Math.min(size / img.naturalWidth, size / img.naturalHeight);
-      const w = img.naturalWidth * fit;
-      const h = img.naturalHeight * fit;
-      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
-    }
+    if (view.anim) return drawHead(ctx, view.anim, size);
+    if (view.image) return drawWhole(ctx, view.image, size);
     // No sprite at all: an empty circle, nothing to wait for.
     return true;
   }

@@ -1,3 +1,5 @@
+import { flickerAt, shownAt, swayOf } from "./particlelife.js";
+import { drawSprite, getParticleSprite, haloReach, particleBrightness, particlePool, particleSprites } from "./particlesprites.js";
 import { drawNpcPlate } from "./npcplate.js";
 import { canvasDpr, worldToScreen, worldZoom } from "./worldzoom.js";
 import { drawKeyBadge, PLAIN_BADGE } from "./keybadge.js";
@@ -10,188 +12,17 @@ import { getMarker as getQuestMarker, hasQuestBusiness, formatNpcText } from "./
 import { getCachedImage } from "./images.js";
 import { initializeLayeredAnimation, getVisibleLayersSorted } from "./layeredAnimation.js";
 import { getEffectiveTime, isDarkness } from "./ambience.js";
-import { queueGlow } from "./glowqueue.js";
-import { particleImage } from "./particleimages.js";
+import { queueSprite } from "./glowqueue.js";
 import { applyWindVelocity } from "./windphysics.ts";
 import { carryByWind, resetWind } from "./particlewind.ts";
 import { windGust } from "./windgust.ts";
-import { liveWind, liveWeatherType } from "./liveweather.ts";
+import { liveWind } from "./liveweather.ts";
 import { PLAYER_FEET } from "./depthorder.js";
-import { walkOf, poseAt, animationOf } from "./npcwalking.ts";
+import { UNDER_FEET } from "./namesize.js";
+import { walkOf, poseAt, animationOf, isAway } from "./npcwalking.ts";
 import { serverNowMs } from "./ambience.js";
 import { changeLayeredAnimation } from "./layeredAnimation.js";
-
-// Particle object pool to avoid GC pressure
-class ParticlePool {
-  private pool: any[] = [];
-  private poolSize = 2000;
-
-  constructor() {
-    // Pre-allocate particles
-    for (let i = 0; i < this.poolSize; i++) {
-      this.pool.push({
-        currentLife: 0,
-        lifetime: 0,
-        size: 0,
-        color: 'white',
-        opacity: 1,
-        visible: true,
-        velocity: { x: 0, y: 0 },
-        gravity: { x: 0, y: 0 },
-        localposition: { x: 0, y: 0 },
-        weather: 'none',
-        zIndex: 0
-      });
-    }
-  }
-
-  acquire(): any {
-    return this.pool.length > 0 ? this.pool.pop() : this.createNew();
-  }
-
-  release(particle: any): void {
-    if (this.pool.length < this.poolSize) {
-      this.pool.push(particle);
-    }
-  }
-
-  private createNew(): any {
-    return {
-      currentLife: 0,
-      lifetime: 0,
-      size: 0,
-      color: 'white',
-      opacity: 1,
-      visible: true,
-      velocity: { x: 0, y: 0 },
-      gravity: { x: 0, y: 0 },
-      localposition: { x: 0, y: 0 },
-      weather: 'none',
-      zIndex: 0
-    };
-  }
-}
-
-const particlePool = new ParticlePool();
-
-const particleSpriteCache = new Map<string, ParticleSprite>();
-type ParticleSprite = { canvas: HTMLCanvasElement; half: number; blend: GlobalCompositeOperation };
-
-function colorToRgba(color: string, alpha: number): string {
-  let r = 255, g = 255, b = 255;
-  if (color && color[0] === "#") {
-    let hex = color.slice(1);
-    if (hex.length === 3) hex = hex.split("").map((c) => c + c).join("");
-    const n = parseInt(hex, 16);
-    if (!isNaN(n)) { r = (n >> 16) & 0xff; g = (n >> 8) & 0xff; b = n & 0xff; }
-  } else if (color) {
-    const probe = document.createElement("canvas").getContext("2d")!;
-    probe.fillStyle = color;
-    const resolved = probe.fillStyle;
-    if (resolved[0] === "#") {
-      const n = parseInt(resolved.slice(1), 16);
-      r = (n >> 16) & 0xff; g = (n >> 8) & 0xff; b = n & 0xff;
-    }
-  }
-  return `rgba(${r},${g},${b},${alpha})`;
-}
-
-function addFeatheredStops(gradient: CanvasGradient, color: string): void {
-  gradient.addColorStop(0, colorToRgba(color, 0.55));
-  gradient.addColorStop(0.15, colorToRgba(color, 0.4));
-  gradient.addColorStop(0.35, colorToRgba(color, 0.2));
-  gradient.addColorStop(0.6, colorToRgba(color, 0.07));
-  gradient.addColorStop(1, colorToRgba(color, 0));
-}
-
-function glowReach(radius: number, glowRadius: number): number {
-  return glowRadius > 0 ? glowRadius : Math.max(6, radius * 2);
-}
-
-/** A particle's Brightness: how much light the whole particle (core and glow) gives off; 1 = as drawn, 0 = none. */
-function particleBrightness(particle: any): number {
-  const v = particle?.brightness, n = Number(v);
-  return v === null || v === undefined || v === "" || !Number.isFinite(n) ? 1 : Math.max(0, n);
-}
-
-/** How a particle is drawn over what is behind it (its Blend): "light" adds its light (a glow, a spark: white over the
- *  snow shows nothing), "normal" lays its colour over it as paint does (smoke, dust: seen on bright ground too). */
-function particleBlend(particle: any): "light" | "normal" {
-  return particle?.blend === "normal" ? "normal" : "light";
-}
-
-function getParticleSprite(color: string, radius: number, glowIntensity: number, glowRadius: number = 0, brightness: number = 1, image: unknown = null, blend: unknown = "light"): ParticleSprite {
-  const img = particleImage(image);
-  // an image is always drawn as it is
-  const normal = !!img || blend === "normal";
-  const key = `${color}|${radius}|${glowIntensity}|${glowRadius}|${brightness}|${img ? image : ""}|${normal ? "n" : "l"}`;
-  const cached = particleSpriteCache.get(key);
-  if (cached) return cached;
-
-  // an image: its half extent (the longer side) takes the place of the dot's radius for the glow and the canvas
-  const imgW = img ? Math.max(1, radius * 2) : 0, imgH = img ? Math.max(1, imgW * img.naturalHeight / img.naturalWidth) : 0;
-  const body = img ? Math.max(imgW, imgH) / 2 : radius;
-
-  const reach = glowIntensity > 0 ? glowReach(body, glowRadius) : 0;
-  const outer = body + reach;
-  const sizeCss = Math.ceil(2 * outer) + 2;
-  const half = sizeCss / 2;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, sizeCss);
-  canvas.height = Math.max(1, sizeCss);
-  const sctx = canvas.getContext("2d")!;
-  sctx.globalCompositeOperation = "lighter";
-
-  if (glowIntensity > 0) {
-    const halo = sctx.createRadialGradient(half, half, 0, half, half, outer);
-    const edge = Math.min(0.95, body / outer);
-    halo.addColorStop(0, colorToRgba(color, 0.5));
-    halo.addColorStop(edge, colorToRgba(color, 0.32));
-    halo.addColorStop(edge + (1 - edge) * 0.35, colorToRgba(color, 0.12));
-    halo.addColorStop(edge + (1 - edge) * 0.7, colorToRgba(color, 0.03));
-    halo.addColorStop(1, colorToRgba(color, 0));
-    sctx.fillStyle = halo;
-    const whole = Math.floor(glowIntensity), frac = glowIntensity - whole;
-    for (let g = 0; g < whole + (frac > 0 ? 1 : 0); g++) {
-      sctx.globalAlpha = g < whole ? 0.5 : frac * 0.5;
-      sctx.fillRect(0, 0, sizeCss, sizeCss);
-    }
-  }
-
-  // The particle itself: its image as it is (pixel art: not smoothed), or the feathered core.
-  sctx.globalAlpha = 1;
-  if (img) {
-    sctx.globalCompositeOperation = "source-over";
-    sctx.imageSmoothingEnabled = false;
-    sctx.drawImage(img, half - imgW / 2, half - imgH / 2, imgW, imgH);
-  } else {
-    const gradient = sctx.createRadialGradient(half, half, 0, half, half, radius);
-    addFeatheredStops(gradient, color);
-    sctx.fillStyle = gradient;
-    sctx.beginPath();
-    sctx.arc(half, half, radius, 0, Math.PI * 2);
-    sctx.fill();
-  }
-
-  let out = canvas;
-  if (brightness !== 1) {
-    out = document.createElement("canvas");
-    out.width = canvas.width;
-    out.height = canvas.height;
-    const bctx = out.getContext("2d")!;
-    bctx.globalCompositeOperation = "lighter";
-    const whole = Math.floor(brightness), frac = brightness - whole;
-    for (let b = 0; b < whole + (frac > 0 ? 1 : 0); b++) {
-      bctx.globalAlpha = b < whole ? 1 : frac;
-      bctx.drawImage(canvas, 0, 0);
-    }
-  }
-
-  const sprite: ParticleSprite = { canvas: out, half, blend: normal ? "source-over" : "lighter" };
-  particleSpriteCache.set(key, sprite);
-  return sprite;
-}
+import { drawCharacterShadow, figureOf } from "./charactershadow.js";
 
 /** ms: a sprite still loading after this long is given up on, and the NPC is drawn without it. */
 const NPC_SPRITE_WAIT_MS = 4000;
@@ -395,7 +226,12 @@ function createNPC(data: any) {
     sound_npc: data?.sound_npc === true,
     sound: data?.sound ?? null,
     sound_radius: Number(data?.sound_radius) || 0,
-    hidden: data?.hidden ?? false,
+    // On another map now, where its path took it (stepNpcWalk): nothing of it is here.
+    away: false,
+    isHidden: data?.hidden ?? false,
+    // Not shown: hidden, or away.
+    get hidden(): boolean { return !!(this.isHidden || this.away); },
+    set hidden(hidden: boolean) { this.isHidden = hidden; },
     direction: data.location?.direction || "down",
     sprite_type: data.sprite_type || 'none',
     spriteLayers: data.spriteLayers || null,
@@ -406,7 +242,7 @@ function createNPC(data: any) {
       y: data.location.y,
     },
     // A path it walks, and where on it the server last said it stands (npcwalking.ts).
-    walk: walkOf(data.walk),
+    walk: walkOf(data.walk, data.map),
     walkAnchor: data.walkAnchor ?? null,
     particles: data.particles || [],
     dialogue: function (this: typeof npc, context: CanvasRenderingContext2D) {
@@ -424,17 +260,9 @@ function createNPC(data: any) {
       context.globalAlpha = npcFade(this, now);
 
       if (this.layeredAnimation) {
-        // The shadow at its feet, as a player's (player.ts show()): an animated NPC is drawn about its position as they
-        // are. None in a thunderstorm, as theirs.
-        if (liveWeatherType() !== "thunderstorm") {
-          context.save();
-          context.beginPath();
-          context.ellipse(this.position.x, this.position.y + PLAYER_FEET, 15, 5, 0, 0, Math.PI * 2);
-          context.fillStyle = "rgba(0, 0, 0, 0.35)";
-          context.fill();
-          context.restore();
-        }
+        // The shadow at its feet, as a player's (player.ts show()): an animated NPC is drawn about its position as they are.
         const layers = getVisibleLayersSorted(this.layeredAnimation);
+        drawCharacterShadow(context, this.position.x, this.position.y + PLAYER_FEET, undefined, undefined, 1, figureOf(layers, PLAYER_FEET));
         context.save();
         context.imageSmoothingEnabled = false;
         for (const layer of layers) {
@@ -468,9 +296,11 @@ function createNPC(data: any) {
 
       // Where the plate reaches is kept, so it sorts with the NPC behind whatever covers it (renderer.ts collectOccluders), as a player's does.
       const plateX = (this as any).layeredAnimation ? 0 : 16;
-      const reach = drawNpcPlate(context, this, this.position.x + plateX, this.position.y + 44);
+      // (an animated one stands as a player does; a plain picture reaches further down)
+      const plateY = (this as any).layeredAnimation ? PLAYER_FEET + UNDER_FEET : 33;
+      const reach = drawNpcPlate(context, this, this.position.x + plateX, this.position.y + plateY, worldZoom());
       // Plus the margin a player's has for the text stroke and shadow (player.ts).
-      (this as any).nameplate = reach ? { left: reach.half - plateX + 2, right: reach.half + plateX + 2, bottom: 44 + reach.below + 2 } : null;
+      (this as any).nameplate = reach ? { left: reach.half - plateX + 2, right: reach.half + plateX + 2, bottom: plateY + reach.below + 2 } : null;
 
       const marker = getQuestMarker((this as any).id);
       const markerOffsetX = (this as any).layeredAnimation ? 0 : 16;
@@ -549,13 +379,14 @@ function createNPC(data: any) {
         const key = particle.name || '';
         const emitted = npc.particleArrays[key];
         if (emitted?.length) { for (const p of emitted) particlePool.release(p); emitted.length = 0; }
-        const sprite = getParticleSprite(particle.color || "white", (particle.size || 5) / 2, particle.glow_intensity || 0, Number((particle as any).glow_radius) || 0, particleBrightness(particle), particle.image, particle.blend);
+        const sprite = getParticleSprite(particle.color || "white", (particle.size || 5) / 2, particle.glow_intensity || 0, haloReach(particle), particleBrightness(particle), particle.image, particle.blend);
         const sx =npc.position.x + 16 + Number(particle.localposition?.x || 0);
         const sy = npc.position.y + 24 + Number(particle.localposition?.y || 0);
+        const shine = (particle.opacity ?? 1) * fade * (particle.flicker ? flickerAt(Number(npc.id) || 0, performance.now() / 1000, particle.flicker).level : 1);
         context.globalCompositeOperation = sprite.blend;
-        context.globalAlpha = (particle.opacity ?? 1) * fade;
-        context.drawImage(sprite.canvas, sx - sprite.half, sy - sprite.half, sprite.half * 2, sprite.half * 2);
-        if ((particle.glow_intensity || 0) > 0) queueGlow(context.getTransform(), sprite.canvas, sx - sprite.half, sy - sprite.half, sprite.half * 2, sprite.half * 2, (particle.opacity ?? 1) * fade);
+        context.globalAlpha = shine;
+        if (shine > 0.003) drawSprite(context, sprite, sx, sy);
+        if ((particle.glow_intensity || 0) > 0) queueSprite(context.getTransform(), sprite, sx, sy, shine);
         context.globalCompositeOperation = 'source-over';
         context.globalAlpha = 1;
         return;
@@ -655,7 +486,6 @@ function createNPC(data: any) {
       const maxVelX = Math.abs(particle.velocity.x) || 1;
       const maxVelY = Math.abs(particle.velocity.y) || 1;
       const particleOpacity = particle.opacity;
-      const particleColor = particle.color || "white";
       const glowIntensity = particle.glow_intensity || 0;
 
       context.globalCompositeOperation = 'lighter';
@@ -663,8 +493,9 @@ function createNPC(data: any) {
       context.shadowColor = 'transparent';
       context.shadowBlur = 0;
 
-      const particleSprite = getParticleSprite(particleColor, (particle.size || 5) / 2, glowIntensity, Number(particle.glow_radius) || 0, particleBrightness(particle), particle.image, particle.blend);
-      context.globalCompositeOperation = particleSprite.blend; // a Normal blend or an image is laid over what is behind, not added as light
+      const spriteOf = particleSprites(particle);
+      const lean = particle.flicker ? flickerAt(Number(npc.id) || 0, seconds, particle.flicker) : null;
+      context.globalCompositeOperation = spriteOf().blend; // a Normal blend or an image is laid over what is behind, not added as light
       // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts)
       const glowMatrix = glowIntensity > 0 ? context.getTransform() : null;
 
@@ -701,33 +532,18 @@ function createNPC(data: any) {
         p.localposition.y += p.velocity.y * physDelta;
         if (windSpeed > 0) carryByWind(p, windSpeed, windDirection, gust, physDelta, seconds);
 
-        const fadeInDur = p.lifetime * 0.4;
-        const fadeOutDur = p.lifetime * 0.4;
-        const lifeElapsed = p.lifetime - p.currentLife;
-        let alpha;
-        if (lifeElapsed < fadeInDur) {
-          alpha = (lifeElapsed / fadeInDur) * particleOpacity;
-        } else if (p.currentLife < fadeOutDur) {
-          alpha = (p.currentLife / fadeOutDur) * particleOpacity;
-        } else {
-          alpha = particleOpacity;
-        }
-        alpha *= fade;
+        let alpha = shownAt(p.lifetime, p.currentLife, particle.fade_in) * particleOpacity;
+        alpha *= fade * (lean?.level ?? 1);
 
         context.globalAlpha = alpha;
         // the light map draws glowing particles again above the ambience overlay (lightmap.ts), at this fade
         p.glowAlpha = alpha;
 
-        const cx = npcPosX + p.localposition.x;
+        const particleSprite = spriteOf(p);
+        const cx = npcPosX + p.localposition.x + swayOf(lean, particle.size || 5, p.lifetime, p.currentLife);
         const cy = npcPosY + p.localposition.y;
-        context.drawImage(
-          particleSprite.canvas,
-          cx - particleSprite.half,
-          cy - particleSprite.half,
-          particleSprite.half * 2,
-          particleSprite.half * 2
-        );
-        if (glowMatrix) queueGlow(glowMatrix, particleSprite.canvas, cx - particleSprite.half, cy - particleSprite.half, particleSprite.half * 2, particleSprite.half * 2, alpha);
+        if (alpha > 0.003) drawSprite(context, particleSprite, cx, cy);
+        if (glowMatrix) queueSprite(glowMatrix, particleSprite, cx, cy, alpha);
       }
 
       // Reset blend mode
@@ -737,6 +553,8 @@ function createNPC(data: any) {
     }
   };
 
+  // Where its path has it, before it is first drawn: that may be on another map.
+  stepNpcWalk(npc);
   cache.npcs.push(npc);
 
   // (a cutscene waits for its actors' sprites: cutscene.ts)
@@ -759,7 +577,11 @@ function createNPC(data: any) {
 /** Puts an NPC that walks a path where it is now, facing the way it goes, in its walk or stand pose. */
 export function stepNpcWalk(npc: any): void {
   if (!npc?.walk) return;
-  const pose = poseAt(npc.walk, npc.walkAnchor, serverNowMs());
+  const pose = poseAt(npc.walk, npc.walkAnchor, serverNowMs(), npc.id);
+  const away = isAway(pose, (window as any).mapData?.name);
+  // Back through a door: it fades in as one that just came.
+  if (npc.away && !away) npc.shownAt = 0;
+  npc.away = away;
   npc.position.x = pose.x;
   npc.position.y = pose.y;
   npc.direction = pose.direction;
@@ -798,4 +620,4 @@ export function renderNpcInteractBadge(
   drawKeyBadge(ctx, at.x * dpr, at.y * dpr, "interact", dpr * worldZoom(), PLAIN_BADGE);
 }
 
-export { createNPC, reinitNpcSprite, particlePool, getParticleSprite, particleBrightness, particleBlend, glowReach, deleteNPC };
+export { createNPC, reinitNpcSprite, deleteNPC };

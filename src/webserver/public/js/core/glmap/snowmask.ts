@@ -5,8 +5,10 @@
 // the colours of the snowy ground and of the bare ground beside it (snowcover.ts snowLookTable), from the chunks loaded,
 // and what the shader needs to know of each cell and the cells round it (snowcover.ts snowCellData), worked out here
 // once when the cells change instead of for every px drawn: a phone's graphics card would feel that.
+// None of it is made while there is no snow (snowcover.ts snowAbout). When it starts to snow it is made a chunk at a time,
+// ahead of the first snow that lies.
 
-import { GID_MASK, SNOW_LOOK_HEIGHT, SNOW_LOOK_WIDTH, SNOW_NOISE_SIZE, getTileSnow, snowBareShares, snowBareSides, snowCellData, snowCells, snowGids, snowGroundColors, snowLookTable, SNOW_SIDES_ALL, snowNoise, tileSnowRevision } from "../snowcover.js";
+import { GID_MASK, SNOW_LOOK_HEIGHT, SNOW_LOOK_WIDTH, SNOW_NOISE_SIZE, getTileSnow, groundSnowNow, snowAbout, snowBareShares, snowBareSides, snowCellData, snowCells, snowGids, snowGroundColors, snowLookTable, SNOW_SIDES_ALL, snowNoise, tileSnowRevision } from "../snowcover.js";
 import { tilesetKey } from "../tilesetkey.js";
 import { chunkVersion } from "./resources.js";
 import { opaqueColors, opaqueGrid } from "../tilepixels.js";
@@ -85,6 +87,8 @@ interface Mask {
   cells: Uint8Array; tops: Uint32Array; covers: Uint32Array;
   /** Every cell's data as on the graphics card (snowcover.ts snowCellData, four bytes a cell), to change a byte of it. */
   data: Uint8Array;
+  /** When a chunk was last filled in ahead of the snow (AHEAD_MS). */
+  aheadAt: number;
   /** The rows whose cells' data is to be worked out again (non-zero), a few a frame (REDO_MS). */
   redo: Uint8Array;
 }
@@ -228,7 +232,7 @@ function build(gl: WebGL2RenderingContext, map: any, zones: any, rev: number): M
     tooBig: !fits && width > 0 && height > 0 && gids.size > 0, span: boxKey(box),
     rect: [minX * tw, minY * th, Math.max(1, width * tw), Math.max(1, height * th)],
     done: new WeakMap(),
-    look, looked: false, ground, uses: new WeakMap(), lookStale: false, lookAt: -Infinity,
+    look, looked: false, ground, uses: new WeakMap(), lookStale: false, lookAt: -Infinity, aheadAt: -Infinity,
     sides: new Uint32Array(0), shares: new Uint8Array(0),
     cells: new Uint8Array(cells), tops: new Uint32Array(cells), covers: new Uint32Array(cells),
     data: new Uint8Array(cells * 4),
@@ -387,13 +391,19 @@ function redoCells(gl: WebGL2RenderingContext, m: Mask, ms: number): void {
 /** Rows worked out again together (redoCells): few enough to stop soon after REDO_MS. */
 const REDO_BAND = 16;
 
+/** While it snows and none lies yet, a chunk is filled in this often: every chunk at once would hold up a frame, and the
+ *  first snow takes far longer to settle than all of them take this way. */
+const AHEAD_MS = 50;
+
 /** Fills in the chunks loaded since the last frame, and those the map editor has changed since they were filled in. */
 function fill(gl: WebGL2RenderingContext, m: Mask, map: any): void {
   if (!m.tex || !map?.loadedChunks) return;
   const now = performance.now();
   const size = Number(map.chunkSize) || 0;
   if (!size) return;
-  let bound = false;
+  const ahead = groundSnowNow() <= 0;
+  if (ahead && now - m.aheadAt < AHEAD_MS) return;
+  let bound = false, waiting = false;
   // (the cells whose data is to be worked out again: the chunks filled in and the cells round them, together once all
   // are in and the colours' look has been worked out from them)
   let dx0 = Infinity, dy0 = Infinity, dx1 = -Infinity, dy1 = -Infinity;
@@ -401,6 +411,11 @@ function fill(gl: WebGL2RenderingContext, m: Mask, map: any): void {
     if (!chunk || typeof chunk !== "object") continue;
     const version = chunkVersion(chunk);
     if (m.done.get(chunk) === version) continue;
+    if (ahead && m.aheadAt === now) {
+      waiting = true;
+      break;
+    }
+    m.aheadAt = now;
     m.done.set(chunk, version);
     const at = chunkAt(key);
     if (!at) continue;
@@ -469,13 +484,13 @@ function fill(gl: WebGL2RenderingContext, m: Mask, map: any): void {
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.activeTexture(gl.TEXTURE0);
   }
-  const looking = !!m.look && m.lookStale && now - m.lookAt >= LOOK_RETRY_MS;
+  const looking = !!m.look && !waiting && m.lookStale && now - m.lookAt >= LOOK_RETRY_MS;
   const first = !m.looked;
   if (looking) fillLook(gl, m, map);
   if (dx1 > dx0) fillCellData(gl, m, dx0, dy0, dx1, dy1);
   // (not in a frame that worked out the colours' look, that took long enough; but all at once the first time, as the
   // map loads: none of it is drawn right before)
-  if (looking && first) redoCells(gl, m, Infinity);
+  if (looking && first && !ahead) redoCells(gl, m, Infinity);
   else if (!looking) redoCells(gl, m, REDO_MS);
 }
 
@@ -547,13 +562,35 @@ function sameBytes(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
   return true;
 }
 
-/** Sets the tile program's snow uniforms for the current map, with no snow drawn until a pass sets uSnow. */
+function freeTextures(gl: WebGL2RenderingContext, m: Mask): void {
+  for (const t of [m.tex, m.top, m.look, m.cell, m.ground]) if (t) gl.deleteTexture(t);
+}
+
+/** Sets the tile program's snow uniforms for the current map, with no snow drawn until a pass sets uSnow. While there
+ *  is no snow nothing is worked out, and what was is let go. */
 export function useSnow(gl: WebGL2RenderingContext, u: (name: string) => WebGLUniformLocation | null): void {
+  gl.uniform1f(u("uSnow"), 0);
+  gl.uniform1i(u("uSnowMask"), SNOW_UNIT);
+  gl.uniform1i(u("uSnowNoise"), NOISE_UNIT);
+  gl.uniform1i(u("uSnowTop"), TOP_UNIT);
+  gl.uniform1i(u("uSnowLook"), LOOK_UNIT);
+  gl.uniform1i(u("uSnowCell"), CELL_UNIT);
+  gl.uniform1i(u("uSnowGround"), GROUND_UNIT);
+  let m = masks.get(gl);
+  if (!snowAbout()) {
+    if (m) {
+      freeTextures(gl, m);
+      masks.delete(gl);
+    }
+    gl.uniform1i(u("uSnowLooks"), 0);
+    gl.uniform1i(u("uSnowMasked"), 0);
+    gl.uniform4f(u("uSnowRect"), 0, 0, 1, 1);
+    return;
+  }
   const map = window.mapData;
   const zones = map?.snowfields ?? null;
   const rev = tileSnowRevision();
   watchLoss(gl);
-  let m = masks.get(gl);
   // (a lost context loses the textures: watchLoss forgets the mask, made again here; a chunk loaded outside the mask, as
   // an infinite map grows, makes it again, larger)
   const box = extent(map);
@@ -565,17 +602,10 @@ export function useSnow(gl: WebGL2RenderingContext, u: (name: string) => WebGLUn
     m = build(gl, map, zones, rev);
     // (made again larger on the same map, as the player walks on: what it had is kept)
     if (last && last.map === map && last.zones === zones && last.rev === rev) carry(gl, last, m, map);
-    for (const t of [last?.tex, last?.top, last?.look, last?.cell, last?.ground]) if (t) gl.deleteTexture(t);
+    if (last) freeTextures(gl, last);
     masks.set(gl, m);
   }
   fill(gl, m, map);
-  gl.uniform1f(u("uSnow"), 0);
-  gl.uniform1i(u("uSnowMask"), SNOW_UNIT);
-  gl.uniform1i(u("uSnowNoise"), NOISE_UNIT);
-  gl.uniform1i(u("uSnowTop"), TOP_UNIT);
-  gl.uniform1i(u("uSnowLook"), LOOK_UNIT);
-  gl.uniform1i(u("uSnowCell"), CELL_UNIT);
-  gl.uniform1i(u("uSnowGround"), GROUND_UNIT);
   gl.uniform1i(u("uSnowLooks"), m.looked ? 1 : 0);
   gl.activeTexture(gl.TEXTURE0 + NOISE_UNIT);
   gl.bindTexture(gl.TEXTURE_2D, noiseTexture(gl));

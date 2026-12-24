@@ -102,6 +102,7 @@ function showItemTooltip(element: HTMLElement, itemData: any, mouseX: number, mo
 
   const statNames = [
     { key: 'stat_damage', label: 'Damage', suffix: '' },
+    { key: 'stat_healing', label: 'Healing', suffix: '' },
     { key: 'stat_armor', label: 'Armor', suffix: '%' },
     { key: 'stat_health', label: 'Health', suffix: '' },
     { key: 'stat_stamina', label: 'Stamina', suffix: '' },

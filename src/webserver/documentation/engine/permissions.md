@@ -104,11 +104,13 @@ Every node name found in the engine source, and where it is checked.
 | `admin.revive` | `/revive` | Yes |
 | `admin.cooldowns` | `/cooldowns`, `/resetcooldowns` | Yes |
 | `admin.speed` | `/speed` | Yes |
+| `admin.zoom` | `/zoom` | Yes |
 | `admin.respawn` | `/respawn` | Yes |
 | `admin.summon` | `/summon`, `/goto`, `/teleport` | No |
 | `admin.summonadmins` | Needed on top of `admin.summon` to summon a player who is an admin | Yes |
 | `admin.warp` | `/warp` | Yes |
 | `admin.weather` | `/weather` | Yes |
+| `admin.time` | `/time` | Yes |
 | `admin.reloadmap` | `/reloadmap` | No |
 | `admin.whitelist` | `/whitelist` | Yes |
 | `admin.subscription` | `/subscription`, and giving or taking away a player's subscription in the Control Panel | Yes |
@@ -145,6 +147,7 @@ Every node name found in the engine source, and where it is checked.
 | `tools.mailbox_editor` | `/mailbox` and every mailbox editor packet | Yes (and added at server start) |
 | `tools.profession_editor` | `/professions` and every profession editor packet | Yes (and added at server start) |
 | `tools.achievement_editor` | `/achievements` and every achievement editor packet | No (added at server start only) |
+| `tools.worldmap_editor` | `/worldmap` and every world map editor packet | Yes (and added at server start) |
 | `tools.entity_editor` | Nothing. Seeded by the SQLite setup only, no check reads it | SQLite only |
 
 "Seeded" means the setup script inserts the name into `permission_types`. "SQLite only" means `src/utility/database_setup_sqlite.ts` inserts it and `src/utility/database_setup.ts` does not.

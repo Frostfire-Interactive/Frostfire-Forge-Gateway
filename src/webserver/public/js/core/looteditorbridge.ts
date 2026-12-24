@@ -3,7 +3,7 @@ import { EditorShell, type ListRow, type RecordState } from "./tooleditor.js";
 import { askText, button, card, count, el, empty, icon, iconButton, setBusy, thumb, toast, words } from "./toolkit.js";
 
 type LootRow = { id: number; item_name: string; min_quantity?: number | null; max_quantity?: number | null; drop_chance?: number | null; quality?: string | null };
-type LootTable = { id: number; name: string; items?: LootRow[] };
+type LootTable = { id: number; name: string; gear_min?: number | null; items?: LootRow[] };
 
 /** A change that has been made here, until the server has answered it. */
 interface Change {
@@ -24,6 +24,8 @@ interface Change {
 const MIN_CHANCE = 0;
 /** How many matches the item search lists. */
 const SUGGEST_LIMIT = 20;
+/** The most pieces of gear a table can promise, as the server holds it to. */
+const GEAR_MOST = 20;
 /** With no answer for this long, a request is given up on. */
 const ANSWER_WITHIN_MS = 15000;
 
@@ -52,7 +54,7 @@ class LootEditorBridge {
   private leavingTables = new Set<number>();
 
   /** The table drawn on the page, and its rows by id: a new list updates them in place, so a field being typed in is left alone. */
-  private drawn: { id: number; body: HTMLElement; none: HTMLElement; table: HTMLElement; rows: Map<number, { root: HTMLElement; update(row: LootRow): void }> } | null = null;
+  private drawn: { id: number; body: HTMLElement; none: HTMLElement; table: HTMLElement; gear(t: LootTable): void; rows: Map<number, { root: HTMLElement; update(row: LootRow): void }> } | null = null;
   /** What Ctrl+S sends: the row whose field the keyboard is in. */
   private commits = new WeakMap<Element, () => void>();
   private reloadBtn = button("Reload", () => this.reload(), { icon: "refresh", kind: "quiet", fold: true, tip: "Read the tables again from the server" });
@@ -329,6 +331,7 @@ class LootEditorBridge {
     if (this.drawn?.id === t.id && this.drawn.body.isConnected) return this.syncRows(t);
 
     const { main } = this.shell.page(`table:${t.id}`);
+    const gear = this.gearField(main, t);
     const made = card(main, "Rows", "Each row rolls its chance on its own. The amount that drops is picked between the fewest and the most.");
     made.root.classList.add("tl-card-flush");
     made.tools.appendChild(this.addField());
@@ -351,7 +354,7 @@ class LootEditorBridge {
     const none = el("div");
     empty(none, "bag", "This table has no rows yet", "Search for an item above to add the first one. A new row starts as one item that always drops.");
     made.body.append(table, none);
-    this.drawn = { id: t.id, body, none, table, rows: new Map() };
+    this.drawn = { id: t.id, body, none, table, gear, rows: new Map() };
     this.syncRows(t);
   }
 
@@ -359,6 +362,7 @@ class LootEditorBridge {
   private syncRows(t: LootTable): void {
     const drawn = this.drawn;
     if (!drawn) return;
+    drawn.gear(t);
     const items = rowsOf(t);
     const kept = new Set(items.map((it) => it.id));
     for (const [id, row] of drawn.rows) {
@@ -499,6 +503,45 @@ class LootEditorBridge {
     };
     update(it);
     return { root, update };
+  }
+
+  /** How many pieces of gear every roll of the table holds, sent when the box is left or changed. */
+  private gearField(main: HTMLElement, t: LootTable): (t: LootTable) => void {
+    const made = card(main, "Guaranteed gear", "How many pieces of gear always drop. When the chances give fewer, the rest is drawn from the gear in the rows, a likelier piece more often. 0 leaves it all to the chances.");
+    const input = el("input", "tl-input tl-input-number le-gear");
+    input.type = "number";
+    input.min = "0";
+    input.max = String(GEAR_MOST);
+    input.step = "1";
+    input.setAttribute("aria-label", "Pieces of gear that always drop");
+    made.tools.appendChild(input);
+    made.body.hidden = true;
+    let held = -1, last = -1;
+    const save = () => {
+      if (!input.isConnected || this.leaving) return;
+      const wanted = Math.min(GEAR_MOST, Math.max(0, parseInt(input.value) || 0));
+      input.value = String(wanted);
+      // change + blur both fire for one edit; send it once.
+      if (wanted === last) return;
+      last = wanted;
+      this.change({
+        packet: "LOOT_EDITOR_SET_GEAR", data: { id: t.id, gearMin: wanted },
+        refused: `The guaranteed gear of ${nameOf(t)} was not changed`,
+        after: (answer) => {
+          if (!answer?.ok) input.value = String((last = held));
+        },
+      });
+    };
+    input.addEventListener("change", save);
+    input.addEventListener("blur", save);
+    this.commits.set(input, save);
+    return (now) => {
+      const stored = Number(now.gear_min) || 0;
+      // A number still to be answered, or being typed, stays in the box.
+      if (stored === held) return;
+      held = stored;
+      if (document.activeElement !== input) input.value = String((last = stored));
+    };
   }
 
   private addField(): HTMLElement {

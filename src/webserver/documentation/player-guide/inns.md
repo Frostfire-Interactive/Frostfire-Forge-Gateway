@@ -8,7 +8,7 @@ Every character carries a home item. Using it takes you back to your home, from 
 
 ## Finding an inn
 
-Inns are marked on your minimap with a pale pin that shows a door. The pin's point stands on the door of the house the innkeeper is in, so walk to it and go inside. Zoom the minimap out to look for one further away.
+Inns are marked on your minimap with a yellow pin. The pin's point stands on the door of the house the innkeeper is in, so walk to it and go inside. Zoom the minimap out to look for one further away.
 
 An innkeeper who stands out in the open, with no house, is marked where they stand.
 

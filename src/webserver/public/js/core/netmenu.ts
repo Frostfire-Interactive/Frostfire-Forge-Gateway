@@ -2,13 +2,14 @@ import { formatBytes, formatRate, HISTORY_SECONDS, netStats, niceCeiling, pingMe
 import { zoomOf } from "./uiscale.js";
 
 /**
- * The network overlay (F3): what the connection carries (netstats.ts), round trips timed by a PING a second
+ * The network window (F3): what the connection carries (netstats.ts), round trips timed by a PING a second
  * (PingMeter) and a graph of the packets of the last minute. Refreshed once a second while open, and not at all, nor
  * any ping sent, while shut.
  */
 
-const IN_COLOR = "#ffd98a";
-const OUT_COLOR = "#a9e89f";
+/** The graph's ink on the parchment, as the key's marks over it (game.css .net-in, .net-out). */
+const IN_COLOR = "#a35400";
+const OUT_COLOR = "#2c5f7c";
 
 type PingSender = (data: { netPing: number }) => void;
 let sendPing: PingSender = () => {};
@@ -52,11 +53,14 @@ function refresh(): void {
   text("net-in-bytes", formatBytes(rates.inBytesPerSecond));
   text("net-out-bytes", formatBytes(rates.outBytesPerSecond));
   const size = (bytes: number | null) => (bytes === null ? "-" : formatBytes(bytes));
-  text("net-avg-size", `${size(rates.averageInBytes)} / ${size(rates.averageOutBytes)}`);
+  text("net-in-size", size(rates.averageInBytes));
+  text("net-out-size", size(rates.averageOutBytes));
   text("net-datagram-share", rates.datagramShare === null ? "-" : `${Math.round(rates.datagramShare * 100)}%`);
   const totals = netStats.total();
-  text("net-total-in", `${totals.inCount} (${formatBytes(totals.inBytes)})`);
-  text("net-total-out", `${totals.outCount} (${formatBytes(totals.outBytes)})`);
+  text("net-in-count", totals.inCount.toLocaleString("en-US"));
+  text("net-out-count", totals.outCount.toLocaleString("en-US"));
+  text("net-in-total", formatBytes(totals.inBytes));
+  text("net-out-total", formatBytes(totals.outBytes));
   drawGraph(netStats.history());
   fillConnection();
   sendPing(pingMeter.ping());
@@ -86,13 +90,13 @@ function drawGraph(history: SecondStat[]): void {
   context.clearRect(0, 0, width, height);
 
   const top = niceCeiling(Math.max(1, ...history.map((s) => Math.max(s.inCount, s.outCount))));
-  text("net-graph-top", `(top ${top} / s)`);
+  text("net-graph-top", String(top));
   const pad = 2 * scale;
   const x = (i: number) => pad + ((width - 2 * pad) * i) / Math.max(1, HISTORY_SECONDS - 1);
   const y = (value: number) => height - pad - ((height - 2 * pad) * value) / top;
 
   // Quarter lines.
-  context.strokeStyle = "rgba(255, 241, 218, 0.15)";
+  context.strokeStyle = "rgba(139, 112, 48, 0.35)";
   context.lineWidth = 1 * scale;
   for (let q = 1; q <= 3; q++) {
     const at = Math.round(y((top * q) / 4)) + 0.5;
@@ -115,6 +119,6 @@ function drawGraph(history: SecondStat[]): void {
     context.fillStyle = fill;
     context.fill();
   };
-  line((s) => s.inCount, IN_COLOR, "rgba(255, 217, 138, 0.15)");
-  line((s) => s.outCount, OUT_COLOR, "rgba(169, 232, 159, 0.15)");
+  line((s) => s.inCount, IN_COLOR, "rgba(163, 84, 0, 0.16)");
+  line((s) => s.outCount, OUT_COLOR, "rgba(44, 95, 124, 0.16)");
 }

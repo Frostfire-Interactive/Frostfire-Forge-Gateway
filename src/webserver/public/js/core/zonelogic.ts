@@ -3,6 +3,10 @@ export interface ClientZone {
   text?: string;
   music?: string;
   kind?: string;
+  /** The color the world map paints it in, "#rrggbb", where the map says. */
+  color?: string;
+  /** The levels it is for, from and to, where the map says. */
+  levels?: number[];
   /** The rule sets its marked tiles go by, one for each activity done on tiles. */
   rules?: number[];
   /** The fishing ground it had before there were rule sets. It is read until the zone is saved with `rules`. */
@@ -67,6 +71,37 @@ function inside(zone: ClientZone, x: number, y: number): boolean {
   return hit;
 }
 
+/**
+ * Which tiles of a `w` x `h` block at tile (`x0`, `y0`) have their middle in a zone, row by row (1: in one): the answers
+ * of inAnyZone, worked out a row at a time. Asked tile by tile, a zone with hundreds of corners is walked round for each.
+ */
+export function zoneTiles(zones: Array<Pick<ClientZone, "bbox" | "outline">> | null | undefined, x0: number, y0: number, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h), flips = new Uint8Array(w + 1);
+  for (const { bbox, outline } of zones || []) {
+    if (!bbox || x0 + w < bbox.x || y0 + h < bbox.y || x0 > bbox.x + bbox.w || y0 > bbox.y + bbox.h) continue;
+    for (let y = 0; y < h; y++) {
+      const py = y0 + y + 0.5;
+      if (py < bbox.y || py > bbox.y + bbox.h) continue;
+      // each side of the outline this row crosses turns every tile left of the crossing over
+      flips.fill(0);
+      for (const ring of outline || []) for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [xi, yi] = ring[i]!, [xj, yj] = ring[j]!;
+        if (yi! > py === yj! > py) continue;
+        const at = ((xj! - xi!) * (py - yi!)) / (yj! - yi!) + xi!;
+        // the tiles x with x0 + x + 0.5 < at
+        flips[Math.min(w, Math.max(0, Math.ceil(at - x0 - 0.5)))]! ^= 1;
+      }
+      let inside = 0;
+      for (let x = w; x > 0; x--) {
+        inside ^= flips[x]!;
+        const px = x0 + x - 0.5;
+        if (inside && px >= bbox.x && px <= bbox.x + bbox.w) out[y * w + x - 1] = 1;
+      }
+    }
+  }
+  return out;
+}
+
 /** Whether a point in tiles is inside any of `zones`. */
 export function inAnyZone(zones: Array<Pick<ClientZone, "bbox" | "outline">> | null | undefined, x: number, y: number): boolean {
   return (zones || []).some((zone) => inside(zone as ClientZone, x, y));
@@ -111,6 +146,11 @@ export function zoneLabelPoint(zone: ClientZone, grid = 20): { x: number; y: num
 /** The zone a point is in: the smallest of those it is in, or null. */
 export function zoneAt(zones: ClientZone[] | null | undefined, x: number, y: number): ClientZone | null {
   return containing(zones, x, y, () => true);
+}
+
+/** The zone a point is in, or where it is in none and the map has a title (a dungeon's name), one that is the whole map. */
+export function zoneOrTitle(zones: ClientZone[] | null | undefined, title: string | null | undefined, x: number, y: number): ClientZone | null {
+  return zoneAt(zones, x, y) ?? (title ? { name: title, bbox: { x: 0, y: 0, w: 0, h: 0 }, outline: [] } : null);
 }
 
 /** The music at a point: that of the smallest zone with music the point is in, or null. */

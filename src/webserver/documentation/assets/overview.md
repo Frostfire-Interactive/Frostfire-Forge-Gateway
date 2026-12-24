@@ -13,6 +13,7 @@ The asset server is the file store of a Frostfire Forge game. It reads a folder 
 | Maps | `maps/*.json` | `/map-chunk`, `/map-checksums` | Tile maps in Tiled JSON format, sent to the client in chunks and to the engine whole. |
 | Worlds | `maps/<id>.world/` | `/map-chunk`, `/world-list`, `/world-file` | Maps too large for one file. See [World maps](#/assets/world-maps). |
 | World map images | Baked at startup | `/worldmap` | The full map view in the game. |
+| World map pictures | `worldmaps/` | `/worldmap-picture` | Pictures uploaded in the [World Map Editor](#/tools/world-map-editor), drawn in place of the baked image. |
 | Tilesets | `tilesets/` | `/tileset` | Tileset images and Tiled tileset definitions. |
 | Sprite sheets and animation templates | `spritesheets/`, `animations/` | `/sprite-sheet-image`, `/sprite-sheet-template`, `/sprite-sheets` | Players, armor, mounts and NPCs. |
 | Sprites | `sprites/` | `/sprite`, `/sprites` | Spell and particle images. |
@@ -152,7 +153,7 @@ Worlds are saved differently: only the pack files that contain the edited chunks
 
 For every map and world the server bakes an overview image at startup, coloured with the average colour of each tile. Layers whose name contains `collision`, `nopvp` or `no-pvp` are left out. The game shows these images in its full map view.
 
-- Images of ordinary maps are baked in memory on every start, at one pixel per tile.
+- Images of ordinary maps are baked in memory on every start, at one pixel per tile. The sharp image the game's world map shows of such a map, 8 pixels per tile or fewer for a large map, is baked when it is first asked for and kept in memory.
 - Images of worlds are baked at a reduced scale (several tiles per pixel for a large world). A bake takes seconds, so the result is kept between starts in the system temp folder under `frostfire-forge-assets/worldmaps`. Nothing is written to the assets folder.
 - A file named `maps/<map>.worldmap.png` is used only for a map that has no baked image.
 

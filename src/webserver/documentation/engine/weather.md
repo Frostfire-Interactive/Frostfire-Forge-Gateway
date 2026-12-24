@@ -80,8 +80,8 @@ The client picks what to draw by the weather's name. The row's values shape it.
 | `thunderstorm` | Rain, lightning bolts and a darkened scene |
 | `snowy` | Snow, which settles on the ground (see below) |
 | `darkness` | A near black scene with no sun and no shadows |
-| `sandstorm` | Blowing dust and an orange tint, only while the player stands in a desert zone of a world map. Its wind speed sets how harsh it is. |
-| `blizzard` | Blowing snow and a cold tint, only while the player stands in a snow zone of a world map. Its wind speed sets how harsh it is. |
+| `sandstorm` | Blowing dust and an orange tint, only while the player stands in a desert zone of a world map, or anywhere on a map without zones, such as a dungeon. Its wind speed sets how harsh it is. |
+| `blizzard` | Blowing snow and a cold tint, only while the player stands in a snow zone of a world map, or anywhere on a map without zones, such as a dungeon. Its wind speed sets how harsh it is. |
 | `fog` | A pale haze over the whole map, with soft cloud drifting slowly along the wind. Its humidity sets how thick it is: none at 50 or below, full at 100. |
 | `partial_cloudy` | A dry sky with scattered cloud shadows drifting over the ground by day. |
 | `cloudy` | A dry, mostly covered sky: big cloud shadows by day and slightly dimmer daylight. |
@@ -111,7 +111,7 @@ While it snows (`snowy`, or rain below 32 degrees), a layer of snow builds up on
 - The server keeps how much snow has settled on each world (`systems/snowsettle.ts`) and sends it with the weather as `snow` (0 to 1) in `WEATHER` and `CHANGE_WEATHER`. Every player in a world sees the same snow, and a reload keeps it. Between packets the client moves it on by the same rules.
 - When the server starts, each world works its snow out from its weather over the last 40 minutes, so it is the same on every node and after a restart, even with no one online to see it build up. A `random` world uses the weather it picked over that time; any other world uses the weather it has now, as if it had had it all along: a world set to snowy starts covered, a warm one bare.
 
-The settled snow is drawn by the map renderer (`snowcover.ts` and the tile shaders in `glmap` and `glmap-mobile`).
+The settled snow is drawn by the map renderer (`snowcover.ts` and the tile shaders in `glmap` and `glmap-mobile`). While no snow falls and none lies, the client works out nothing for it.
 
 The drawing code is part of the game client (`weather.ts`, `snowcover.ts`, `ambience.ts`, `windstreaks.ts`, `windgust.ts`, `sandstorm.ts`, `blizzard.ts`, `fog.ts` and `tornado.ts` in the gateway's `public/js/core`).
 
@@ -166,7 +166,7 @@ The server moves a turn on every 30 seconds and works it out from the time alone
 /weather weather_api
 ```
 
-`/weather` writes the new weather to the `worlds` table, so it survives a restart, and sends `CHANGE_WEATHER` to every player on that world. Inside a dungeon copy it sets the world of the copy's template map, which the map and all its copies show. An unknown name answers `Weather '<name>' not found`.
+`/weather` writes the new weather to the `worlds` table, so it survives a restart, and sends `CHANGE_WEATHER` to every player on that world. Inside a dungeon copy it sets the world of the copy's template map, which the map and all its copies show. A map that has no row in `worlds` yet, such as a new dungeon, is given one. Its day and night start when a player next enters it. An unknown name answers `Weather '<name>' not found`.
 
 The full command list is on the [Admin commands](#/engine/admin-commands) page, and permissions are explained under [Permissions](#/engine/permissions).
 
@@ -254,7 +254,7 @@ OpenWeatherMap answers `401` for a key that is not active yet. The log then says
 
 ## Time of day
 
-The game follows the real clock. There is no accelerated in game day.
+The game follows the real clock. There is no accelerated in game day. An admin can move the time of day with [`/time`](#/engine/admin-commands).
 
 1. At login the server sends one `SERVER_TIME` packet with its current time.
 2. The client anchors its clock to that time and advances it locally. The server does not send the time again every second.
@@ -274,8 +274,9 @@ serverTime: (utcOffset?: number | null) => {
 |-----------|-------------------|
 | Real weather is off | Each player's own local time |
 | Real weather is on | The local time of the place in `WEATHER_API_LOCATION`, for every player on every world |
+| An admin used `/time` | The time they set, running on from there, for every player on every world, until `/time reset` or a restart |
 
-Each OpenWeatherMap reading carries the place's offset from UTC in seconds, daylight saving included. The server passes it along as `utcOffset` in `SERVER_TIME`. When the offset first becomes known, or changes with daylight saving, every online player is sent `SERVER_TIME` again.
+Each OpenWeatherMap reading carries the place's offset from UTC in seconds, daylight saving included. The server passes it along as `utcOffset` in `SERVER_TIME`. When the offset first becomes known, or changes with daylight saving or `/time`, every online player is sent `SERVER_TIME` again.
 
 :::note
 The time of day follows the real weather's place as soon as a key and a location are set, whether or not any world is set to `weather_api`.

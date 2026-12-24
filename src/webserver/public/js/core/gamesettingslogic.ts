@@ -77,6 +77,23 @@ export function patchedInput(
   return { value: server, start: clamp(input.start), end: clamp(input.end) };
 }
 
+/** The levels a table shows at first: each of the first ten, every fifth after them, and the last. */
+export function keyLevels(levels: readonly number[]): number[] {
+  const last = levels[levels.length - 1];
+  return levels.filter((level) => level <= 10 || level % 5 === 0 || level === last);
+}
+
+/** What is needed in all to reach each level, from what each level before it asks for. */
+export function totalsByLevel(rows: ReadonlyArray<[number, number]>): Map<number, number> {
+  const totals = new Map<number, number>();
+  let sum = 0;
+  for (const [level, value] of rows) {
+    totals.set(level, sum);
+    sum += value;
+  }
+  return totals;
+}
+
 /** The note under a field about a saved row the server did not use, or null. */
 export function metaNote(s: { refused?: string }): string | null {
   return typeof s.refused === "string" && s.refused ? `Saved value not used: ${s.refused}` : null;

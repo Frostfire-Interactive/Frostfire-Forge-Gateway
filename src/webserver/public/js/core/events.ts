@@ -47,6 +47,8 @@ import "./keybindsui.js";
 import { rowOf } from "./inventoryrows.js";
 import "./slotsearch.js";
 import "./bookpages.js";
+import { warpOnMap } from "./worldmap.js";
+import { clickWarp } from "./clickwarp.js";
 
 const MOVE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>(["moveUp", "moveLeft", "moveDown", "moveRight"]);
 
@@ -880,10 +882,10 @@ document.addEventListener("contextmenu", (event) => {
   const existingMenu = document.getElementById("context-menu");
   if (existingMenu) existingMenu.remove();
 
-  sendRequest({
-    type: "TELEPORTXY",
-    data: { x: Math.floor(worldX), y: Math.floor(worldY) },
-  });
+  // with a map over the game an admin goes to the spot of the map
+  if (warpOnMap(event.clientX, event.clientY)) return;
+
+  void clickWarp(Math.floor(worldX), Math.floor(worldY));
 });
 
 // Long-press a player (or an NPC, for those who may edit it) on mobile to show its menu
@@ -1010,10 +1012,7 @@ canvas.addEventListener("touchend", (e) => {
 
     const { x: worldX, y: worldY } = screenToWorld(screenX, screenY);
 
-    sendRequest({
-      type: "TELEPORTXY",
-      data: { x: Math.floor(worldX), y: Math.floor(worldY) },
-    });
+    void clickWarp(Math.floor(worldX), Math.floor(worldY));
 
     lastTapTime = 0;
   } else {
@@ -1178,7 +1177,7 @@ document.addEventListener("click", (event) => {
   // Check if clicked on NPC
   const clickedNpc = cache.npcs.find((npc: any) => {
     // A sound NPC is only heard: there is nothing to click.
-    if (npc.sound_npc) return false;
+    if (npc.sound_npc || npc.away) return false;
     const npcX = npc.position.x;
     const npcY = npc.position.y;
     return (

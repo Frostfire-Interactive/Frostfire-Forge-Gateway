@@ -47,6 +47,8 @@
 //   shell.setList({ rows, loading?, empty?, foot? })
 //        rows: [{ id, name, note?, thumb?, tags?, selected?, actions?: [{ icon, label, danger?, onClick }], onOpen }]
 //        empty: { icon?, title, text? } shown when there are no rows;  foot: a line under the list ("37 more match...")
+//        A heading that opens and closes among the rows: { head, name, note?, count, open, depth?, holds?, onToggle }. Leave out the
+//        rows under a closed one, and give those under an open one `depth`.
 //        A redraw keeps the list where it was scrolled to and the focus on the row it was on.
 //   shell.showSelected()                         brings the open record's row into view
 //   shell.query                                  what is in the search field now
@@ -92,7 +94,7 @@
 // The conversation with the game window is not changed by any of this: the
 // shell only wraps window.opener.postMessage and the "message" event, and it
 // ignores messages that do not come from the window that opened this one.
-import { brandName, button, confirmDialog, el, empty, icon, iconButton, leaveDialog, num, pill, screen, searchBox, setBusy, thumb, tooltip, type IconName } from "./toolkit.js";
+import { brandLogo, brandName, button, confirmDialog, el, empty, icon, iconButton, leaveDialog, num, pill, screen, searchBox, setBusy, thumb, tooltip, type IconName } from "./toolkit.js";
 
 export type RecordState = "saved" | "unsaved" | "new" | "saving" | "deleting" | "loading" | "error" | "unconfirmed" | "readonly";
 
@@ -145,6 +147,10 @@ export interface EditorOptions {
 
 export interface ListRow {
   id: string;
+  /** Where a record can be in the list more than once: what tells this row from its others. */
+  key?: string;
+  /** Under this many headings. */
+  depth?: 0 | 1 | 2;
   name: string;
   /** A second line: what kind of record it is. */
   note?: string;
@@ -156,8 +162,23 @@ export interface ListRow {
   onOpen(): void;
 }
 
+/** A heading in the list that opens and closes what is under it: the entries that follow it, given only while it is open. */
+export interface ListHead {
+  /** Its id, set apart from the rows'. */
+  head: string;
+  name: string;
+  note?: string;
+  count: number;
+  open: boolean;
+  /** 1 for a heading under another heading. */
+  depth?: 0 | 1;
+  /** The open record is under it. */
+  holds?: boolean;
+  onToggle(): void;
+}
+
 export interface ListState {
-  rows: ListRow[];
+  rows: Array<ListRow | ListHead>;
   /** The first answer has not come yet. */
   loading?: boolean;
   /** What to say when there are no rows. */
@@ -377,7 +398,7 @@ export class EditorShell {
     const { opts } = this;
     const brand = el("div", "tl-brand");
     const mark = el("span", "tl-brand-mark");
-    mark.appendChild(icon("flame", 18));
+    mark.appendChild(brandLogo());
     const name = el("span", "tl-brand-words");
     name.append(el("span", "tl-brand-name", brandName()), el("span", "tl-brand-sub", opts.tool));
     brand.append(mark, name);
@@ -437,6 +458,13 @@ export class EditorShell {
     this.listEl.setAttribute("aria-labelledby", this.listTitle.id);
     // Up and down move through the rows, as in any list.
     this.listEl.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        // Right opens a heading and left closes it, as in a tree.
+        const head = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(".tl-list-group .tl-list-open");
+        if (!head || (head.getAttribute("aria-expanded") === "true") === (e.key === "ArrowRight")) return;
+        e.preventDefault();
+        return head.click();
+      }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
       const rows = [...this.listEl.querySelectorAll<HTMLElement>(".tl-list-open")];
       const at = rows.indexOf((document.activeElement as HTMLElement)?.closest(".tl-list-row")?.querySelector(".tl-list-open") as HTMLElement);
@@ -521,9 +549,14 @@ export class EditorShell {
       return;
     }
     for (const entry of state.rows) {
+      if ("head" in entry) {
+        this.listEl.appendChild(this.listHead(entry));
+        continue;
+      }
       const row = el("div", "tl-list-row" + (entry.selected ? " is-selected" : ""));
       row.setAttribute("role", "listitem");
-      row.dataset.id = entry.id;
+      row.dataset.id = entry.key ?? entry.id;
+      if (entry.depth) row.dataset.depth = String(entry.depth);
       const open = el("button", "tl-list-open");
       open.type = "button";
       open.title = entry.note ? `${entry.name} (${entry.note})` : entry.name;
@@ -552,6 +585,24 @@ export class EditorShell {
     // The list is drawn again at every answer of the server: it stays where it was scrolled to.
     this.listEl.scrollTop = top;
     if (focused) this.listEl.querySelector<HTMLElement>(`.tl-list-row[data-id="${CSS.escape(focused)}"] .tl-list-open`)?.focus({ preventScroll: true });
+  }
+
+  private listHead(entry: ListHead): HTMLElement {
+    const row = el("div", "tl-list-row tl-list-group" + (entry.holds ? " holds-selected" : ""));
+    row.setAttribute("role", "listitem");
+    row.dataset.id = entry.head;
+    if (entry.depth) row.dataset.depth = String(entry.depth);
+    const open = el("button", "tl-list-open");
+    open.type = "button";
+    open.title = entry.note ? `${entry.name} (${entry.note})` : entry.name;
+    open.setAttribute("aria-expanded", String(entry.open));
+    const said = el("span", "tl-list-words");
+    said.appendChild(el("span", "tl-list-name", entry.name));
+    if (entry.note) said.appendChild(el("span", "tl-list-note", entry.note));
+    open.append(icon("chevronRight", 14), said, el("span", "tl-count", num(entry.count)));
+    open.addEventListener("click", () => entry.onToggle());
+    row.appendChild(open);
+    return row;
   }
 
   /** Brings the open record's row into view, after it was opened from somewhere other than its row. */

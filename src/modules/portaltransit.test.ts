@@ -37,6 +37,8 @@ describe("portal rectangles", () => {
     expect(portalRects([{ name: "Exit", dungeonId: null, position: { x: 0, y: 0 } }], "field")[0]!.leads).toBe(false);
     // a dungeon's exit portal: the copy is sent by its template's name
     expect(portalRects([{ name: "Gate (return)", dungeonId: null, returnOf: { map: "field", name: "Gate" }, position: { x: 0, y: 0 } }], "crypt")[0]!.leads).toBe(true);
+    // one that opens when the dungeon is cleared leads out as well
+    expect(portalRects([{ name: "Out", dungeonId: null, whenCleared: true, position: { x: 0, y: 0 } }], "crypt")[0]!.leads).toBe(true);
     expect(portalRects({ Keyed: { position: { x: 0, y: 0 }, dungeonId: 1 } }, "m")[0]!.name).toBe("Keyed");
     expect(portalRects(null, "m")).toEqual([]);
   });

@@ -31,75 +31,6 @@ const cache = Cache.getInstance();
 let pendingSpellCooldowns: Record<string, number> | null = null;
 let pendingSpellLockout = 0;
 
-// Global particle registry for resolving particle names to definitions
-const particleRegistry: Map<string, any> = new Map();
-
-// Helper function to ensure particle has all required properties
-function normalizeParticle(particle: any): any {
-  return {
-    name: particle.name || 'unknown',
-    size: particle.size !== undefined ? particle.size : 5,
-    color: particle.color || '#ffffff',
-    velocity: particle.velocity || { x: 0, y: 0 },
-    lifetime: particle.lifetime !== undefined ? particle.lifetime : 1000,
-    scale: particle.scale !== undefined ? particle.scale : 1,
-    opacity: particle.opacity !== undefined ? particle.opacity : 1,
-    visible: particle.visible !== false,
-    gravity: particle.gravity || { x: 0, y: 0 },
-    localposition: particle.localposition || { x: 0, y: 0 },
-    interval: particle.interval !== undefined ? particle.interval : 10,
-    amount: particle.amount !== undefined ? particle.amount : 1,
-    staggertime: particle.staggertime !== undefined ? particle.staggertime : 0,
-    currentLife: particle.currentLife || null,
-    initialVelocity: particle.initialVelocity || null,
-    spread: particle.spread || { x: 0, y: 0 },
-    weather: particle.weather || 'none',
-    affected_by_weather: particle.affected_by_weather || false,
-    zIndex: particle.zIndex !== undefined ? particle.zIndex : 0,
-    affected_by_time: particle.affected_by_time || false,
-    time_on: particle.time_on || null,
-    time_off: particle.time_off || null,
-    glow_intensity: particle.glow_intensity !== undefined ? particle.glow_intensity : 0,
-    glow_radius: particle.glow_radius !== undefined ? Number(particle.glow_radius) || 0 : 0,
-    static_light: particle.static_light === true || particle.static_light === 1,
-    brightness: particle.brightness !== undefined && particle.brightness !== null && Number.isFinite(Number(particle.brightness)) ? Math.max(0, Number(particle.brightness)) : 1,
-    // the sprite emitted in place of the round dot (particleimages.ts); null = the dot
-    image: typeof particle.image === "string" && particle.image.trim() ? particle.image.trim() : null,
-    // how it is drawn over what is behind it: "light" adds its light, "normal" lays its colour over it (npc.ts)
-    blend: particle.blend === "normal" ? "normal" : "light"
-  };
-}
-
-// Helper function to resolve particle names to full definitions
-function resolveParticles(particles: any[]): any[] {
-  if (!Array.isArray(particles)) return [];
-
-  return particles.map((p: any) => {
-    // If it's already a full object with properties, normalize it
-    if (typeof p === 'object' && p !== null && p.name && p.size !== undefined) {
-      return normalizeParticle(p);
-    }
-    // If it's a string, look up the full definition
-    if (typeof p === 'string') {
-      const definition = particleRegistry.get(p);
-      if (definition) {
-        return normalizeParticle(definition);
-      }
-      // Create default particle for unknown name
-      return normalizeParticle({ name: p });
-    }
-    // If it's an object with a name property, look it up
-    if (typeof p === 'object' && p !== null && p.name && typeof p.name === 'string') {
-      const definition = particleRegistry.get(p.name);
-      if (definition) {
-        return normalizeParticle(definition);
-      }
-      return normalizeParticle(p);
-    }
-    // Return normalized particle
-    return normalizeParticle(p);
-  });
-}
 import { createPlayer } from "./player.ts";
 import { setSelfDead, setSelfGhost, clearSelfDeath, showReviveOfferPopup, hideReviveOfferPopup, noteGhostDestination, setCorpseMarker, clearCorpseMarker } from "./death.js";
 import { setSpiritHealer } from "./spirithealer.js";
@@ -134,7 +65,6 @@ import {
   updateGuildMemberOnlineStatus,
   updatePartyMemberOnlineStatus,
   updatePartyMemberStats,
-  positionText,
   fpsSlider,
   musicSlider,
   effectsSlider,
@@ -151,6 +81,7 @@ import {
   usernameLabel,
   levelLabel,
   damageLabel,
+  healingLabel,
   armorLabel,
   critChanceLabel,
   critDamageLabel,
@@ -173,7 +104,8 @@ import {
   flushInventorySlots,
 } from "./ui.ts";
 import { updateXp } from "./xp.ts";
-import { latestAnchor, walkOf, type WalkAnchor } from "./npcwalking.ts";
+import { setGameLooks } from "./gamelooks.ts";
+import { latestAnchor, setNpcHours, walkOf, type WalkAnchor } from "./npcwalking.ts";
 import { keepAskingTime, serverClock } from "./serverclock.ts";
 import { createNPC, NPC_LONGEST_ARRIVAL_MS, npcsFadedIn, reinitNpcSprite, sellsThings, trainsPlayers } from "./npc.ts";
 import { applyCreatureSpawn, applyCreatureDespawn, applyCreatureMove, applyCreatureState, applyCreatureHealth, applyCreatureCombatText, applyCreatureTap, applyCreatureLootable, applyCreatureUses, applyCreatureXp, applyCreatureCast, applyCreatureCastEnd, applyCreatureAuras, clearCreatures, parseCreatureTarget, creaturePositionFor } from "./creature.ts";
@@ -181,7 +113,8 @@ import { CREATURE_MOVE_HEADER, decodeCreatureMoves } from "./creaturemoves.ts";
 import { POSE_DATAGRAM_HEADER, applyPoseDatagram, applyPoseUpdate, faceArrival, poseMark, reapplyPose, sheetPoseState } from "./posepacket.ts";
 import { planSelfSpawn } from "./selfspawn.ts";
 import { layerSheetsChanged } from "./layersheets.ts";
-import { applyClusterDebug, pauseClusterRefresh, requestClusterRefresh, setClusterDebugRequester } from "./clusternodes.ts";
+import { setWorldMap } from "./worldmapdata.js";
+import { setPartyPlaces } from "./partyplaces.js";
 import { MAX_PREDICT_MS, GapLog, MAX_GAP_UPDATES, GAP_DONE_WAIT_MS, speedMultiplierOf, setClientSpeeds, startEase, planHandoffDone, madeUpPoint, planPaceArm, planStopPace, hasAnchor, HandoffSettle, HandoffPace, KeptWalkDating, clearHeld, heldDirection, gapDirection, advanceSelf, beginPoint } from "./handoffwalk.ts";
 import { doneFacing, doneSend, doneWalk, walkAtSwitch } from "./resumesend.ts";
 import { stopAfterMapLoad } from "./mapstop.ts";
@@ -195,9 +128,18 @@ import { setTileSounds } from "./tilesounds.ts";
 import { zonesLoaded } from "./areazones.js";
 import { hasDesktopHost, reportRealm } from "./desktophost.js";
 import { zonesOfKind } from "./zonelogic.js";
-import { widestView } from "./worldzoom.js";
+import { setNameSize } from "./namesize.js";
+import { setNpcReach } from "./quest.js";
+import { setZoomLimits, widestView } from "./worldzoom.js";
 import { sameName } from "./names.js";
 import { heldMapHashes, wholeLoadMap } from "./mapmeta.js";
+import { applyGround } from "./bossareas.js";
+import { particleRegistry, resolveParticles, spellParticles } from "./particleregistry.js";
+import { setEffectParticlesMax } from "./effectparticles.js";
+import { setShadowStrength } from "./charactershadow.js";
+import { carries, setDragLooks } from "./carry.js";
+import { dragEnded } from "./playerdrag.js";
+import { setLootList, showLoot } from "./lootlist.js";
 
 let socket: WebTransport;
 let streamWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
@@ -423,9 +365,6 @@ async function leaveForCharacterList(): Promise<void> {
   window.location.href = "/character";
 }
 
-// The F2 menu's "Cluster Nodes" box asks the node for the block table through this (core/clusternodes.ts).
-setClusterDebugRequester(() => sendRequest({ type: "CLUSTER_DEBUG", data: {} }));
-
 function sendRawFrame(bytes: Uint8Array) {
   if (!streamWriter) return;
   try {
@@ -620,7 +559,7 @@ function dispatchProjectileData(data: any, expiresAt: number) {
       duration: time_to_travel * 1000,
       spell: spell || 'unknown',
       isThrown: true,
-      particles: Array.isArray(data?.particles) ? data.particles : [],
+      particles: spellParticles(data?.particles),
       particleArrays: {} as Record<string, any[]>,
       lastEmitTime: {} as Record<string, number>,
     });
@@ -677,7 +616,7 @@ function dispatchProjectileData(data: any, expiresAt: number) {
     startTime: performance.now(),
     duration: time_to_travel * 1000,
     spell: spell || 'unknown',
-    particles: Array.isArray(data?.particles) ? data.particles : [],
+    particles: spellParticles(data?.particles),
     particleArrays: {} as Record<string, any[]>,
     lastEmitTime: {} as Record<string, number>,
   });
@@ -1065,6 +1004,31 @@ function prepareLogin() {
 }
 
 /** LOGIN and AUTH (the session token). Without a token there is no login: back to the start page. */
+/** A dragged player is let go (or was not heard of in time, carry.ts): they stand at `at` and may walk again. */
+export function releaseCarried(id: unknown, at: { x: number; y: number } | null): void {
+  const now = performance.now();
+  carries.stop(id, now);
+  const player = Array.from(cache.players).find((p) => String(p.id) === String(id));
+  if (!player) return;
+  player.canmove = true;
+  if (at && player.position) {
+    player.position.x = Math.round(at.x);
+    player.position.y = Math.round(at.y);
+    if (player.serverPosition) Object.assign(player.serverPosition, { x: Math.round(at.x), y: Math.round(at.y) });
+  }
+  // The points of the drag are not walked: they were drawn already (carry.ts Glide).
+  if (player.position) player.moveSamples = seedSamples(player.position.x, player.position.y, now);
+  if (player.id !== cachedPlayerId) return;
+  if (at && selfPrediction.active) selfPrediction.place(Math.round(at.x), Math.round(at.y), now);
+  selfPrediction.frozen = false;
+  // A key held the whole time walks on now. It is only sent when it changes, so without this it did nothing until let
+  // go and pressed anew.
+  const typing = !!document.activeElement?.matches("input, textarea");
+  const direction = typing ? "" : gapDirection(pressedKeys, getStickDirection()).toUpperCase();
+  sendRequest({ type: "MOVEXY", data: direction || "ABORT" });
+  setDirection(direction);
+}
+
 function sendLogin() {
   const sessionToken = getCookie("token");
   if (!sessionToken) {
@@ -1206,7 +1170,6 @@ function clearSwitches() {
 
 function stopSwitching() {
   switchingStopped = true;
-  pauseClusterRefresh();
   handoffSettle.cancel();
   cancelKeptWalk();
   endHandoffGap();
@@ -1556,7 +1519,6 @@ function stayAfterHandoffBegin(at: any) {
     self.moveSamples = seedSamples(x, y, performance.now());
     if (predicting && shown) startEase(self, shown, { x, y }, performance.now());
     else self.handoffWalk = undefined;
-    positionText.textContent = `${x}, ${y}`;
   }
   movementAllowed = true;
 }
@@ -1619,7 +1581,6 @@ function settleHandoff(data: any) {
       self.lastDirection = direction;
     }
     self.lastServerUpdate = performance.now();
-    positionText.textContent = `${x}, ${y}`;
     if (!keep && predicting && shown && !stopFrom) startEase(self, shown, { x, y }, performance.now());
     // The walk played here through the gap: the new node's point is taken (eased) when standing, or when it is a jump;
     // a walk going on is checked by its numbered answers.
@@ -1650,7 +1611,6 @@ async function switchNode(data: any) {
   if (switchingStopped || switchInProgress || isReconnecting || !ticket?.token || !data?.publicHost || !data?.wtPort) return;
   // A handoff is the node following the player across a border: it is not a switch loop, and is not counted.
   const handoff = data?.handoff === true;
-  pauseClusterRefresh(handoff);
   handoffSettle.cancel();
   cancelKeptWalk();
   if (handoff) {
@@ -1735,8 +1695,6 @@ async function handleSocketClose(info: any) {
 
   if (closeHandled) return;
   closeHandled = true;
-  // No node answers any more: the overlay's poll waits and its old answer is not drawn.
-  pauseClusterRefresh();
   handoffSettle.cancel();
   cancelKeptWalk();
   endHandoffGap();
@@ -1885,6 +1843,7 @@ async function handleLoadPlayersPacket(data: any) {
         // Update stealth state for existing players (fixes admin unstealth visibility issue)
         existingByUsername.isStealth = player.isStealth;
         existingByUsername.combat = !!player.combat;
+        existingByUsername.bodySize = player.bodySize;
       }
     }
 
@@ -1906,9 +1865,6 @@ async function handleLoadPlayersPacket(data: any) {
           player.renderPosition.y = py;
           if (movement._data.dr) {
             player.lastDirection = movement._data.dr;
-          }
-          if (movement.id === cachedPlayerId) {
-            positionText.textContent = `${player.position.x}, ${player.position.y}`;
           }
         }
       }
@@ -2266,7 +2222,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         radius: data.radius,
         duration: data.duration,
         damageType: data.damageType,
-        particles: data.particles,
+        particles: spellParticles(data.particles),
         createdAt: performance.now(),
       };
       delete cache.groundAoeCastingPreviews[data.casterId];
@@ -2434,7 +2390,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         if (updatedNpc.hidden !== undefined) liveNpc.hidden = updatedNpc.hidden;
         // The path it walks, and where on it it is.
         if (updatedNpc.walk !== undefined) {
-          liveNpc.walk = walkOf(updatedNpc.walk);
+          liveNpc.walk = walkOf(updatedNpc.walk, updatedNpc.map);
+          if (!liveNpc.walk) liveNpc.away = false;
           liveNpc.walkAnchor = updatedNpc.walkAnchor ?? null;
         }
         // Stock that was just given or taken away in the editor makes it a vendor, or no longer one.
@@ -2498,6 +2455,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           script: updatedNpc.script || "",
           map: updatedNpc.map,
           position: updatedNpc.position,
+          walk: updatedNpc.walk ?? null,
+          walkAnchor: updatedNpc.walkAnchor ?? null,
           last_updated: updatedNpc.last_updated,
           sprite_type: updatedNpc.sprite_type || 'none',
           spriteLayers: updatedNpc.spriteLayers || null,
@@ -2575,6 +2534,10 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           (window as any).currentPlayer.particles.push(particle);
         }
       }
+      break;
+    }
+    case "SPELL_PARTICLES": {
+      for (const p of Array.isArray(data) ? data : []) if (p?.name) particleRegistry.set(p.name, p);
       break;
     }
     case "PARTICLE_UPDATED": {
@@ -2703,19 +2666,6 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       }
       break;
     }
-    case "COLLISION_DEBUG": {
-      if (!data || data.tileX === undefined || data.tileY === undefined) return;
-
-      if (!(window as any).collisionTiles) {
-        (window as any).collisionTiles = [];
-      }
-      (window as any).collisionTiles.push({ x: data.tileX, y: data.tileY, time: Date.now() });
-
-      if ((window as any).collisionTiles.length > 10) {
-        (window as any).collisionTiles.shift();
-      }
-      break;
-    }
     case "INVITATION": {
 
       createInvitationPopup(data);
@@ -2767,6 +2717,15 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "AUCTION_ANSWER": {
       auctionAnswer(data);
+      break;
+    }
+    case "WORLD_MAP": {
+      // What the world map names, and the picture uploaded for it.
+      setWorldMap(data);
+      break;
+    }
+    case "PARTY_PLACES": {
+      setPartyPlaces(data, performance.now());
       break;
     }
     case "MAILBOXES": {
@@ -3295,6 +3254,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         Object.assign(existingByUsername, data);
         // (sent only while true: a spawn without it is out of combat)
         existingByUsername.combat = !!data.combat;
+        existingByUsername.bodySize = data.bodySize;
         // Update sprite data if provided
         if (data.spriteData) {
           existingByUsername.spriteData = data.spriteData;
@@ -3445,7 +3405,6 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         const marks = handoffMarks;
         marks.printTimer = setTimeout(() => { if (handoffMarks === marks) printHandoffMarks(); }, 3000);
       }
-      requestClusterRefresh();
       noteGapChange();
       if (gapSeq > 0 && typeof data?.gapSeq === "number" && data.gapSeq < gapSeq && getHandoffGap()) waitGapDone(data);
       else settleHandoff(data);
@@ -3575,6 +3534,12 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       // Another player went into or out of combat: their bars show over the head while they fight.
       const fighter = Array.from(cache.players).find((p) => String(p.id) === String(data?.id)) ?? cache.pendingPlayers?.get(data?.id);
       if (fighter) fighter.combat = !!data.combat;
+      break;
+    }
+    case "PLAYER_SIZE": {
+      // An admin's /zoom: how large they are drawn (playersize.ts).
+      const resized = Array.from(cache.players).find((p) => String(p.id) === String(data?.id)) ?? cache.pendingPlayers?.get(data?.id);
+      if (resized) resized.bodySize = Number(data.size);
       break;
     }
     case "CREATURE_COMBAT_TEXT": {
@@ -3711,6 +3676,22 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "MAILBOX_EDITOR_UPDATED": {
       import("./mailboxeditor.js").then((m) => m.default.onUpdated(data));
+      break;
+    }
+    case "TOGGLE_WORLD_MAP_EDITOR": {
+      import("./worldmapeditor.js").then((m) => m.default.toggle());
+      break;
+    }
+    case "WORLD_MAP_EDITOR_DATA": {
+      import("./worldmapeditor.js").then((m) => m.default.onData(data));
+      break;
+    }
+    case "WORLD_MAP_EDITOR_RESULT": {
+      import("./worldmapeditor.js").then((m) => m.default.onResult(data));
+      break;
+    }
+    case "WORLD_MAP_EDITOR_UPDATED": {
+      import("./worldmapeditor.js").then((m) => m.default.onUpdated(data));
       break;
     }
     case "TOGGLE_PROFESSION_EDITOR": {
@@ -3863,10 +3844,6 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       import("./creatureeditor.js").then((m) => m.default.onDebug(data));
       break;
     }
-    case "CLUSTER_DEBUG_DATA": {
-      applyClusterDebug(data);
-      break;
-    }
     case "CREATURE_TARGETED": {
       if (typeof data?.id !== "number") break;
       cache.players.forEach((player) => {
@@ -3882,6 +3859,10 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "CREATURE_CAST_END": {
       applyCreatureCastEnd(data);
+      break;
+    }
+    case "CREATURE_GROUND": {
+      applyGround(data);
       break;
     }
     case "CREATURE_AURAS": {
@@ -3908,7 +3889,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       break;
     }
     case "LOOT_RECEIVED": {
-      import("./creatureloot.js").then(({ showLootReceived }) => showLootReceived(data));
+      showLoot(data);
       break;
     }
     case "CREATURE_LOOT_CONTENTS": {
@@ -4003,8 +3984,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
             player.serverPosition.y = sy;
           }
           player.lastServerUpdate = now;
-          if (warpedHere) void import('./layeredAnimation.js').then(({ changeLayeredAnimation }) => faceArrival(player, moveData?.dr, changeLayeredAnimation, data.w === 1));
-          positionText.textContent = `${sx}, ${sy}`;
+          if (warpedHere && !carries.has(playerId)) void import('./layeredAnimation.js').then(({ changeLayeredAnimation }) => faceArrival(player, moveData?.dr, changeLayeredAnimation, data.w === 1));
           noteFirstPosition();
           break;
         }
@@ -4024,10 +4004,9 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         player.lastServerUpdate = performance.now();
         player.position.x = sx;
         player.position.y = sy;
-        if (warped) void import('./layeredAnimation.js').then(({ changeLayeredAnimation }) => faceArrival(player, moveData?.dr, changeLayeredAnimation, data.w === 1));
+        if (warped && !carries.has(playerId)) void import('./layeredAnimation.js').then(({ changeLayeredAnimation }) => faceArrival(player, moveData?.dr, changeLayeredAnimation, data.w === 1));
 
         if (playerId == cachedPlayerId) {
-          positionText.textContent = `${player.serverPosition.x}, ${player.serverPosition.y}`;
           noteFirstPosition();
         }
       } else if (!snapshotApplied) {
@@ -4205,7 +4184,6 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           clearSwitches();
           endHandoffGap();
           cancelKeptWalk();
-          requestClusterRefresh();
           cancelHandoffSweep();
           hideReviveOfferPopup();
           loaded = false;
@@ -4229,10 +4207,17 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         // what leaves the map being left is kept until that map goes, under the fade (leavehold.ts)
         if (loaded) leaveHold.mapChanging();
         const walkingIn = loaded ? transit.walkInLeft(performance.now()) : 0;
+        // (looked up while they walk in, so the cover comes up as the walk ends)
+        const readiness = loaded ? arrivalReadiness(data) : null;
+        movementAllowed = false;
         if (walkingIn > 0) {
-          movementAllowed = false;
           await new Promise((resolve) => setTimeout(resolve, walkingIn));
         }
+        // The screen is covered before anything of the next map is worked on: what follows holds the frame up.
+        const ready = readiness ? await readiness : "far";
+        // A reconnect to another map loads it in place: no loading screen and no fade (attemptReconnect).
+        const useBlackFade = quiet || ready === "here" || (ready === "near" && data?.hasWeather !== true);
+        if (loaded && !quiet) await coverForLoad(useBlackFade);
         // Nothing of the last map's portals is kept: their pictures, colours and feeds.
         (await import("./portalfx.js")).resetPortalFx();
         import("./dungeontool.js").then((m) => m.default.onMapChanged());
@@ -4243,7 +4228,6 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         endHandoffGap();
         cancelKeptWalk();
         printHandoffMarks();
-        requestClusterRefresh();
         cancelHandoffSweep();
         // The new node could not resume the handoff (it sends LOAD_MAP instead of HANDOFF_DONE): a full login.
         if (handoffResume) {
@@ -4275,65 +4259,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           (window as any).__pendingWeather = quiet ? lastWeather : null;
           appliedWeatherKey = null;
 
-          const mapName = data?.name || '';
-          const tw = data?.tilewidth || 32;
-          const mapW = data?.width || 0;
-          const mapH = data?.height || 0;
-          const sX = data?.spawnX || 0;
-          const sY = data?.spawnY || 0;
-          const CHUNK_MAP: Record<number, number> = { 16: 64, 32: 32, 64: 16 };
-          const cs = CHUNK_MAP[tw] || 32;
-          const cps = cs * tw;
-          const scx = Math.floor(sX / cps);
-          const scy = Math.floor(sY / cps);
-          const totalCX = Math.ceil(mapW / cs);
-          const totalCY = Math.ceil(mapH / cs);
-          const pad = cps;
-          const needCX = Math.ceil((window.innerWidth + pad * 2) / cps / 2);
-          const needCY = Math.ceil((window.innerHeight + pad * 2) / cps / 2);
-
-          let needed = 0;
-          let cached = 0;
-          const preloadedChunks = (window as any).__preloadedMaps?.[mapName]?.loadedChunks;
-          const cacheCheckPromises: Promise<boolean>[] = [];
-          for (let dy = -needCY; dy <= needCY; dy++) {
-            for (let dx = -needCX; dx <= needCX; dx++) {
-              const cx = scx + dx;
-              const cy = scy + dy;
-              if (cx >= 0 && cy >= 0 && cx < totalCX && cy < totalCY) {
-                needed++;
-                const ck = `${cx}-${cy}`;
-                if (preloadedChunks?.has(ck)) {
-                  cached++;
-                } else {
-                  cacheCheckPromises.push(isChunkCached(mapName, cx, cy));
-                }
-              }
-            }
-          }
-          const cacheResults = await Promise.all(cacheCheckPromises);
-          cached += cacheResults.filter(Boolean).length;
-          const mostChunksCached = cached > 0;
-          const hasWorld = data?.hasWeather === true;
-          // A reconnect to another map loads it in place: no loading screen and no fade (attemptReconnect).
-          const useBlackFade = quiet || (!hasWorld && mostChunksCached);
-
           const { weatherCanvas, weatherCtx, loadingScreen } = await import('./ui.js');
-
-          if (quiet) {
-            if (loadingScreen) loadingScreen.style.display = 'none';
-          } else if (useBlackFade) {
-            if (loadingScreen) loadingScreen.style.display = 'none';
-
-            const blackOverlay = document.createElement('div');
-            blackOverlay.id = 'map-transition-overlay';
-            blackOverlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:#000;z-index:99999;opacity:0;transition:opacity 0.3s;pointer-events:none;';
-            document.body.appendChild(blackOverlay);
-            blackOverlay.offsetHeight;
-            blackOverlay.style.opacity = '1';
-
-            await new Promise(resolve => setTimeout(resolve, 350));
-          }
+          if (quiet && loadingScreen) loadingScreen.style.display = 'none';
 
           if (weatherCanvas && weatherCtx) {
             weatherCtx.clearRect(0, 0, weatherCanvas.width, weatherCanvas.height);
@@ -4456,6 +4383,15 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         setServerTickRate(envelope?.["tickRate"]);
         // The live game settings (walk, mount and ghost speed); the defaults stay if the server does not say.
         setClientSpeeds(envelope?.["settings"] ?? {});
+        setNpcHours(envelope?.["settings"]?.npcHours);
+        setGameLooks(envelope?.["settings"]?.looks);
+        setLootList(envelope?.["settings"]);
+        setEffectParticlesMax(envelope?.["settings"]?.effectParticlesMax);
+        setShadowStrength(envelope?.["settings"]?.shadows);
+        setZoomLimits(envelope?.["settings"]?.zoom);
+        setNameSize(envelope?.["settings"]?.nameSize);
+        setNpcReach(envelope?.["settings"]?.npcReach);
+        setDragLooks(envelope?.["settings"]?.drag);
         sessionStorage.setItem("connectionId", connectionId);
         const cachedPlayerIdBefore = cachedPlayerId;
         cachedPlayerId = connectionId;
@@ -5559,6 +5495,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       if (statUI.style.display === "block" && statUI.getAttribute("data-id") === String(data.id)) {
         statLine(levelLabel, "Level", data.level);
         statLine(damageLabel, "Damage", `${data.stat_damage || 0}`);
+        statLine(healingLabel, "Healing", `${data.stat_healing || 0}`);
         statLine(armorLabel, "Armor", `${data.stat_armor || 0}%`);
         statLine(critChanceLabel, "Critical Chance", `${data.stat_critical_chance || 0}%`);
         statLine(critDamageLabel, "Critical Damage", `${data.stat_critical_damage || 0}%`);
@@ -5583,6 +5520,15 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     case "GAME_SETTINGS": {
       // Only the stored speeds change: a walk already running reads them at its next step.
       setClientSpeeds(data ?? {});
+      setNpcHours(data?.npcHours);
+      setGameLooks(data?.looks);
+      setLootList(data);
+      setEffectParticlesMax(data?.effectParticlesMax);
+      setShadowStrength(data?.shadows);
+      setZoomLimits(data?.zoom);
+      setNameSize(data?.nameSize);
+      setNpcReach(data?.npcReach);
+      setDragLooks(data?.drag);
       break;
     }
     case "CLIENTCONFIG": {
@@ -5810,6 +5756,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
 
           statLine(levelLabel, "Level", displayLevel);
           statLine(damageLabel, "Damage", `${stats.stat_damage || 0}`);
+          statLine(healingLabel, "Healing", `${stats.stat_healing || 0}`);
           statLine(armorLabel, "Armor", `${stats.stat_armor || 0}%`);
           statLine(critChanceLabel, "Critical Chance", `${stats.stat_critical_chance || 0}%`);
           statLine(critDamageLabel, "Critical Damage", `${stats.stat_critical_damage || 0}%`);
@@ -5896,6 +5843,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
 
       statLine(levelLabel, "Level", data.stats.level);
       statLine(damageLabel, "Damage", `${data.stats.stat_damage || 0}`);
+      statLine(healingLabel, "Healing", `${data.stats.stat_healing || 0}`);
       statLine(armorLabel, "Armor", `${data.stats.stat_armor || 0}%`);
       statLine(critChanceLabel, "Critical Chance", `${data.stats.stat_critical_chance || 0}%`);
       statLine(critDamageLabel, "Critical Damage", `${data.stats.stat_critical_damage || 0}%`);
@@ -6290,32 +6238,18 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       }
       break;
     }
-    case "DEBUG_ASTAR": {
-      // Store A* debug data for visualization
-      (window as any).astarDebugData = data;
-      break;
-    }
     case "DRAG_PLAYER_START": {
       if (!data || !data.id) break;
-
-      const draggedPlayer = Array.from(cache.players).find((p) => p.id === data.id);
-      if (draggedPlayer) {
-        draggedPlayer.canmove = false;  // Prevent the dragged player from moving
-      }
+      // Held by an admin (carry.ts): they do not walk until let go. Sent again while the drag goes on.
+      carries.start(data.id, performance.now());
+      const held = Array.from(cache.players).find((p) => p.id === data.id);
+      if (held) held.canmove = false;
       break;
     }
     case "DRAG_PLAYER_STOP": {
       if (!data || !data.id) break;
-
-      const draggedPlayer = Array.from(cache.players).find((p) => p.id === data.id);
-      if (draggedPlayer) {
-        draggedPlayer.canmove = true;  // Allow the dragged player to move again
-
-        // If the released player is the current player, send MOVEXY abort to clear stuck movement on server
-        if (draggedPlayer.id === cachedPlayerId) {
-          sendRequest({ type: "MOVEXY", data: "ABORT" });
-        }
-      }
+      dragEnded(data.id);
+      releaseCarried(data.id, Number.isFinite(data.x) && Number.isFinite(data.y) ? { x: data.x, y: data.y } : null);
       break;
     }
     case "DRAG_UPDATE": {
@@ -6333,7 +6267,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       break;
     }
     case "EFFECTS": {
-      const effectsList = Array.isArray(data) ? data : (data?.effects || []);
+      const effectsList = (Array.isArray(data) ? data : (data?.effects || [])).map((e: any) => (e?.particles ? { ...e, particles: spellParticles(e.particles) } : e));
       const effectsTargetId = Array.isArray(data) ? cachedPlayerId : (data?.id ?? cachedPlayerId);
 
       if (effectsTargetId === cachedPlayerId) {
@@ -6425,6 +6359,74 @@ function waitForNpcsFadedIn(timeoutMs: number): Promise<void> {
       else requestAnimationFrame(check);
     };
     requestAnimationFrame(check);
+  });
+}
+
+/** The longest the look-up of what a map has ready holds its cover back, ms. */
+const READINESS_WAIT_MS = 150;
+
+/** How much of the map round a LOAD_MAP's spawn this page has: all of it at hand (sent ahead while nearing the way
+ *  there: map.ts preloadChunks), some of it ("near": at hand or kept from before), or none. */
+async function arrivalReadiness(data: any): Promise<"here" | "near" | "far"> {
+  const name = data?.name || "", tile = data?.tilewidth || 32;
+  const sizes: Record<number, number> = { 16: 64, 32: 32, 64: 16 };
+  const size = sizes[tile] || 32, px = size * tile;
+  const cx = Math.floor((data?.spawnX || 0) / px), cy = Math.floor((data?.spawnY || 0) / px);
+  const lastX = Math.ceil((data?.width || 0) / size) - 1, lastY = Math.ceil((data?.height || 0) / size) - 1;
+  const reachX = Math.ceil((window.innerWidth + px * 2) / px / 2), reachY = Math.ceil((window.innerHeight + px * 2) / px / 2);
+  const ahead = (window as any).__preloadedMaps?.[name];
+  const held = !ahead?.version || ahead.version === String(data?.mapVersion || "") ? ahead?.loadedChunks : null;
+  const missing: Array<Promise<boolean>> = [];
+  let some = false;
+  for (let y = Math.max(0, cy - reachY); y <= Math.min(lastY, cy + reachY); y++) {
+    for (let x = Math.max(0, cx - reachX); x <= Math.min(lastX, cx + reachX); x++) {
+      if (held?.has(`${x}-${y}`)) some = true;
+      else missing.push(isChunkCached(name, x, y));
+    }
+  }
+  if (some && missing.length === 0) return "here";
+  if (some) return "near";
+  const kept = await Promise.race([
+    Promise.all(missing).then((found) => found.some(Boolean)),
+    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), READINESS_WAIT_MS)),
+  ]);
+  return kept ? "near" : "far";
+}
+
+/** Covers the game for a map change, with a fade to black or the loading screen, and resolves once it is on screen. */
+async function coverForLoad(black: boolean): Promise<void> {
+  const { loadingScreen, progressBar } = await import('./ui.js');
+  if (_hideScreenTimer) {
+    clearTimeout(_hideScreenTimer);
+    _hideScreenTimer = null;
+  }
+  if (black) {
+    if (loadingScreen) loadingScreen.style.display = 'none';
+    document.getElementById('map-transition-overlay')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'map-transition-overlay';
+    overlay.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:#000;z-index:99999;opacity:0;transition:opacity 0.3s;pointer-events:none;';
+    document.body.appendChild(overlay);
+    void overlay.offsetHeight;
+    overlay.style.opacity = '1';
+    await new Promise((resolve) => setTimeout(resolve, 350));
+  } else if (loadingScreen) {
+    loadingScreen.style.transition = "0s";
+    loadingScreen.style.display = "flex";
+    loadingScreen.style.opacity = "1";
+    if (progressBar) progressBar.style.width = "0%";
+  }
+  await painted();
+}
+
+/** Resolves once what the page shows now has been painted (a tab out of sight paints nothing: a moment later). */
+function painted(): Promise<void> {
+  return new Promise((resolve) => {
+    const late = setTimeout(resolve, 100);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      clearTimeout(late);
+      resolve();
+    }));
   });
 }
 
@@ -6620,7 +6622,10 @@ function addStreamedNpc(npcData: any) {
   const current = npcMapKey((window as any).mapData?.name);
   if (npcData.map != null && current && npcMapKey(npcData.map) !== current) {
     const key = npcMapKey(npcData.map), held = preloadedNpcs.get(key) ?? [];
-    if (!held.some((n: any) => n.id === npcData.id)) held.push(npcData);
+    // (sent ahead again, on nearing the way there once more: as it is now)
+    const at = held.findIndex((n: any) => n.id === npcData.id);
+    if (at >= 0) held[at] = npcData;
+    else held.push(npcData);
     preloadedNpcs.set(key, held);
     return;
   }

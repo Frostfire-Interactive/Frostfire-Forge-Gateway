@@ -1,6 +1,8 @@
 import { getEffectiveTime, isDarkness } from "./ambience.js";
 
 export const SHADOW_MAX_OFFSET = 14;
+/** How dark the sun's shadows get. */
+export const SUN_SHADOW_ALPHA = 0.35;
 
 interface ShadowParams {
   offsetX: number;
@@ -39,6 +41,6 @@ export function getShadowParams(): ShadowParams {
   return {
     offsetX: -SHADOW_MAX_OFFSET * Math.sin(sunAng),
     offsetY: SHADOW_MAX_OFFSET * len,
-    alpha: 0.35 * len * fade,
+    alpha: SUN_SHADOW_ALPHA * len * fade,
   };
 }

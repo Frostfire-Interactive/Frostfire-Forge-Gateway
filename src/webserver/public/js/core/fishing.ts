@@ -1,3 +1,4 @@
+import { showLoot } from "./lootlist.js";
 import { sendRequest, cachedPlayerId } from "./socket.js";
 import { tilesetKey } from "./tilesounds.js";
 import { activitiesAt, activityOf, choiceReply, inReach, marksOn, shortestReel, tilesRevision } from "./tileuse.js";
@@ -813,8 +814,8 @@ export function renderFishing(ctx: CanvasRenderingContext2D, dt: number, players
       end = fish;
       if (k >= 1) {
         done = true;
-        // in hand: said as a loot pickup is, the name in its quality's colour (USER REQUEST 2026-10-20)
-        if (own && yank.item) void import("./creatureloot.js").then(({ showItemReceived }) => showItemReceived("You caught: ", yank.item, 1, yank.quality));
+        // in hand: shown in the loot list as a pickup is (USER REQUEST 2026-10-20)
+        if (own && yank.item) showLoot({ itemName: yank.item, quantity: 1, quality: yank.quality, icon: yank.icon?.src });
       }
     }
     if (done) {

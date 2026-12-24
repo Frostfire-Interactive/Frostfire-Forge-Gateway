@@ -138,13 +138,26 @@ describe("wiring", () => {
     expect(read("events.ts")).toContain(`if (action === "network") e.preventDefault();`);
   });
 
-  test("the network readings left the debug overlay for the network overlay", () => {
+  test("every reading the network window fills in has its place in the page", () => {
     const html = readFileSync(join(import.meta.dir, "..", "webserver", "public", "game.html"), "utf8");
-    const debug = html.slice(html.indexOf(`<div id="debug-container"`));
-    const network = html.slice(html.indexOf(`<div id="network-container"`), html.indexOf(`<div id="debug-container"`));
+    const start = html.indexOf(`<div id="network-container"`), network = html.slice(start, html.indexOf("<!--", start));
     expect(network).toContain(`id="onlinecount"`);
     expect(network).toContain(`<canvas id="net-graph"`);
-    expect(network).not.toContain("net-types");
-    expect(debug.slice(0, debug.indexOf("<!--"))).not.toContain("onlinecount");
+    const filled = [...read("netmenu.ts").matchAll(/\btext\("([a-z-]+)"/g)].map((m) => m[1]);
+    expect(filled.length).toBeGreaterThan(10);
+    for (const id of filled) expect(network).toContain(`id="${id}"`);
   });
+
+  test("the debug menu and what it did are gone; the map editor's own overlays stay, and go when it closes", () => {
+    const html = readFileSync(join(import.meta.dir, "..", "webserver", "public", "game.html"), "utf8");
+    for (const gone of ["debug-container", "debug-checkbox", "show-grid", "timelapse", "time-override"]) expect(html).not.toContain(gone);
+    // (F2 shows the frames a second, and only that)
+    expect(read("input.ts")).toContain("F2: () => toggleFps(),");
+    expect(read("renderer.ts")).toContain("countFrame(now);");
+    expect(html).toContain(`<div id="fps-counter" class="ui"></div>`);
+    const editor = read("tileeditor.ts");
+    expect(editor).toContain("editorOverlays.collision = isCollision;");
+    expect(editor.match(/clearEditorOverlays\(\);/g)).toHaveLength(3);
+  });
+
 });

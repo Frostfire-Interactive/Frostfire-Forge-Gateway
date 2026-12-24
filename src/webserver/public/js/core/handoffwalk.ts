@@ -96,6 +96,39 @@ export function blockedAt(map: WalkMap | null | undefined, x: number, y: number,
   return false;
 }
 
+/**
+ * Where a step from `from` to (nx, ny) ends: there, or walked px by px up to what is in its way and, on a diagonal, on
+ * along it (the x px, else the y px), as the engine's systems/stepslide.ts has it. The two walk in steps of different
+ * lengths: a blocked step that was left out whole had them stand at different distances from a wall, and the player was
+ * pulled back each time. The walk here is between two px: held by a wall it stands on the last whole px before it.
+ */
+export function slideTo(from: { x: number; y: number }, nx: number, ny: number, blocked: (x: number, y: number) => boolean): { x: number; y: number } {
+  if (!blocked(nx, ny)) return { x: nx, y: ny };
+  let { x, y } = from;
+  const wayX = nx - x, wayY = ny - y;
+  const pieces = Math.ceil(Math.max(Math.abs(wayX), Math.abs(wayY)));
+  // The last whole px before a wall, from where the walk is or a part of a px further on.
+  const against = (at: number, to: number, open: (at: number) => boolean): number => {
+    const way = Math.sign(to - at);
+    const whole = way > 0 ? Math.floor(to) : Math.ceil(to);
+    if (way !== 0 && (whole - at) * way > 0 && open(whole)) return whole;
+    return Math.abs(at - Math.round(at)) <= MARGIN ? Math.round(at) : at;
+  };
+  for (let i = 0; i < pieces; i++) {
+    const tx = x + wayX / pieces, ty = y + wayY / pieces;
+    if (!blocked(tx, ty)) { x = tx; y = ty; continue; }
+    const fromX = x, fromY = y;
+    if (wayX !== 0 && wayY !== 0) {
+      if (!blocked(tx, fromY)) { x = tx; y = against(fromY, ty, (at) => !blocked(tx, at)); continue; }
+      if (!blocked(fromX, ty)) { y = ty; x = against(fromX, tx, (at) => !blocked(at, ty)); continue; }
+    }
+    x = against(fromX, tx, (at) => !blocked(at, fromY));
+    y = against(fromY, ty, (at) => !blocked(x, at));
+    if (x === fromX && y === fromY) break;
+  }
+  return { x, y };
+}
+
 export function walkStep(
   from: { x: number; y: number },
   direction: string,
@@ -109,12 +142,7 @@ export function walkStep(
   // The engine steps 6 px on each axis of a diagonal (the same px, not a unit vector).
   const nx = from.x + unit[0] * distance;
   const ny = from.y + unit[1] * distance;
-  if (!blocked(nx, ny, from)) return { x: nx, y: ny };
-  if (unit[0] !== 0 && unit[1] !== 0) {
-    if (!blocked(nx, from.y, from)) return { x: nx, y: from.y };
-    if (!blocked(from.x, ny, from)) return { x: from.x, y: ny };
-  }
-  return { x: from.x, y: from.y };
+  return slideTo(from, nx, ny, (x, y) => blocked(x, y, from));
 }
 
 /** Whether the engine steps the player at the mounted speed: mounted, or a ghost. */

@@ -107,23 +107,6 @@ test("socket.ts: the client opens the next node's session on HANDOFF_PREPARE and
   expect(pre.slice(0, pre.indexOf("closePreOpened(preOpened);"))).not.toContain("setTimeout");
 });
 
-test("socket.ts: the cluster overlay waits during a switch or a disconnect, forgets the old node's answer, and starts again at HANDOFF_DONE and LOAD_MAP", async () => {
-  const overlay = await text("clusternodes.ts");
-  const client = await text("socket.ts");
-  expect(overlay).toContain("export function pauseClusterRefresh(keepGrid = false): void {");
-  expect(overlay).toContain("timer = setInterval(() => { if (!paused) request?.(); }, REFRESH_MS);");
-  expect(overlay.slice(overlay.indexOf("export function requestClusterRefresh")).slice(0, 200)).toContain("paused = false;");
-  // Kept as it was: the data case, the requester, and the refresh lines.
-  expect(client).toContain('case "CLUSTER_DEBUG_DATA": {');
-  expect(client).toContain("setClusterDebugRequester(() => sendRequest({ type: \"CLUSTER_DEBUG\", data: {} }));");
-  // HANDOFF_DONE, LOAD_MAP, and LOAD_MAP of a reconnect that keeps the map drawn.
-  expect(client.match(/requestClusterRefresh\(\);/g)).toHaveLength(3);
-  // Paused when the switch starts (a handoff keeps the grid drawn, any other switch clears it), the socket closes and switching stops.
-  expect(client.slice(client.indexOf("async function switchNode("), client.indexOf("async function switchNode(") + 1200)).toContain("pauseClusterRefresh(handoff);");
-  expect(client.slice(client.indexOf("async function handleSocketClose("), client.indexOf("async function handleSocketClose(") + 400)).toContain("pauseClusterRefresh();");
-  expect(client.slice(client.indexOf("function stopSwitching("), client.indexOf("function stopSwitching(") + 200)).toContain("pauseClusterRefresh();");
-});
-
 test("socket.ts: the summary line of a crossing on the client is console.debug", async () => {
   const client = await text("socket.ts");
   const at = client.indexOf("`[handoff] client switch_rx->");

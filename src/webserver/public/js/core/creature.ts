@@ -6,8 +6,14 @@ import { NUMBER_FONT, fontFor } from "./fonts.js";
 import { config } from "../web/global.js";
 import Cache from "./cache.js";
 import { TARGET_ARROWS, ARROW_GAP, spriteArtTop, type ArrowPalette } from "./targetmarker.js";
-import { unzoomAbout } from "./worldzoom.js";
+import { BAR_LENGTH, NAME_OUTLINE, fillBar, inScreenPixels, nameFont, nameLine, titleFont, titleLineAt, UNDER_FEET } from "./namesize.js";
+import { unzoomAbout, worldZoom } from "./worldzoom.js";
 import type { BodyUse } from "./bodies.js";
+import { clearGroundEffects, effectsOn, type EffectSource } from "./effectparticles.js";
+import { spellParticles } from "./particleregistry.js";
+import { anyAreas, clearAreas, drawAreas, hideWarning, landed, showWarning, type Area, type MarkedCast } from "./bossareas.js";
+import { queuePaint } from "./glowqueue.js";
+import { drawCharacterShadow, figureOf, type FigurePart } from "./charactershadow.js";
 const cache = Cache.getInstance();
 
 export interface CreatureView {
@@ -36,10 +42,12 @@ export interface CreatureView {
   /** What the local player can do on this corpse, whether or not they have the profession for it. */
   uses?: BodyUse[];
   /** Snapshot form from the server; converted to castStart/castEnd on arrival. */
-  casting: { spell: string; durationMs: number; remainingMs: number; targetId: string } | null;
-  cast: { spell: string; startedAt: number; endsAt: number } | null;
-  auras: Array<{ id: string; kind: string; spell?: string; debuff?: boolean; icon?: string | null; remainingMs: number; stacks: number }>;
+  casting: { spell: string; durationMs: number; remainingMs: number; targetId: string; areas?: Area[] } | null;
+  cast: { spell: string; startedAt: number; endsAt: number; areas?: Area[]; particles?: any[] } | null;
+  auras: Array<{ id: string; kind: string; spell?: string; debuff?: boolean; icon?: string | null; particles?: string[]; remainingMs: number; stacks: number }>;
   aurasAt: number;
+  /** The particles its auras show, each with when it ends. */
+  shows?: Array<{ particle: any; endsAt: number }>;
   spriteType: "animated" | "static" | "none";
   sprite: string | null;
   spriteLayers: any;
@@ -51,6 +59,8 @@ export interface CreatureView {
   loadingSince: number;
   /** When it was first drawn (performance.now()), for its fade in; 0 until then. */
   shownAt: number;
+  /** When it last moved (performance.now()); it walks only while moves keep coming (WALK_HOLD_MS). */
+  movedAt: number;
   // Client-side interpolation between server positions.
   renderX: number;
   renderY: number;
@@ -62,7 +72,11 @@ export interface CreatureView {
 export const creatures = new Map<number, CreatureView>();
 
 // Server AI ticks every 100ms; interpolate across one tick.
-const INTERPOLATION_MS = 100;
+const INTERPOLATION_MS = 125;
+/** ms: one said to move that has not for this long stands. Its moves may be lost or come late, after the one that said it
+ *  stopped (they are sent unordered), and one seen at a distance is said to move though it is not simulated: it ran in
+ *  place until its next move. */
+const WALK_HOLD_MS = 400;
 
 /** Client target ids for creatures are prefixed so they never collide with player/NPC ids. */
 export const CREATURE_TARGET_PREFIX = "c:";
@@ -103,13 +117,16 @@ export function applyCreatureSpawn(data: any): void {
     view.fromX = view.renderX;
     view.fromY = view.renderY;
     view.lerpStart = now;
+    view.movedAt = now;
     // One that slides on is already there; one put down somewhere new fades in again.
     view.shownAt = slide ? existing!.shownAt : 0;
     view.cast = c.casting
-      ? { spell: c.casting.spell, startedAt: now - (c.casting.durationMs - c.casting.remainingMs), endsAt: now + c.casting.remainingMs }
+      ? { spell: c.casting.spell, startedAt: now - (c.casting.durationMs - c.casting.remainingMs), endsAt: now + c.casting.remainingMs, areas: c.casting.areas }
       : null;
     view.auras = Array.isArray(c.auras) ? c.auras : [];
     view.aurasAt = now;
+    view.shows = shownBy(view);
+    (view as any).effectSource = (existing as any)?.effectSource ?? null;
     view.anim = sameSprite ? existing!.anim : null;
     view.staticImage = sameSprite ? existing!.staticImage : null;
     view.loadingSince = sameSprite ? existing!.loadingSince : hasSpriteToLoad(view) ? now : 0;
@@ -179,10 +196,10 @@ async function loadSprite(c: CreatureView): Promise<void> {
   }
 }
 
-function animationNameFor(c: CreatureView): string {
+function animationNameFor(c: CreatureView, now = performance.now()): string {
   const dir = c.dir || "down";
   if (c.cast && c.state !== "dead") return `cast_idle_${dir}`;
-  if (c.moving && c.state !== "dead") return `walk_${dir}`;
+  if (c.moving && now - c.movedAt < WALK_HOLD_MS && c.state !== "dead") return `walk_${dir}`;
   return `idle_${dir}`;
 }
 
@@ -201,6 +218,7 @@ export function applyCreatureMove(data: any): void {
     c.y = e[2];
     c.dir = e[3];
     c.moving = e[4] === 1;
+    c.movedAt = now;
   }
 }
 
@@ -266,12 +284,18 @@ export function applyCreatureCast(data: any): void {
   const c = creatures.get(data?.id);
   if (!c) return;
   const now = performance.now();
-  c.cast = { spell: String(data.spell), startedAt: now, endsAt: now + (Number(data.durationMs) || 0) };
+  const lasts = Number(data.durationMs) || 0;
+  c.cast = { spell: String(data.spell), startedAt: now, endsAt: now + lasts, areas: Array.isArray(data.areas) ? data.areas : undefined, particles: spellParticles(data.particles) };
+  if (data.warning) showWarning(String(data.warning), lasts);
 }
 
 export function applyCreatureCastEnd(data: any): void {
   const c = creatures.get(data?.id);
   if (!c) return;
+  if (c.cast?.areas) {
+    if (data.result === "success") landed({ ...c.cast, areas: c.cast.areas }, playerSpot);
+    else hideWarning();
+  }
   c.cast = null;
   if (data.result === "interrupted") {
     floatingTexts.push({ creatureId: c.id, playerId: null, text: "Interrupted", color: "#ff9040", size: 13, start: performance.now(), jitter: 0 });
@@ -283,10 +307,46 @@ export function applyCreatureAuras(data: any): void {
   if (!c) return;
   c.auras = Array.isArray(data.auras) ? data.auras : [];
   c.aurasAt = performance.now();
+  c.shows = shownBy(c);
+}
+
+/** The particles a creature's auras name, whole. */
+const shownBy = (c: CreatureView): CreatureView["shows"] =>
+  c.auras.flatMap((aura) => spellParticles(aura.particles).map((particle) => ({ particle, endsAt: c.aurasAt + aura.remainingMs })));
+
+/** The particles spells show on the creatures in view, each source to be drawn with the rest. */
+export function creatureEffects(inView: (x: number, y: number) => boolean, now = performance.now()): EffectSource[] {
+  const out: EffectSource[] = [];
+  for (const c of creatures.values()) {
+    if (!c.shows?.length && !(c as any).effectSource) continue;
+    if (!inView(c.renderX, c.renderY)) continue;
+    const source = effectsOn(c, c.renderX, c.renderY, (c.shows ?? []).filter((shown) => shown.endsAt > now).map((shown) => shown.particle));
+    if (source) out.push(source);
+  }
+  return out;
+}
+
+/** Where a player is drawn, for a mark that stays on them. */
+function playerSpot(id: string): { x: number; y: number } | null {
+  for (const p of cache.players as any) if (p?.id === id) return p.renderPosition ?? p.position ?? null;
+  return null;
+}
+
+/** The ground the creatures' abilities mark, under everyone who stands on it. */
+export function drawMarkedGround(ctx: CanvasRenderingContext2D): void {
+  const casts: MarkedCast[] = [];
+  for (const c of creatures.values()) if (c.cast?.areas && c.state !== "dead") casts.push(c.cast as MarkedCast);
+  if (!anyAreas(casts)) return;
+  drawAreas(ctx, casts, playerSpot);
+  // once more above the night, a storm or a cave's dark, where it would hardly be seen
+  queuePaint(ctx.getTransform(), (lit) => drawAreas(lit, casts, playerSpot));
 }
 
 export function clearCreatures(): void {
   creatures.clear();
+  clearAreas();
+  clearGroundEffects();
+  hideWarning();
   floatingTexts.length = 0;
 }
 
@@ -424,7 +484,7 @@ export function stepCreatures(isInView: (x: number, y: number) => boolean): Crea
   for (const c of creatures.values()) {
     updateRenderPosition(c, now);
     if (c.anim) {
-      const wanted = animationNameFor(c);
+      const wanted = animationNameFor(c, now);
       if (c.anim.currentAnimationName !== wanted) void changeLayeredAnimation(c.anim, wanted);
       updateLayeredAnimation(c.anim, deltaSeconds);
     }
@@ -613,6 +673,14 @@ function groundLine(c: CreatureView, metrics: { feetY: number } | null): number 
   return metrics ? metrics.feetY : c.renderY + 8 + bodyRadius(c) * 0.9;
 }
 
+/** What its shadow is the outline of. */
+function creatureFigure(c: CreatureView, above: number): FigurePart[] {
+  const scale = c.scale > 0 ? c.scale : 1, image = c.staticImage;
+  if (c.anim) return figureOf(getVisibleLayersSorted(c.anim), above, scale);
+  if (!image?.complete || !image.naturalWidth) return [];
+  return [{ image, left: -image.width * scale / 2, top: -image.height * scale / 2 - above, width: image.width * scale, height: image.height * scale }];
+}
+
 /** The line a living creature is depth-sorted by against the other characters. */
 export function creatureFeetY(c: CreatureView): number {
   return groundLine(c, spriteMetrics(c));
@@ -636,11 +704,8 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: CreatureView, tar
   const groundY = groundLine(c, metrics);
   const groundRx = metrics ? Math.max(radius, 10 * (c.scale || 1)) : radius;
 
-  // Same as players (player.ts show()): a dark shadow. A target has an arrow over its head (targetArrowFor).
-  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-  ctx.beginPath();
-  ctx.ellipse(cx, groundY, groundRx, groundRx * 0.4, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // A shadow as players have (player.ts show()). A target has an arrow over its head (targetArrowFor).
+  drawCharacterShadow(ctx, cx, groundY, groundRx, groundRx * 0.4, 1, creatureFigure(c, groundY - c.renderY));
 
   // Sprite if loaded, otherwise the placeholder body.
   const spriteHeight = drawCreatureSprite(ctx, c);
@@ -664,47 +729,48 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: CreatureView, tar
 /** Same layout as player nameplates: name below the feet, subname in the guild slot, health bar when targeted. */
 function drawNameplate(ctx: CanvasRenderingContext2D, c: CreatureView, targeted: boolean, headY: number, groundY: number): void {
   const x = c.renderX;
-  const nameY = groundY + 34;
+  const top = groundY + UNDER_FEET, zoom = worldZoom();
+  // the baseline of the lowest line
+  const lastLine = top + (c.subname ? titleLineAt() : nameLine()) / zoom;
   const tappedByOther = c.tap === "other";
 
   ctx.textAlign = "center";
-  ctx.font = "14px 'Comic Relief'";
   ctx.shadowColor = "black";
   ctx.shadowBlur = 2;
   ctx.shadowOffsetX = 0;
   ctx.shadowOffsetY = 0;
-  ctx.strokeStyle = "black";
+  ctx.strokeStyle = NAME_OUTLINE;
   ctx.lineWidth = 1;
   ctx.fillStyle = tappedByOther ? TAPPED_COLOR : STANCE_COLORS[c.stance] || STANCE_COLORS.neutral;
-  ctx.strokeText(c.name, x, nameY);
-  ctx.fillText(c.name, x, nameY);
-  let half = ctx.measureText(c.name).width / 2;
-
-  const subOffset = c.subname ? 16 : 0;
-  if (c.subname) {
-    ctx.font = "12px 'Comic Relief'";
+  let half = 0;
+  inScreenPixels(ctx, x, top, zoom, () => {
+    const line = (text: string, font: string, at: number) => {
+      ctx.font = font;
+      ctx.strokeText(text, 0, at);
+      ctx.fillText(text, 0, at);
+      half = Math.max(half, ctx.measureText(text).width / 2 / zoom);
+    };
+    line(c.name, nameFont(), nameLine());
+    if (!c.subname) return;
     ctx.fillStyle = "#c9a655";
     ctx.shadowBlur = 1;
-    ctx.strokeText(`<${c.subname}>`, x, nameY + 16);
-    ctx.fillText(`<${c.subname}>`, x, nameY + 16);
-    half = Math.max(half, ctx.measureText(`<${c.subname}>`).width / 2);
-    ctx.shadowBlur = 2;
-  }
+    line(`<${c.subname}>`, titleFont(), titleLineAt());
+  });
 
   if (targeted) {
-    const barY = nameY + 6 + subOffset;
+    const barY = lastLine + 6;
     ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
-    ctx.fillRect(x - 50, barY, 100, 3);
+    fillBar(ctx, x - BAR_LENGTH / 2, barY, BAR_LENGTH);
     const pct = c.maxHealth > 0 ? Math.max(0, Math.min(1, c.health / c.maxHealth)) : 0;
     if (pct < 0.3) ctx.fillStyle = "#C81D1D";
     else if (pct < 0.5) ctx.fillStyle = "#C87C1D";
     else if (pct < 0.8) ctx.fillStyle = "#C8C520";
     else ctx.fillStyle = "#519D41";
-    ctx.fillRect(x - 50, barY, pct * 100, 3);
-    half = Math.max(half, 50);
+    fillBar(ctx, x - BAR_LENGTH / 2, barY, pct * BAR_LENGTH);
+    half = Math.max(half, BAR_LENGTH / 2);
   }
   // (as a player's: margin for the text's stroke and shadow, and the letters below the line)
-  const bottom = (targeted ? nameY + 9 + subOffset : nameY + subOffset + 4) - c.renderY;
+  const bottom = lastLine + (targeted ? 9 : 4) - c.renderY;
   c.nameplate = { left: half + 2, right: half + 2, bottom: bottom + 2 };
 
   drawAuras(ctx, c, headY);
@@ -718,6 +784,7 @@ function drawNameplate(ctx: CanvasRenderingContext2D, c: CreatureView, targeted:
 function drawAuras(ctx: CanvasRenderingContext2D, c: CreatureView, headY: number): void {
   const elapsed = performance.now() - (c.aurasAt || 0);
   const active = (c.auras || [])
+    .filter((a) => a.kind !== "visual")
     .map((a) => ({ ...a, left: a.remainingMs - elapsed, debuff: a.debuff ?? a.kind !== "hot" }))
     .filter((a) => a.left > 0)
     .sort((a, b) => (a.debuff ? 1 : 0) - (b.debuff ? 1 : 0))

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { layerSheetsChanged, nameLayerSheets } from "../webserver/public/js/core/layersheets";
+import { FAILED_SHEET_MS, NO_SHEET_MS, isUndrawn, layerSheetsChanged, nameLayerSheets, noteUndrawn, noteUndrawnLayers } from "../webserver/public/js/core/layersheets";
 
 const entry = (name: string) => ({ name, templateUrl: `t?name=${name}`, imageUrl: `i?name=${name}` });
 const template = (name: string) => ({ name, imageSource: "img", animations: {} });
@@ -63,4 +63,26 @@ test("a template given directly keeps its own name", () => {
 
 test("a player with no layers yet is built", () => {
   expect(layerSheetsChanged(null, { bodySprite: entry("player_body_base") })).toBe(true);
+});
+
+test("a worn item without a picture does not rebuild the player at every step, and is tried again later", () => {
+  const { layers } = build(gear, gearTemplates);
+  const look = Object.fromEntries(Object.entries({ ...gear, armorChestSprite: "voll's kiln apron", armorOffHandWeaponSprite: "lantern" }).map(([k, n]) => [k, entry(n)]));
+  expect(layerSheetsChanged({ layers }, look)).toBe(true);
+  noteUndrawnLayers(layers, look);
+  expect(layerSheetsChanged({ layers }, look)).toBe(false);
+  expect(isUndrawn(entry("bronze helmet"))).toBe(false);
+  // known to have none for longer than one that failed to load
+  const now = performance.now();
+  noteUndrawn(entry("lantern"), NO_SHEET_MS, now);
+  expect(isUndrawn(entry("voll's kiln apron"), now + FAILED_SHEET_MS * 2)).toBe(false);
+  expect(isUndrawn(entry("lantern"), now + FAILED_SHEET_MS * 2)).toBe(true);
+});
+
+test("an item with a picture swapped for one without rebuilds the player once", () => {
+  const { layers } = build(gear, gearTemplates);
+  noteUndrawn(entry("lamplighter's hood"), NO_SHEET_MS);
+  const look = Object.fromEntries(Object.entries({ ...gear, armorHelmetSprite: "lamplighter's hood" }).map(([k, n]) => [k, entry(n)]));
+  expect(layerSheetsChanged({ layers }, look)).toBe(true);
+  expect(layerSheetsChanged({ layers: { ...layers, armor_helmet: null } }, look)).toBe(false);
 });

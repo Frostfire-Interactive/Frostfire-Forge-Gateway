@@ -681,12 +681,12 @@ function weather(type: string, weatherData?: any): void {
 
   const sandstorm = drawSandstorm(weatherCtx, {
     // (a tornado's storm also blows one: the server marks its values, as it tells it as a thunderstorm)
-    wanted: type === "sandstorm" || weatherData?.sandstorm === true, deltaMs, baseWind: Number(baseWindSpeed) || 0, gust: windBurst.getIntensity(), windDirection,
+    wanted: type === "sandstorm" || weatherData?.sandstorm === true, own: type === "sandstorm", deltaMs, baseWind: Number(baseWindSpeed) || 0, gust: windBurst.getIntensity(), windDirection,
     cameraX: viewX, cameraY: viewY, width: viewWidth, height: viewHeight, focusX, focusY,
   });
 
   const blizzard = drawBlizzard(weatherCtx, {
-    wanted: type === "blizzard" || weatherData?.blizzard === true, deltaMs, baseWind: Number(baseWindSpeed) || 0, gust: windBurst.getIntensity(), windDirection,
+    wanted: type === "blizzard" || weatherData?.blizzard === true, own: type === "blizzard", deltaMs, baseWind: Number(baseWindSpeed) || 0, gust: windBurst.getIntensity(), windDirection,
     fall: Math.min(1, Math.max(0, Number(weatherData?.precipitation) || 0) / 100),
     cameraX: viewX, cameraY: viewY, width: viewWidth, height: viewHeight, focusX, focusY,
   });

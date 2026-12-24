@@ -3,7 +3,8 @@ import Cache from "./cache.js";
 import { SKELETON_TTL_MS, getScreenView, worldToScreenCss } from "./skeletons.js";
 import { worldToScreen } from "./worldzoom.js";
 import { cutsceneHoldsInput } from "./cutscenehold.js";
-import { SPIRIT_HEALER_NAME, setSpiritHealer, spiritHealerHere } from "./spirithealer.js";
+import { healerName } from "./gamelooks.js";
+import { setSpiritHealer, spiritHealerHere } from "./spirithealer.js";
 
 // Whether this device uses the zoomed-out mobile viewport (mirrors map.ts).
 function isTouchViewport(): boolean {
@@ -325,12 +326,14 @@ function updateCorpseEdge(m: { x: number; y: number }, pos: { x: number; y: numb
 
 export function showReleasePopup(): void {
   if (document.getElementById("death-popup")) return;
+  // A copy of a dungeon is named after its map, "~" and the copy.
+  const inDungeon = String(window.mapData?.name ?? "").includes("~");
   const popup = document.createElement("div");
   popup.id = "death-popup";
   popup.className = "popup";
   popup.innerHTML = `
     <h2>You have died</h2>
-    <p>Release your spirit to return to the graveyard.</p>
+    <p>Release your spirit to return to the ${inDungeon ? "dungeon's entrance" : "graveyard"}.</p>
     <div class="button-container">
       <button id="release-spirit">Release Spirit</button>
     </div>
@@ -406,13 +409,14 @@ export function showGraveyardOfferPopup(): void {
   popup.id = "graveyard-resurrect-popup";
   popup.className = "popup";
   popup.innerHTML = `
-    <h2>${SPIRIT_HEALER_NAME}</h2>
+    <h2></h2>
     <p>Return to life at the graveyard now, but suffer Resurrection Sickness for 15 minutes: -20% health, -10% all other stats.</p>
     <div class="button-container">
       <button id="confirm-graveyard-revive">Resurrect</button>
       <button id="decline-graveyard-revive">Cancel</button>
     </div>
   `;
+  popup.querySelector("h2")!.textContent = healerName();
   document.body.appendChild(popup);
   document.getElementById("confirm-graveyard-revive")?.addEventListener("click", () => {
     sendRequest({ type: "CONFIRM_GRAVEYARD_REVIVE", data: null });

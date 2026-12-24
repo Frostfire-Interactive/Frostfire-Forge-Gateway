@@ -10,14 +10,8 @@ import { nearestNode } from "./gathering.js";
 import { nearMailbox } from "./mail.js";
 import { nearStation } from "./crafting.js";
 import { autoLootCheckbox } from "./ui.js";
-import { showNotification } from "./notifications.js";
 import { setupItemTooltip, hideItemTooltip } from "./tooltip.js";
 import { coinHtml } from "./coins.js";
-
-/** Name colours, as the vendor window has them: readable on the window's paper and on a notification. */
-const QUALITY_COLORS: Record<string, string> = {
-  common: "#FFF1DA", uncommon: "#1eff00", rare: "#4d9bff", epic: "#c06bff", legendary: "#ff8000",
-};
 
 /** px: how close a corpse must be for E to loot it, a little inside the engine's LOOT_RANGE_PX (120). */
 const LOOT_REACH = 110;
@@ -131,24 +125,6 @@ export function renderBodyHint(ctx: CanvasRenderingContext2D, npcNear: boolean):
   return true;
 }
 
-/** An item taken from a corpse: "You receive loot:" and its name in its quality's colour. */
-export function showLootReceived(data: any): void {
-  showItemReceived("You receive loot: ", String(data?.itemName ?? ""), Number(data?.quantity) || 1, data?.quality);
-}
-
-/** An item that came into the bags, after `lead` ("You receive loot: "): its name in its quality's colour. A fish caught uses it too (fishing.ts). */
-export function showItemReceived(lead: string, name: string, quantity: number, rawQuality: unknown): void {
-  if (!name) return;
-  const quality = qualityOf(rawQuality);
-  showNotification(`${lead}${name}${quantity > 1 ? ` x${quantity}` : ""}`, true, false, (body) => {
-    const item = document.createElement("span");
-    item.textContent = name;
-    item.style.color = QUALITY_COLORS[quality];
-    item.style.fontWeight = "bold";
-    body.replaceChildren(lead, item, quantity > 1 ? ` x${quantity}` : "");
-  });
-}
-
 function close(): void {
   if (activePopup) hideItemTooltip();
   activePopup?.remove();
@@ -243,7 +219,7 @@ export function showCreatureLoot(creatureId: number, items: any[], copper: numbe
       count.textContent = `x${quantity}`;
       row.appendChild(count);
     }
-    setupItemTooltip(row, () => ({ ...((window as any).itemsByName?.get?.(name) ?? {}), name, quality, iconUrl: item.iconUrl }));
+    setupItemTooltip(row, () => ({ ...(item.item ?? (window as any).itemsByName?.get?.(name) ?? {}), name, quality, iconUrl: item.iconUrl }));
     list.appendChild(row);
   }
 

@@ -1,4 +1,4 @@
-import { getGL, getSurfaceCanvas, beginCanvasPass } from "./context.js";
+import { getGL, beginCanvasPass } from "./context.js";
 import { getMapResources, getChunkTexture, chunkNeedsUpload, sweepChunks, updateAnimations } from "./resources.js";
 import { MAX_SLICES_PER_DRAW, MAX_BLUR_TAPS, MAX_OCCLUDERS } from "./shaders.js";
 import { useSnow } from "../glmap/snowmask.js";
@@ -292,16 +292,6 @@ function placeSurface(s: any, anchor: any, id: any, background: any, backingW: a
   if (style.filter !== anchor.style.filter)
     style.filter = anchor.style.filter;
 }
-export function setMapVisible(visible: any) {
-  if (visible === mapVisible)
-    return;
-  mapVisible = visible;
-  for (const id of ["below", "above"]) {
-    const canvas = getSurfaceCanvas(id);
-    if (canvas)
-      canvas.style.display = visible ? "" : "none";
-  }
-}
 // The waving tiles' phase and wind. The phase runs faster in a stronger wind; it is
 // summed frame by frame (not time * speed) so a change of wind never makes it jump.
 let waveTime = 0;
@@ -511,7 +501,7 @@ export function renderMinimapMap(anchor: any, worldLeft: any, worldTop: any, wor
   }
   finish();
 }
-let shadowMaxOffset = 14, mapVisible = true;
+let shadowMaxOffset = 14;
 const occluderBuffer = new Float32Array(MAX_OCCLUDERS * 4);
 const occluderFeetBuffer = new Float32Array(MAX_OCCLUDERS);
 const SHADOW_BLUR_SIGMA = 2;

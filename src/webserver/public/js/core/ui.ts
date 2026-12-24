@@ -1,3 +1,4 @@
+import { smoothContext } from "./smoothcanvas.js";
 import { sendRequest, cachedPlayerId } from "./socket.js";
 import { BIND_CONFIRM, equipData, needsBindConfirm, rowOf, slotEntries } from "./inventoryrows.js";
 import { confirmDialog } from "./toolkit.js";
@@ -13,9 +14,7 @@ import { placeHotbar } from "./hotbarplacement.js";
 import { keepPartyTarget, partyAbsorb, updateFarPartyTargetStats } from "./partytarget.js";
 import { toZoomedPx, zoomOf } from "./uiscale.js";
 import { openGameContext } from "./gamecanvas.js";
-const debugContainer = document.getElementById("debug-container") as HTMLDivElement;
 const statUI = document.getElementById("stat-screen") as HTMLDivElement;
-const positionText = document.getElementById("position") as HTMLDivElement;
 const friendsListUI = document.getElementById("friends-list-container") as HTMLDivElement;
 const inventoryUI = document.getElementById("inventory") as HTMLDivElement;
 const spellBookUI = document.getElementById("spell-book-container") as HTMLDivElement;
@@ -73,6 +72,7 @@ const loadingScreen = document.getElementById("loading-screen");
 const usernameLabel = document.getElementById("stats-screen-username-label") as HTMLDivElement;
 const levelLabel = document.getElementById("stats-screen-level-label") as HTMLDivElement;
 const damageLabel = document.getElementById("stats-screen-damage-label") as HTMLDivElement;
+const healingLabel = document.getElementById("stats-screen-healing-label") as HTMLDivElement;
 const armorLabel = document.getElementById("stats-screen-armor-label") as HTMLDivElement;
 const critChanceLabel = document.getElementById("stats-screen-crit-chance-label") as HTMLDivElement;
 const critDamageLabel = document.getElementById("stats-screen-crit-damage-label") as HTMLDivElement;
@@ -84,9 +84,11 @@ const sunFlare = document.getElementById("sun-flare") as HTMLDivElement;
 const weatherCanvas = document.getElementById("weather") as HTMLCanvasElement;
 const weatherCtx = weatherCanvas.getContext("2d");
 const lightCanvas = document.getElementById("light-overlay") as HTMLCanvasElement;
-const lightCtx = lightCanvas.getContext("2d");
+const lightCtx = smoothContext(lightCanvas);
 const lightDodgeCanvas = document.getElementById("light-dodge") as HTMLCanvasElement;
-const lightDodgeCtx = lightDodgeCanvas ? lightDodgeCanvas.getContext("2d") : null;
+const lightDodgeCtx = lightDodgeCanvas ? smoothContext(lightDodgeCanvas) : null;
+const lightLiftCanvas = document.getElementById("light-lift") as HTMLCanvasElement;
+const lightLiftCtx = lightLiftCanvas ? smoothContext(lightLiftCanvas) : null;
 const ghostCanvas = document.getElementById("ghost-layer") as HTMLCanvasElement;
 const ghostCtx = ghostCanvas ? ghostCanvas.getContext("2d") : null;
 const aboveCanvas = document.getElementById("game-above") as HTMLCanvasElement;
@@ -104,24 +106,9 @@ const guildMemberCount = document.getElementById("guild-member-count") as HTMLDi
 const guildCreateInput = document.getElementById("guild-create-input") as HTMLInputElement;
 const guildCreateButton = document.getElementById("guild-create-button") as HTMLButtonElement;
 const guildCreateSection = document.getElementById("guild-create-section") as HTMLDivElement;
-const collisionDebugCheckbox = document.getElementById("collision-debug-checkbox") as HTMLInputElement;
 const equipmentLeftColumn = document.getElementById("equipment-left-column") as HTMLDivElement;
 const equipmentRightColumn = document.getElementById("equipment-right-column") as HTMLDivElement;
 const equipmentBottomCenter = document.getElementById("equipment-bottom-center") as HTMLDivElement;
-const chunkOutlineDebugCheckbox = document.getElementById("chunk-outline-debug-checkbox") as HTMLInputElement;
-const collisionTilesDebugCheckbox = document.getElementById("collision-tiles-debug-checkbox") as HTMLInputElement;
-const noPvpDebugCheckbox = document.getElementById("nopvp-debug-checkbox") as HTMLInputElement;
-const wireframeDebugCheckbox = document.getElementById("wireframe-debug-checkbox") as HTMLInputElement;
-const showGridCheckbox = document.getElementById("show-grid-checkbox") as HTMLInputElement;
-const astarDebugCheckbox = document.getElementById("astar-debug-checkbox") as HTMLInputElement;
-const shadowsDebugCheckbox = document.getElementById("shadow-edges-debug-checkbox") as HTMLInputElement;
-const timeOverrideSlider = document.getElementById("time-override-slider") as HTMLInputElement;
-const timeOverrideCheckbox = document.getElementById("time-override-checkbox") as HTMLInputElement;
-const timeOverrideLabel = document.getElementById("time-override-label") as HTMLSpanElement;
-const timelapseBtn = document.getElementById("timelapse-btn") as HTMLButtonElement;
-const loadedChunksText = document.getElementById("loaded-chunks") as HTMLDivElement;
-const clusterNodesDebugCheckbox = document.getElementById("cluster-nodes-debug-checkbox") as HTMLInputElement;
-const clusterNodesText = document.getElementById("cluster-nodes-text") as HTMLDivElement;
 const hotbar = document.getElementById("hotbar") as HTMLDivElement;
 const hotbarGrid = hotbar.querySelector("#grid") as HTMLDivElement;
 const hotbarSlots = hotbarGrid.querySelectorAll(".slot") as NodeListOf<HTMLDivElement>;
@@ -629,14 +616,6 @@ function toggleUI(element: HTMLElement, _toggleFlag?: boolean, _hidePosition?: n
   element.style.display = isOpen ? "none" : "block";
   element.classList.toggle("open", !isOpen);
   return !isOpen;
-}
-
-function toggleDebugContainer() {
-  const show = debugContainer.style.display !== "block";
-  debugContainer.style.display = show ? "block" : "none";
-  // The FPS readout lives with the debug menu.
-  const fpsCounter = document.getElementById("fps-counter");
-  if (fpsCounter) fpsCounter.style.display = show ? "block" : "none";
 }
 
 const statScreenClose = document.getElementById("stat-screen-close") as HTMLButtonElement;
@@ -2199,14 +2178,13 @@ if (guildCreateButton) {
 }
 
 export {
-    toggleUI, toggleDebugContainer, handleStatsUI, createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus, updatePartyMemberStats, updateHealthBar, updateStaminaBar, updateAbsorptionBar, updateBuffBar, startSpellCooldown, startPersistentSpellCooldown, startSpellLockout, castSpell, positionText,
+    toggleUI, handleStatsUI, createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus, updatePartyMemberStats, updateHealthBar, updateStaminaBar, updateAbsorptionBar, updateBuffBar, startSpellCooldown, startPersistentSpellCooldown, startSpellLockout, castSpell,
     friendsListUI, inventoryUI, spellBookUI, questFrameUI, questLogUI, questTrackerUI, pauseMenu, menuElements, chatInput, canvas, ctx, fpsSlider, healthBar,
     staminaBar, xpBar, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, epilepsyCheckbox, statUI, overlay,
     optionsMenu, friendsList, friendsListSearch, onlinecount, progressBar, progressBarContainer, setLoadingHint, setLoadingEyebrow,
-    inventoryGrid, chatMessages, loadingScreen, usernameLabel, levelLabel, damageLabel, armorLabel, critChanceLabel, critDamageLabel, avoidanceLabel,
-    serverTime, ambience, ambienceCool, sunFlare, weatherCanvas, weatherCtx, lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, guildContainer, guildName, guildRank, guildMembersList,
-    guildMemberCount, collisionDebugCheckbox, chunkOutlineDebugCheckbox,
-    collisionTilesDebugCheckbox, noPvpDebugCheckbox, wireframeDebugCheckbox, showGridCheckbox, astarDebugCheckbox, shadowsDebugCheckbox, loadedChunksText, clusterNodesDebugCheckbox, clusterNodesText, collectablesUI, timeOverrideSlider, timeOverrideLabel, timeOverrideCheckbox, timelapseBtn,
+    inventoryGrid, chatMessages, loadingScreen, usernameLabel, levelLabel, damageLabel, healingLabel, armorLabel, critChanceLabel, critDamageLabel, avoidanceLabel,
+    serverTime, ambience, ambienceCool, sunFlare, weatherCanvas, weatherCtx, lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx, lightLiftCanvas, lightLiftCtx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, guildContainer, guildName, guildRank, guildMembersList,
+    guildMemberCount, collectablesUI,
     hotbarSlots, saveHotbarConfiguration, loadHotbarConfiguration, equipmentLeftColumn, equipmentRightColumn, equipmentBottomCenter,
     saveInventoryConfiguration, loadInventoryConfiguration, saveInventorySlots, flushInventorySlots, setupInventorySlotHandlers, updateCurrencyDisplay,
 };

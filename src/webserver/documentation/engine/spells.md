@@ -106,7 +106,7 @@ declare interface SpellEffect {
 | Field | Meaning |
 |-------|---------|
 | `type` | The effect type, one of the eleven below |
-| `value` | Strength: damage or healing per tick, slow percentage, shield size, threat percentage |
+| `value` | Strength: damage or healing per tick, slow percentage, shield size, threat percentage, a taunt's lead in percent |
 | `duration` | Seconds the effect lasts |
 | `interval` | Seconds between ticks, for the two periodic types |
 | `stackable` | Whether casting again adds a stack. Periodic types only |
@@ -131,7 +131,7 @@ Every type the engine has a handler for. The "Hostile" column decides whether th
 | `vanish` | `duration`, `target_particles` | No | Yes | No |
 | `interrupt` | `duration` | Yes | Yes | Yes |
 | `visual` | `duration`, `target_particles` | No | Yes | No |
-| `taunt` | `duration` | Yes | No | Yes, unless the creature cannot be taunted |
+| `taunt` | `duration`, `value` | Yes | No | Yes, unless the creature cannot be taunted |
 | `feign_death` | none | No | Caster only | Acts on every creature fighting the caster |
 | `threat` | `value` | No | Caster only | Yes |
 
@@ -217,8 +217,10 @@ Plays `target_particles` on the target for `duration` seconds. No gameplay effec
 
 Forces a creature to attack the caster for `duration` seconds. A `duration` of 0 uses 3 seconds. It does nothing to players.
 
-```json title="Taunt for 3 seconds"
-{ "type": "taunt", "value": 0, "duration": 3 }
+The caster's threat is raised to the highest anyone else has on the creature, plus `value` percent. With a `value` of 0 the next hit of someone else can turn the creature away when the taunt ends. With 50 the caster keeps it until someone has done half as much again. The lead is always over the others, so it does not grow when the caster taunts again.
+
+```json title="Taunt for 4 seconds and stay ahead"
+{ "type": "taunt", "value": 50, "duration": 4 }
 ```
 
 ### feign_death
@@ -336,10 +338,10 @@ finalDamage = isCrit ? Math.floor(baseDamage * (1 + critDamage / 100)) : baseDam
 | Critical hit | Chance is `stat_critical_chance` percent. A crit multiplies by `1 + stat_critical_damage / 100` |
 | Avoidance | The target's `stat_avoidance` is the percent chance to take no damage at all |
 | Armor | Damage is cut by the target's `stat_armor` percent |
-| Healing | Same level roll, plus `stat_damage` times `cast_time / 3.5` (an instant cast counts as 1.5 seconds). A crit heals for 150 percent. Avoidance and armor never apply |
+| Healing | Same level roll, plus the caster's `stat_healing` times `cast_time / 3.5` (an instant cast counts as 1.5 seconds). A crit heals for 150 percent. `stat_damage` adds nothing to a heal. Avoidance and armor never apply |
 | Shields | Positive damage is taken from `absorbtion` shields first, the rest from health |
 
-A spell cast by a creature's ability rolls differently. Its damage, or its heal when `damage` is below 0, is `damage` plus an amount per creature level past 1, picked between the game settings **Creature spell damage per level (lowest)** and **(highest)** (0.8 and 1.8 by default). A creature has 5 percent to crit for 150 percent, and a player above its level resists more often. Its damage over time is the effect's `value`, unscaled. Creatures have no auto attack: everything they deal comes from their abilities.
+A spell cast by a creature's ability rolls differently. Its damage, or its heal when `damage` is below 0, is `damage` plus an amount per creature level past 1, picked between the game settings **Creature spell damage per level (lowest)** and **(highest)** (0.8 and 1.8 by default). A creature has 5 percent to crit for 150 percent, and a player above its level resists more often. Its damage over time is the effect's `value`, unscaled. All of it is then multiplied by the ability's **Damage** percent, set in the [Creature Editor](#/tools/creature-editor). The player's avoidance and armor work against it as they do against another player's spell. Marked ground that takes a share of a player's health ignores both. Creatures have no auto attack: everything they deal comes from their abilities.
 
 After that the mana cost is deducted, the effects are applied, and `onSpellCast` is emitted. A target that reaches 0 health goes through the normal death flow.
 
@@ -381,7 +383,7 @@ cooldownManager.getLockout(username);                      // 0 when not locked 
 - Damage ticks can be avoided and are reduced by armor like a direct hit, and shields absorb them. Healing ticks cannot exceed maximum health.
 - A damage tick from another player puts both players in combat.
 
-The caster's `stat_damage` adds to every tick. The bonus is fixed when the effect is applied:
+The caster's `stat_damage` adds to every tick of damage, and their `stat_healing` to every tick of healing. The bonus is fixed when the effect is applied:
 
 ```ts title="src/systems/spellmath.ts"
 const ticks = Math.max(1, Math.floor(duration / interval));

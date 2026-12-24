@@ -1,37 +1,108 @@
-import { lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx } from "./ui.js";
+import { flickerAt } from "./particlelife.js";
+import { lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx, lightLiftCanvas, lightLiftCtx } from "./ui.js";
 import { getNightFactor, getAmbientLevel } from "./ambience.js";
 import Cache from "./cache.js";
-import { particleBrightness, npcFadeOf } from "./npc.js";
-import { takeGlows, takeLights } from "./glowqueue.js";
+import { npcFadeOf } from "./npc.js";
+import { particleBrightness } from "./particlesprites.js";
+import { takeGlows, takeLights, takePaints, type GlowDraw } from "./glowqueue.js";
+import { groundLight } from "./groundlight.js";
+import { CELL, LightField } from "./lightfield.js";
 import { spillPixels, exactGain } from "./spilllight.js";
+import { castBySun, type CastLight } from "./castshadow.js";
+import { setShadowScene } from "./charactershadow.js";
+import { getShadowParams, SUN_SHADOW_ALPHA } from "./shadows.js";
+import { layGrain } from "./smoothcanvas.js";
 
 const cache = Cache.getInstance();
 
-// Baked radial light sprites (soft falloff), one per color, reused via drawImage.
-const LIGHT_TEX_SIZE = 256;
-const lightTexCache = new Map<string, HTMLCanvasElement>();
+/** Pixels from a light down to the ground it stands on, for the shadows it throws. */
+const LIGHT_HANGS = 22;
 
-function getLightTexture(color: string): HTMLCanvasElement {
-  const cached = lightTexCache.get(color);
-  if (cached) return cached;
-
-  const c = document.createElement("canvas");
-  c.width = LIGHT_TEX_SIZE;
-  c.height = LIGHT_TEX_SIZE;
-  const g = c.getContext("2d")!;
-  const half = LIGHT_TEX_SIZE / 2;
-  const { r, gr, b } = parseColor(color);
-  const grad = g.createRadialGradient(half, half, 0, half, half, half);
-  grad.addColorStop(0, `rgba(${r},${gr},${b},0.85)`);
-  grad.addColorStop(0.25, `rgba(${r},${gr},${b},0.5)`);
-  grad.addColorStop(0.55, `rgba(${r},${gr},${b},0.18)`);
-  grad.addColorStop(0.8, `rgba(${r},${gr},${b},0.05)`);
-  grad.addColorStop(1, `rgba(${r},${gr},${b},0)`);
-  g.fillStyle = grad;
-  g.fillRect(0, 0, LIGHT_TEX_SIZE, LIGHT_TEX_SIZE);
-  lightTexCache.set(color, c);
-  return c;
+/** The color that laid over the darkened ground as a color dodge gives back what the ambience took from each channel, less of
+ *  those the light has little of. For the ambience there is now, in steps, so a dawn bakes few. */
+function liftInk(color: string): [number, number, number] {
+  const { r, gr, b } = parseColor(color), level = getAmbientLevel();
+  const ink = (own: number, of: number): number => Math.min(250, (1 - level[of]!) * 256 * (0.12 + 0.88 * own / 255));
+  return [ink(r, 0), ink(gr, 1), ink(b, 2)];
 }
+
+/** The light on the ground (lightfield.ts): the color it lays there, and the dark it lifts. Both fall off steeply enough that
+ *  the middle stands out; what lifts the dark is the fuller one, as firelight is. */
+const wash = new LightField(), lift = new LightField();
+const WASH_PEAK = 0.85, WASH_STEEP = 4.5, LIFT_STEEP = 2.2;
+const fieldCanvases = new Map<LightField, HTMLCanvasElement>();
+
+/** A light on the ground this frame: how strongly it colors it, and how far it lifts the dark (0: not). */
+type Thrown = { x: number; y: number; radius: number; wash: number; color: [number, number, number]; lift: number; ink: string };
+
+/** A field is worked out this often (ms), not every frame: a flame wavers slower than that, and the light is kept where it is
+ *  in the world while the view moves. Past the view by FIELD_MARGIN pixels, so a walk does not run out of it before then. */
+const FIELD_MS = 32, FIELD_MARGIN = 48;
+const fieldAt = new Map<LightField, number>();
+
+/** Works a field out again when it is due, or no longer reaches over the view. */
+function renewField(field: LightField, now: number, view: readonly [number, number, number, number], fill: () => void): void {
+  const last = fieldAt.get(field) ?? -Infinity;
+  if (now - last < FIELD_MS && field.covers(...view)) return;
+  // (the two take turns, so no frame has to work out both)
+  if (field === lift && fieldAt.get(wash) === now && now - last < FIELD_MS * 1.5 && field.covers(...view)) return;
+  fieldAt.set(field, now);
+  field.start(view[0] - FIELD_MARGIN, view[1] - FIELD_MARGIN, view[2] + FIELD_MARGIN, view[3] + FIELD_MARGIN);
+  fill();
+  paintField(field);
+}
+
+function paintField(field: LightField): void {
+  field.finish();
+  let canvas = fieldCanvases.get(field);
+  if (!canvas) fieldCanvases.set(field, canvas = document.createElement("canvas"));
+  if (canvas.width !== field.width) canvas.width = field.width;
+  if (canvas.height !== field.height) canvas.height = field.height;
+  canvas.getContext("2d")!.putImageData(new ImageData(field.pixels, field.width, field.height), 0, 0);
+}
+
+/** Draws a field over the view, on a context in world coordinates. */
+function drawField(ctx: CanvasRenderingContext2D, field: LightField): void {
+  const canvas = fieldCanvases.get(field);
+  if (!canvas) return;
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 1;
+  ctx.drawImage(canvas, field.x * CELL, field.y * CELL, field.width * CELL, field.height * CELL);
+}
+
+/** The glowing particles, put together here before they are laid on the light canvas at once: that one keeps 16 bits a channel
+ *  for its faint light, and hundreds of small pictures drawn straight onto it cost several times as much. */
+let glowCanvas: HTMLCanvasElement | null = null;
+
+function drawGlows(ctx: CanvasRenderingContext2D, glows: GlowDraw[], night: number): void {
+  const shared = glows.filter((g) => g.from);
+  // (the large and faint ones need the 16 bits, and are few)
+  drawGlowsOn(ctx, glows.filter((g) => !g.from), night);
+  if (!shared.length) return;
+  glowCanvas ??= document.createElement("canvas");
+  const { width, height } = ctx.canvas, on = glowCanvas.getContext("2d")!;
+  if (glowCanvas.width !== width || glowCanvas.height !== height) { glowCanvas.width = width; glowCanvas.height = height; }
+  on.setTransform(1, 0, 0, 1, 0, 0);
+  on.clearRect(0, 0, width, height);
+  on.globalCompositeOperation = "lighter";
+  drawGlowsOn(on, shared, night);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(glowCanvas, 0, 0);
+}
+
+function drawGlowsOn(ctx: CanvasRenderingContext2D, glows: GlowDraw[], night: number): void {
+  let last: DOMMatrix | null = null;
+  for (const g of glows) {
+    if (g.m !== last) ctx.setTransform(last = g.m);
+    ctx.globalAlpha = Math.min(1, g.a * night);
+    if (g.from) ctx.drawImage(g.img, g.from.x, g.from.y, g.from.size, g.from.size, g.x, g.y, g.w, g.h);
+    else ctx.drawImage(g.img, g.x, g.y, g.w, g.h);
+  }
+}
+
+/** The lifted ground is drawn at this share of the screen's size: it is smooth. */
+const LIFT_SCALE = 0.5;
 
 function matchGameCanvas(game: HTMLCanvasElement, target: HTMLCanvasElement) {
   if (target.width !== game.width || target.height !== game.height) {
@@ -235,9 +306,24 @@ const lightLayers = { spill: true, npcWash: true, particles: true };
   return { version: 5, lastFrame, spillChunks, map: window.mapData?.name, night: getNightFactor(), ambientLevel: getAmbientLevel(), emissiveTiles: table.size, loadedChunks: chunks, tilesets, lightCanvas: { w: lightCanvas.width, h: lightCanvas.height, css: lightCanvas.style.width } };
 };
 
+/** Readies the canvas of lifted ground for a frame: black, which leaves the scene as it is, in world coordinates. */
+function startLift(game: HTMLCanvasElement, base: DOMMatrix, offsetX: number, offsetY: number): void {
+  const width = Math.ceil(game.width * LIFT_SCALE), height = Math.ceil(game.height * LIFT_SCALE), ctx = lightLiftCtx!;
+  if (lightLiftCanvas.width !== width || lightLiftCanvas.height !== height) { lightLiftCanvas.width = width; lightLiftCanvas.height = height; }
+  if (lightLiftCanvas.style.width !== game.style.width) lightLiftCanvas.style.width = game.style.width;
+  if (lightLiftCanvas.style.height !== game.style.height) lightLiftCanvas.style.height = game.style.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "source-over";
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, width, height);
+  ctx.setTransform(new DOMMatrix([width / game.width, 0, 0, height / game.height, 0, 0]).multiply(base));
+  ctx.translate(offsetX, offsetY);
+}
+
 export function renderLightMap(game: HTMLCanvasElement, base: DOMMatrix, offsetX: number, offsetY: number) {
   // this frame's glowing particle draws, taken (emptied) even when the night is off so the queue never grows
-  const glows = takeGlows(), lights = takeLights();
+  const glows = takeGlows(), lights = takeLights(), paints = takePaints();
   if (!lightCtx) return;
 
   const night = getNightFactor();
@@ -250,6 +336,9 @@ export function renderLightMap(game: HTMLCanvasElement, base: DOMMatrix, offsetX
     lightDodgeCtx.clearRect(0, 0, lightDodgeCanvas.width, lightDodgeCanvas.height);
   }
 
+  const casting: CastLight[] = [];
+  setShadowScene({ lights: casting, night, sun: castBySun(getShadowParams(), SUN_SHADOW_ALPHA) });
+  if (lightLiftCanvas && night < 0.01) lightLiftCanvas.style.display = "none";
   if (night < 0.01) return;
 
   // world coordinates, as the game canvas draws them: its base transform, then the camera offset
@@ -295,51 +384,71 @@ export function renderLightMap(game: HTMLCanvasElement, base: DOMMatrix, offsetX
   lastFrame = { spillDrawn, glowsQueued: glows.length, particlesDrawn: 0 };
 
   const sources: Array<{ src: any; offX: number; offY: number }> = [];
-  for (const npc of cache.npcs) sources.push({ src: npc, offX: 16, offY: 24 });
+  for (const npc of cache.npcs) if (!npc.away) sources.push({ src: npc, offX: 16, offY: 24 });
 
   const now = performance.now();
+  const thrown: Thrown[] = [];
   if (lightLayers.npcWash) for (const { src, offX, offY } of sources) {
     if (!src.particles || !src.position) continue;
 
-    let best: any = null;
+    let best: any = null, light: ReturnType<typeof groundLight> = null;
     for (const particle of src.particles) {
       const glow = particle.glow_intensity || 0;
       if (glow <= 0 || now - (src.particlesLitAt?.[particle.name || ""] ?? -1e9) > 250) continue;
-      if (!best || glow > (best.glow_intensity || 0)) best = particle;
+      // (a torch's flame glows the most but is too small to light the ground: its light does)
+      const thrown = groundLight(particle, particleBrightness(particle));
+      if (thrown && (!best || glow > (best.glow_intensity || 0))) { best = particle; light = thrown; }
     }
-    if (!best) continue;
+    if (!light) continue;
 
-    const glow = best.glow_intensity || 0;
-    const size = best.size || 5;
+    const waver = best.flicker > 0 ? flickerAt(Number(src.id) || 0, now / 1000, best.flicker) : null;
 
-    if (size < 6 || glow < 1) continue;
+    const sx = src.position.x + offX + (waver?.x ?? 0) * 3;
+    const sy = src.position.y + offY + (waver?.y ?? 0) * 2;
 
-    const sx = src.position.x + offX;
-    const sy = src.position.y + offY;
-
-    const reach = Number(best.glow_radius) > 0 ? Number(best.glow_radius) : Math.max(6, size);
-    const radius = size + reach * 2;
+    const radius = light.radius * (waver ? 0.92 + 0.08 * waver.level : 1);
     // (an NPC's light fades in with it, npc.ts)
-    const intensity = Math.min(1, Math.min(0.7, 0.04 * glow) * particleBrightness(best)) * night * npcFadeOf(src, now);
+    const shown = npcFadeOf(src, now) * (waver?.level ?? 1);
+    // (light that lifts the dark is strong enough to color the ground too)
+    const intensity = Math.min(1, Math.max(light.strength, 0.4 * (best.ground_light || 0))) * night * shown;
     if (intensity <= 0.001) continue;
 
     if (sx + radius < viewL || sx - radius > viewR ||
         sy + radius < viewT || sy - radius > viewB) continue;
 
-    const tex = getLightTexture(best.color || "#ffffff");
-    lightCtx.globalAlpha = intensity;
-    lightCtx.drawImage(tex, sx - radius, sy - radius, radius * 2, radius * 2);
+    // (it stands on the ground some way under where it burns)
+    casting.push({ x: src.position.x + offX, y: src.position.y + offY + LIGHT_HANGS, reach: radius, power: Math.min(1, Math.max(best.ground_light || 0, light.strength) * night * shown) });
+
+    const { r, gr, b } = parseColor(best.color || "#ffffff");
+    // Its light on the ground: the dark is lifted, so the ground's own colors come back, warmed by the light's.
+    thrown.push({ x: sx, y: sy, radius, wash: WASH_PEAK * intensity, color: [r, gr, b], lift: best.ground_light > 0 ? best.ground_light * shown : 0, ink: best.color || "#ffffff" });
+  }
+  const view = [viewL, viewT, viewR, viewB] as const, lifted = !!lightLiftCtx && thrown.some((t) => t.lift > 0);
+  if (thrown.length) {
+    renewField(wash, now, view, () => { for (const t of thrown) wash.add(t.x, t.y, t.radius, t.wash, t.color, WASH_STEEP); });
+    drawField(lightCtx, wash);
+  }
+  if (lifted) {
+    renewField(lift, now, view, () => { for (const t of thrown) if (t.lift > 0) lift.add(t.x, t.y, t.radius, t.lift, liftInk(t.ink), LIFT_STEEP); });
+    startLift(game, base, offsetX, offsetY);
+    drawField(lightLiftCtx!, lift);
+  }
+  lightCtx.globalCompositeOperation = "lighter";
+  if (lightLiftCanvas) lightLiftCanvas.style.display = lifted ? "" : "none";
+
+  if (lightLayers.particles) {
+    drawGlows(lightCtx, glows, night);
+    lastFrame.particlesDrawn = glows.length;
   }
 
-  let particlesDrawn = 0;
-  if (lightLayers.particles) for (const g of glows) {
-    lightCtx.setTransform(g.m);
-    lightCtx.globalAlpha = Math.min(1, g.a * night);
-    lightCtx.drawImage(g.img, g.x, g.y, g.w, g.h);
-    particlesDrawn++;
-  }
-  lastFrame.particlesDrawn = particlesDrawn;
-
-  lightCtx.globalAlpha = 1;
   lightCtx.globalCompositeOperation = "source-over";
+  for (const p of paints) {
+    lightCtx.setTransform(p.m);
+    lightCtx.globalAlpha = Math.min(1, night * 1.5); // (a storm counts as half a night, and is nearly as dark)
+    p.paint(lightCtx);
+  }
+  lightCtx.globalAlpha = 1;
+
+  layGrain(lightCtx, 1 / 255, "all");
+  if (lifted) layGrain(lightLiftCtx!, 0.06, "lit");
 }

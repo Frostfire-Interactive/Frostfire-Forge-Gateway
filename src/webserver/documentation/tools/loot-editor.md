@@ -31,7 +31,7 @@ The editor uses the shared workbench described in [Tools Overview](#/tools/overv
 | --- | --- |
 | Side pane | Search field, the loot tables, and New |
 | Top bar | The open table's name, "Table N" with its row count, the state, then Reload and Delete |
-| Page | The field that adds an item, and the rows of the table |
+| Page | How much gear is guaranteed, the field that adds an item, and the rows of the table |
 
 The search field filters the tables by name. A table's number finds it too.
 
@@ -60,6 +60,12 @@ Each row rolls its chance on its own. When it hits, the amount that drops is pic
 - The remove button on a row deletes that row.
 - A row takes the quality of its item. The editor changes a row's numbers only.
 
+### Guaranteed gear
+
+The number at the top of the page is how many pieces of gear every roll of the table holds. Give a boss 1, and it never dies without dropping something to wear.
+
+The rows roll first. When they gave fewer pieces than the number, the rest is drawn from the gear in the table that did not drop, a piece with a higher chance more often. No piece comes twice. Gear is anything worn: bags do not count, and a row with a chance of 0 is never drawn. In a dungeon every player has a roll of their own, so each of them gets the guaranteed gear. 0, as on a new table, leaves it all to the chances.
+
 ### Adding an item
 
 Type part of an item name in "Add an item to this table". Matching items are listed with their quality, and items already in the table are marked "in this table". Click one, or press Enter when exactly one matches, to add it. Up and Down move through the suggestions and Escape closes them.
@@ -87,6 +93,7 @@ Every change is its own request. One request is in flight at a time, and anythin
 | Open, Reload | `LIST_LOOT_TABLES` | None |
 | Create a table | `LOOT_EDITOR_CREATE_TABLE` | `name` |
 | Delete a table | `LOOT_EDITOR_DELETE_TABLE` | `id` |
+| Set the guaranteed gear | `LOOT_EDITOR_SET_GEAR` | `id`, `gearMin` from 0 to 20 |
 | Add a row | `LOOT_EDITOR_ADD_ITEM` | `tableId`, `itemName`, `minQuantity`, `maxQuantity`, `dropChance` |
 | Change a row | `LOOT_EDITOR_UPDATE_ITEM` | `itemId`, `minQuantity`, `maxQuantity`, `dropChance` |
 | Remove a row | `LOOT_EDITOR_REMOVE_ITEM` | `itemId` |

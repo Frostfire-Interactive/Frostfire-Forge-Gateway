@@ -38,7 +38,7 @@ const GOSSIP_TOP: Array<{ path: string; hint: string; branch?: boolean }> = [
 
 const GOSSIP_STATS = [
   "level", "xp", "max_xp", "health", "max_health", "total_max_health",
-  "stamina", "max_stamina", "total_max_stamina", "stat_damage", "stat_armor",
+  "stamina", "max_stamina", "total_max_stamina", "stat_damage", "stat_healing", "stat_armor",
   "stat_health", "stat_stamina", "stat_critical_chance", "stat_critical_damage",
   "stat_avoidance",
 ];

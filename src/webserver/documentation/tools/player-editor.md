@@ -91,7 +91,7 @@ Applying moves an online player straight away. For an offline player it sets whe
 | XP | Must stay below what the level needs |
 | Health, Max health | |
 | Mana, Max mana | |
-| Damage | |
+| Damage, Healing | |
 | Armor, Critical chance, Critical damage, Avoidance | Percent |
 
 The hints under the combat stats show the value with the player's gear counted in. Only the stats you changed are sent.

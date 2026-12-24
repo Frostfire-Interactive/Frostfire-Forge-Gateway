@@ -6,7 +6,7 @@ export interface CharacterClassView {
   id: number;
   name: string;
   description: string;
-  stats: { max_health: number; max_stamina: number; stat_damage: number; stat_armor: number; stat_critical_chance: number; stat_critical_damage: number; stat_avoidance: number };
+  stats: { max_health: number; max_stamina: number; stat_damage: number; stat_armor: number; stat_critical_chance: number; stat_critical_damage: number; stat_avoidance: number; /** absent while the database has no Healing column (a game server that has not started since it came) */ stat_healing?: number };
   spells: { spell: string; level: number }[];
   items: { item: string; quantity: number }[];
 }
@@ -44,6 +44,7 @@ function toView(row: any): CharacterClassView {
     stats: {
       max_health: n(row.max_health), max_stamina: n(row.max_stamina), stat_damage: n(row.stat_damage), stat_armor: n(row.stat_armor),
       stat_critical_chance: n(row.stat_critical_chance), stat_critical_damage: n(row.stat_critical_damage), stat_avoidance: n(row.stat_avoidance),
+      ...(row.stat_healing === undefined ? {} : { stat_healing: n(row.stat_healing) }),
     },
     spells: parseSpells(row.spells),
     items: parseItems(row.items),
@@ -166,7 +167,8 @@ const characters = {
       const found = known.get(entry.item.toLowerCase());
       return found ? [{ item: found.name, quantity: entry.quantity }] : [];
     });
-    const s = chosen.stats;
+    const s: CharacterClassView["stats"] = chosen.stats;
+    const heals = s.stat_healing === undefined ? null : s.stat_healing;
     const forIt = (table: string, columns: string, values: any[]): TransactionStatement => ({
       sql: `INSERT INTO ${table} (character_id${columns ? ", " + columns : ""}) SELECT id${values.map(() => ", ?").join("")} FROM characters WHERE name_key = ?`,
       values: [...values, key],
@@ -178,8 +180,8 @@ const characters = {
         values: [picked, key, chosen.id, Date.now(), accountId, accountId, limit],
         mustChange: true,
       },
-      forIt("stats", "health, max_health, stamina, max_stamina, xp, max_xp, level, stat_critical_damage, stat_critical_chance, stat_armor, stat_damage, stat_avoidance",
-        [s.max_health, s.max_health, s.max_stamina, s.max_stamina, 0, 100, 1, s.stat_critical_damage, s.stat_critical_chance, s.stat_armor, s.stat_damage, s.stat_avoidance]),
+      forIt("stats", "health, max_health, stamina, max_stamina, xp, max_xp, level, stat_critical_damage, stat_critical_chance, stat_armor, stat_damage, stat_avoidance" + (heals === null ? "" : ", stat_healing"),
+        [s.max_health, s.max_health, s.max_stamina, s.max_stamina, 0, 100, 1, s.stat_critical_damage, s.stat_critical_chance, s.stat_armor, s.stat_damage, s.stat_avoidance, ...(heals === null ? [] : [heals])]),
       ...starterItems.map((entry) => forIt("inventory", "item, quantity", [entry.item, entry.quantity])),
       forIt("equipment", "", []),
       forIt("currency", "copper, silver, gold", [0, 0, 0]),
@@ -317,7 +319,8 @@ const characters = {
       return found ? [{ item: found.name, quantity: entry.quantity }] : [];
     });
 
-    const s = chosen.stats;
+    const s: CharacterClassView["stats"] = chosen.stats;
+    const heals = s.stat_healing === undefined ? null : s.stat_healing;
     const who = characterId;
     const statements: TransactionStatement[] = [
       // the character first, and only while it has no class and is this account's: two requests at once make one
@@ -328,8 +331,8 @@ const characters = {
       },
       { sql: "DELETE FROM stats WHERE character_id = ?", values: [who] },
       {
-        sql: "INSERT INTO stats (character_id, health, max_health, stamina, max_stamina, xp, max_xp, level, stat_critical_damage, stat_critical_chance, stat_armor, stat_damage, stat_avoidance) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        values: [who, s.max_health, s.max_health, s.max_stamina, s.max_stamina, 0, 100, 1, s.stat_critical_damage, s.stat_critical_chance, s.stat_armor, s.stat_damage, s.stat_avoidance],
+        sql: `INSERT INTO stats (character_id, health, max_health, stamina, max_stamina, xp, max_xp, level, stat_critical_damage, stat_critical_chance, stat_armor, stat_damage, stat_avoidance${heals === null ? "" : ", stat_healing"}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${heals === null ? "" : ", ?"})`,
+        values: [who, s.max_health, s.max_health, s.max_stamina, s.max_stamina, 0, 100, 1, s.stat_critical_damage, s.stat_critical_chance, s.stat_armor, s.stat_damage, s.stat_avoidance, ...(heals === null ? [] : [heals])],
       },
       { sql: "DELETE FROM inventory WHERE character_id = ?", values: [who] },
       ...starterItems.map((entry) => ({ sql: "INSERT INTO inventory (character_id, item, quantity) VALUES (?, ?, ?)", values: [who, entry.item, entry.quantity] })),

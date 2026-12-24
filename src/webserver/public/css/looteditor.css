@@ -22,6 +22,7 @@
 /* ------------------------------------------------------------- the rows */
 
 /* The table is a .tl-table-edit of tools.css; these are its columns. */
+.le-gear { width: 96px; }
 .le-rows .le-col-num { width: 112px; }
 .le-rows .le-col-chance { width: 124px; }
 .le-rows .le-col-end { width: 56px; }

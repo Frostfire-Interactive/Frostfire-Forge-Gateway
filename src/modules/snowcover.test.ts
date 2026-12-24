@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { COVER_SECONDS, MELT_SECONDS, SETTLE_AFTER, SNOW_LOOK, SNOW_LOOK_HEIGHT, SNOW_LOOK_WIDTH, clearSnowCover, getSnowFootstep, groundCover, seedSnowCover, setTileSnow, snowCellAt, snowCoverOn, snowFalling, snowCells, snowBareShares, snowBareSides, SNOW_SIDE_BITS, SNOW_SIDES_ALL, SNOW_MOSTLY_SHIFT, SNOW_CELL_CORNER, SNOW_STOP_SHIFT, SNOW_STOP_WHOLE, SNOW_STOP_FIRST, SNOW_STOP_SECOND, snowCellBit, snowCellData, SNOW_CELL_ART, SNOW_CELL_BARE_SIDE, SNOW_CELL_SELF, SNOW_CELL_SNOW, snowGids, snowGroundColors, SNOW_GROUND_COLORS, snowLookKey, snowLookTable, snowNoiseField, snowShowsAt, stepSnowCover } from "../webserver/public/js/core/snowcover.ts";
+import { COVER_SECONDS, MELT_SECONDS, SETTLE_AFTER, SNOW_LOOK, SNOW_LOOK_HEIGHT, SNOW_LOOK_WIDTH, clearSnowCover, getSnowFootstep, groundCover, seedSnowCover, setTileSnow, snowAbout, snowCellAt, snowCoverOn, snowFalling, snowCells, snowBareShares, snowBareSides, SNOW_SIDE_BITS, SNOW_SIDES_ALL, SNOW_MOSTLY_SHIFT, SNOW_CELL_CORNER, SNOW_STOP_SHIFT, SNOW_STOP_WHOLE, SNOW_STOP_FIRST, SNOW_STOP_SECOND, snowCellBit, snowCellData, SNOW_CELL_ART, SNOW_CELL_BARE_SIDE, SNOW_CELL_SELF, SNOW_CELL_SNOW, snowGids, snowGroundColors, SNOW_GROUND_COLORS, snowLookKey, snowLookTable, snowNoiseField, snowShowsAt, stepSnowCover } from "../webserver/public/js/core/snowcover.ts";
 import { SNOW_GLSL } from "../webserver/public/js/core/glmap/shaders.ts";
+import { useSnow } from "../webserver/public/js/core/glmap/snowmask.ts";
 
 const square = (x: number, y: number, size: number) => ({
   name: "peak", bbox: { x, y, w: size, h: size }, outline: [[[x, y], [x + size, y], [x + size, y + size], [x, y + size]]],
@@ -411,6 +412,51 @@ describe("settled snow", () => {
     expect(snowCellAt(chunk, 0, 0, 1, 0, gids, cuts, null)).toEqual({ top: 5, cover: 9 });
     expect(snowCellAt(chunk, 0, 0, 2, 0, gids, cuts, null)).toBeNull();
     expect(snowCellAt(chunk, 0, 0, 3, 0, gids, cuts, null)).toBeNull();
+  });
+});
+
+describe("no snow", () => {
+  beforeEach(() => clearSnowCover());
+
+  test("there is snow to work out while it falls and while it still shows, and none otherwise", () => {
+    expect(snowAbout()).toBe(false);
+    snowCoverOn("rainy", { precipitation: 100, temperature: 60 }, 0);
+    expect(snowAbout()).toBe(false);
+    // it starts to snow: nothing lies yet
+    snowCoverOn("snowy", { precipitation: 100, temperature: 20 }, 1000);
+    expect(snowAbout()).toBe(true);
+    // it has stopped, with snow on the ground: until that has melted
+    seedSnowCover(0.5, 2000);
+    snowCoverOn("clear", { temperature: 50 }, 2000);
+    expect(snowAbout()).toBe(true);
+    snowCoverOn("clear", { temperature: 50 }, 2000 + MELT_SECONDS * 1000);
+    expect(snowAbout()).toBe(false);
+    // too little fell to show, and it is too cold for it to melt
+    seedSnowCover(SETTLE_AFTER / 2, 0);
+    snowCoverOn("clear", { temperature: 10 }, 60_000);
+    expect(snowAbout()).toBe(false);
+  });
+
+  test("without snow the map renderer reads no chunk and makes no texture", () => {
+    const w = globalThis as any, had = w.window;
+    const calls: string[] = [], set: Record<string, unknown> = {};
+    const gl: any = new Proxy({}, { get: (_t, name: string) => (...args: unknown[]) => {
+      calls.push(name);
+      if (name.startsWith("uniform")) set[String(args[0])] = args[1];
+    } });
+    w.window = { get mapData() { throw new Error("the map was read"); } };
+    try {
+      useSnow(gl, (name) => name as any);
+    } finally {
+      w.window = had;
+    }
+    expect(calls.filter((c) => !c.startsWith("uniform"))).toEqual([]);
+    expect(set.uSnow).toBe(0);
+    expect(set.uSnowMasked).toBe(0);
+    // (a sampler of each kind needs its own unit, or nothing at all is drawn)
+    const units = ["uSnowMask", "uSnowNoise", "uSnowTop", "uSnowLook", "uSnowCell", "uSnowGround"].map((name) => set[name]);
+    expect(new Set(units).size).toBe(6);
+    expect(units.every((unit) => Number(unit) > 3)).toBe(true);
   });
 });
 

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { brandHtml, brandNameFrom, cleanBrandName } from "./branding";
+import { brandHtml, brandNameFrom, cleanBrandLogo, cleanBrandName } from "./branding";
 
 const PAGE = `<!doctype html><html lang="en"><head>
 <link rel="icon" type="image/ico" href="./favicon-abc.ico">
@@ -39,6 +39,25 @@ test("brandHtml swaps the name, escapes it, and leaves the images alone", async 
   expect(html).toContain(`href="./favicon-abc.ico"`);
   expect(html).not.toContain("<b>");
   expect(html).toContain("<p>Frostfire Forge stays in body text</p>");
+});
+
+test("cleanBrandLogo takes a path on this site or a web address, and nothing else", () => {
+  expect(cleanBrandLogo(" /img/moon.png ")).toBe("/img/moon.png");
+  expect(cleanBrandLogo("https://example.com/moon.png?v=2")).toBe("https://example.com/moon.png?v=2");
+  for (const bad of [undefined, "", "moon.png", "//example.com/a.png", "javascript:alert(1)", "/img/a b.png", '/img/a".png', "data:image/png;base64,AA"]) {
+    expect(cleanBrandLogo(bad)).toBe("");
+  }
+});
+
+test("brandHtml puts the logo in the brand headers and on the page for the tools, with or without a name", async () => {
+  const page = PAGE.replace("</body>", '<span class="tl-brand-mark"><img src="./logo-abc.png"></span><img src="./other.png"></body>');
+  for (const name of ["", "Moon Realm"]) {
+    const html = await brandHtml(new Response(page), name, "/img/moon.png?a=1&b=2").text();
+    expect(html).toContain('data-brand-logo="/img/moon.png?a=1&amp;b=2"');
+    expect(html).not.toContain("logo-abc.png");
+    expect(html).toContain('<img src="./other.png">');
+    expect(html).toContain(`<title>${name || "Frostfire Forge"} - Register</title>`);
+  }
 });
 
 test("brandHtml without a name leaves the page as it was", async () => {

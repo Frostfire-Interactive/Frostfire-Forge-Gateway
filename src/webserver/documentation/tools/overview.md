@@ -19,6 +19,7 @@ Frostfire Forge ships its content tools inside the game client. An admin logs in
 | [Mailbox Editor](#/tools/mailbox-editor) | `/mailbox` | `/mailbox-editor` | Admin role, `tools.mailbox_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Profession Editor](#/tools/profession-editor) | `/professions` | `/profession-editor` | Admin role, `tools.profession_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Achievement Editor](#/tools/achievement-editor) | `/achievements` | `/achievement-editor` | Admin role, `tools.achievement_editor`, `tools.*`, `server.admin` or `server.*` |
+| [World Map Editor](#/tools/world-map-editor) | `/worldmap` | `/world-map-editor` | Admin role, `tools.worldmap_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Player Editor](#/tools/player-editor) | `/player edit <username or id>` | `/player-editor` | `server.admin` or `server.*` |
 | [Quest Editor](#/tools/quest-editor) | `/qe` or `/questeditor` | `/quest-editor` | Admin role, `tools.quest_editor`, `tools.*` or `server.*` |
 | [NPC Editor](#/tools/npc-editor) | `/ne` or `/npceditor` | `/npc-editor` | `tools.npc_editor` or `tools.*` |
@@ -92,9 +93,10 @@ Tool access is decided by the game server from two things on your account:
 | `tools.mailbox_editor` | Mailbox Editor |
 | `tools.profession_editor` | Profession Editor |
 | `tools.achievement_editor` | Achievement Editor |
+| `tools.worldmap_editor` | World Map Editor |
 | `tools.*` | All of the above |
 | `admin.loot` | Loot Editor, and the loot table controls of the Control Panel |
-| `server.admin` | Player Editor, and the spell, weather, class, mailbox, profession and achievement editors |
+| `server.admin` | Player Editor, and the spell, weather, class, mailbox, profession, achievement and world map editors |
 
 The full permission system, including how to grant and revoke, is described in [Permissions](#/engine/permissions) and [Admin Commands](#/engine/admin-commands).
 
@@ -139,7 +141,7 @@ The state next to the record name uses the same words in every editor:
 Shared behaviour:
 
 - **Ctrl+S** (Cmd+S on macOS) saves the open record in every editor.
-- Up and Down move through the record list. Down from the search field enters the list.
+- Up and Down move through the record list. Down from the search field enters the list. In a list with groups, Right opens a group and Left closes it.
 - Left and Right move through the tabs.
 - Enter in the search field searches at once.
 - Leaving a record with unsaved changes asks whether to save, discard or stay.

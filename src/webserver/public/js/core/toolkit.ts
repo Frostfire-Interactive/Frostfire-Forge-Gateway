@@ -14,6 +14,15 @@ export function brandName(): string {
   return document.documentElement.dataset.brandName || "Frostfire Forge";
 }
 
+/** The game's logo (BRAND_LOGO in the gateway's settings), or the engine's own where none is set or it does not load. */
+export function brandLogo(): HTMLImageElement {
+  const own = "/img/logo.png", img = el("img");
+  img.alt = "";
+  img.addEventListener("error", () => { img.src = own; }, { once: true });
+  img.src = document.documentElement.dataset.brandLogo || own;
+  return img;
+}
+
 export { icon, svg, type IconName } from "./toolicons.js";
 
 // ------------------------------------------------------- words and numbers

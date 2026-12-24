@@ -1,11 +1,10 @@
-import { serverTime, ambience, ambienceCool, sunFlare, timeOverrideSlider, timeOverrideLabel, timeOverrideCheckbox, timelapseBtn } from "./ui.ts";
+import { serverTime, ambience, ambienceCool, sunFlare } from "./ui.ts";
 import { serverClock } from "./serverclock.ts";
 import { nextPlaceOffset } from "./handoffkeep.ts";
 
 let timeOfDay: string | null = null;
 let lastMinute: number | null = null;
 let hasWeather: boolean = false;
-let overrideHour: number | null = null;
 let stormActive: boolean = false;
 // "darkness" weather: a near-black scene with no shadows (shadows.ts) and no sun; lights and glowing particles carry it
 let darknessActive: boolean = false;
@@ -38,18 +37,6 @@ function setAmbientLevel(colors: string[], opacity: number) {
   ambientLevel = [1 - opacity + opacity * avg("r"), 1 - opacity + opacity * avg("g"), 1 - opacity + opacity * avg("b")];
 }
 
-timeOverrideSlider.addEventListener("input", () => {
-  overrideHour = parseFloat(timeOverrideSlider.value);
-  const h = Math.floor(overrideHour);
-  const m = Math.floor((overrideHour - h) * 60 + 0.5);
-  timeOverrideLabel.textContent = `${h}:${m.toString().padStart(2, "0")}`;
-  updateAmbience();
-});
-
-timeOverrideCheckbox.addEventListener("change", () => {
-  updateAmbience();
-});
-
 let scriptedHour: number | null = null;
 function setScriptedHour(hour: number | null) {
   if (hour === scriptedHour) return;
@@ -57,16 +44,11 @@ function setScriptedHour(hour: number | null) {
   updateAmbience();
 }
 
-// Get effective time-of-day - slider overrides server time if touched
+// The hour the world is lit by: a cutscene's, or the server's
 function getEffectiveTime(): { hours: number; minutes: number } {
   if (scriptedHour !== null) {
     const hour = scriptedHour % 24, h = Math.floor(hour);
     return { hours: h, minutes: Math.min(59, Math.floor((hour - h) * 60 + 0.5)) };
-  }
-  if (overrideHour !== null && timeOverrideCheckbox.checked) {
-    const h = Math.floor(overrideHour);
-    const m = Math.floor((overrideHour - h) * 60 + 0.5);
-    return { hours: h, minutes: m };
   }
   if (!hasWeather) return { hours: 12, minutes: 0 };
   return getServerTime();
@@ -235,9 +217,8 @@ function updateSunFlare(hour24: number, stormy: boolean) {
 
 function updateAmbience() {
   const effective = getEffectiveTime();
-  const effectiveHasTime = (overrideHour !== null && timeOverrideCheckbox.checked) || timeOfDay;
 
-  if (scriptedHour === null && (!effectiveHasTime || !hasWeather)) {
+  if (scriptedHour === null && (!timeOfDay || !hasWeather)) {
     ambience.style.opacity = "0";
     ambience.style.setProperty("--ambience-warm-opacity", "0");
     ambienceCool.style.opacity = "0";
@@ -339,69 +320,5 @@ function setDarknessAmbience(active: boolean, strength?: unknown) {
 
 window.addEventListener("resize", () => updateAmbience());
 window.addEventListener("viewframe", () => updateAmbience());
-
-let timelapseRaf: number | null = null;
-let timelapseLastTick = 0;
-let timelapseTime = 0; // continuous hour value, avoids slider stepping
-
-function startTimelapse() {
-  if (timelapseRaf) return;
-
-  timeOverrideCheckbox.checked = true;
-  document.body.classList.add("timelapse-active");
-
-  document.querySelectorAll(".ui").forEach((el) => {
-    if (el.id !== "ambience-overlay") {
-      el.classList.add("ui-hidden-in-timelapse");
-    }
-  });
-
-  timelapseBtn.textContent = "Timelapse (ESC to stop)";
-  timelapseLastTick = performance.now();
-  timelapseTime = parseFloat(timeOverrideSlider.value);
-
-  function tick(now: number) {
-    const dt = now - timelapseLastTick;
-    timelapseLastTick = now;
-    // 50 in-game minutes per real second
-    timelapseTime += (50 / 60) * (dt / 1000);
-    if (timelapseTime >= 24) timelapseTime -= 24;
-
-    overrideHour = timelapseTime;
-    timeOverrideSlider.value = timelapseTime.toFixed(4);
-    const h = Math.floor(timelapseTime);
-    const m = Math.floor((timelapseTime - h) * 60 + 0.5);
-    timeOverrideLabel.textContent = `${h}:${m.toString().padStart(2, "0")}`;
-    updateAmbience();
-    timelapseRaf = requestAnimationFrame(tick);
-  }
-
-  timelapseRaf = requestAnimationFrame(tick);
-}
-
-function stopTimelapse() {
-  if (!timelapseRaf) return;
-  cancelAnimationFrame(timelapseRaf);
-  timelapseRaf = null;
-  document.body.classList.remove("timelapse-active");
-  document.querySelectorAll(".ui-hidden-in-timelapse").forEach((el) => {
-    el.classList.remove("ui-hidden-in-timelapse");
-  });
-  timelapseBtn.textContent = "Timelapse";
-}
-
-timelapseBtn.addEventListener("click", () => {
-  if (timelapseRaf) {
-    stopTimelapse();
-  } else {
-    startTimelapse();
-  }
-});
-
-document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && timelapseRaf) {
-    stopTimelapse();
-  }
-});
 
 export { updateTime, getServerTime, getEffectiveTime, setHasWeather, getHasWeather, setScriptedHour, setStormAmbience, setDarknessAmbience, isDarkness, getNightFactor, getDaylight, getAmbientLevel, getAmbiencePaint };

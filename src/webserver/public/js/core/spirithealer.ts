@@ -1,10 +1,12 @@
 // The Spirit Healer: a ghost NPC at the centre of the graveyard a ghost's spirit was sent to, shown to that ghost only.
 // Talking to it (a click) offers resurrection there; the server allows it only within reach of this one (spiritHealerFor).
 
+import { NAME_OUTLINE, inScreenPixels, nameFont, nameLine, UNDER_FEET } from "./namesize.js";
+import { worldZoom } from "./worldzoom.js";
+import { healerName } from "./gamelooks.js";
 import { npcImage } from "./images.js";
 import { getVisibleLayersSorted, initializeLayeredAnimation, updateLayeredAnimation } from "./layeredAnimation.js";
-
-export const SPIRIT_HEALER_NAME = "Spirit Healer";
+import { drawCharacterShadow } from "./charactershadow.js";
 
 // It floats as a player's ghost does (player.ts): lifted, bobbing, on its own slower beat.
 const FLOAT_BASE = 6;
@@ -134,10 +136,7 @@ export function drawSpiritHealer(context: CanvasRenderingContext2D): void {
   context.save();
   // Its shadow stays on the ground, smaller the higher it floats.
   const height = lift / (FLOAT_BASE + FLOAT_BOB);
-  context.beginPath();
-  context.ellipse(at.x, at.y + 16, 15 * (1 - 0.3 * height), 5 * (1 - 0.3 * height), 0, 0, Math.PI * 2);
-  context.fillStyle = `rgba(0, 0, 0, ${0.3 * (1 - 0.5 * height)})`;
-  context.fill();
+  drawCharacterShadow(context, at.x, at.y + 16, 15 * (1 - 0.3 * height), 5 * (1 - 0.3 * height), 1 - 0.5 * height);
 
   context.imageSmoothingEnabled = false;
   context.globalAlpha = 0.6 + 0.2 * pulse;
@@ -148,13 +147,15 @@ export function drawSpiritHealer(context: CanvasRenderingContext2D): void {
   context.restore();
 
   context.save();
-  context.font = "14px 'Comic Relief'";
+  context.font = nameFont();
   context.textAlign = "center";
   context.fillStyle = "#9fd0ff";
-  context.strokeStyle = "black";
+  context.strokeStyle = NAME_OUTLINE;
   context.shadowColor = "black";
   context.shadowBlur = 2;
-  context.strokeText(SPIRIT_HEALER_NAME, at.x, at.y + 40);
-  context.fillText(SPIRIT_HEALER_NAME, at.x, at.y + 40);
+  inScreenPixels(context, at.x, at.y + 16 + UNDER_FEET, worldZoom(), () => {
+    context.strokeText(healerName(), 0, nameLine());
+    context.fillText(healerName(), 0, nameLine());
+  });
   context.restore();
 }

@@ -4,6 +4,8 @@
  * drawn once into a small canvas at the scale the world is drawn at, and each frame only stamps that image.
  */
 
+import { NAME_OUTLINE } from "./namesize.js";
+
 /** Room around the text for its stroke and shadow, in world pixels. */
 const PAD = 4;
 /** Names kept: the least recently used goes first past this many. */
@@ -44,8 +46,17 @@ export function drawPlateText(
     kept.set(key, plate);
     if (kept.size > MAX_KEPT) kept.delete(kept.keys().next().value as string);
   }
-  context.drawImage(plate.canvas, x - plate.originX, y - plate.originY, plate.width, plate.height);
+  const t = context.getTransform();
+  const left = x - plate.originX, top = y - plate.originY;
+  context.drawImage(plate.canvas, onPixel(left, t.a, t.b, t.e), onPixel(top, t.d, t.c, t.f), plate.width, plate.height);
   return plate.half;
+}
+
+/** A coordinate moved to the nearest whole pixel of the canvas: an image of small text stamped between pixels is blurred. */
+function onPixel(at: number, scale: number, skew: number, offset: number): number {
+  if (!scale || skew || !Number.isFinite(offset)) return at;
+  // (the hair keeps a place exactly between two pixels from going to one now and the other in the next frame)
+  return (Math.round(at * scale + offset + 1e-3) - offset) / scale;
 }
 
 function makePlate(text: string, font: string, fill: string, blur: number, scale: number): Plate {
@@ -56,7 +67,7 @@ function makePlate(text: string, font: string, fill: string, blur: number, scale
   const half = metrics.width / 2;
   const ascent = Math.ceil(metrics.actualBoundingBoxAscent || 14);
   const descent = Math.ceil(metrics.actualBoundingBoxDescent || 4);
-  const width = Math.ceil(metrics.width) + PAD * 2;
+  const width = Math.ceil(half) * 2 + PAD * 2;
   const height = ascent + descent + PAD * 2;
   canvas.width = Math.max(1, Math.ceil(width * scale));
   canvas.height = Math.max(1, Math.ceil(height * scale));
@@ -65,7 +76,7 @@ function makePlate(text: string, font: string, fill: string, blur: number, scale
   ctx.font = font;
   ctx.textAlign = "center";
   ctx.fillStyle = fill;
-  ctx.strokeStyle = "black";
+  ctx.strokeStyle = NAME_OUTLINE;
   ctx.shadowColor = "black";
   // A canvas shadow's blur is in device pixels, not scaled by the transform: the same figure as on the world canvas.
   ctx.shadowBlur = blur;

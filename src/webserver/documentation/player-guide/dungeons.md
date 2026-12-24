@@ -12,6 +12,8 @@ A dungeon portal is an area on the ground of a map, inside a stone arch. Walk in
 
 You cannot use a portal while you are dead, a ghost, or in combat. Stop fighting and try again.
 
+The dungeon's name appears on screen as you arrive, like the name of a zone, and stays under the minimap while you are inside.
+
 When you enter, the game remembers the portal you used. Leaving the dungeon puts you back in the centre of that portal.
 
 Walk up to a portal and its opening shows the other side. A dungeon portal shows the dungeon's entrance, with the players of your own or your party's copy moving there; with no copy open it is a still picture, and other groups' copies are never shown. The exit inside a dungeon shows the spot outside you return to. Some portals are **teleports**: they take you one way to another place, without a copy, and show that place and the players there. Some portals show only their swirl.
@@ -50,14 +52,32 @@ Every character has 10 dungeon entries each hour. Opening a copy or joining one 
 ## What is inside
 
 - Each copy has its own creatures. They stand where the dungeon's map places them, at full strength for the mode you chose.
+- Creatures inside do not give up a chase. Once they are after you they follow you anywhere in the dungeon, until they die or everyone they are fighting is dead or has left.
 - Chests in a copy do not refill while the copy is open. A new copy has them full again.
 - The weather in a copy is the weather of the dungeon's map. It stays the same from level to level and while you are inside, and it changes when the map's weather changes.
 - When a copy closes, its creatures, chests and loot on the ground are removed.
 - Some creatures are bosses. When the last boss of a copy dies, the copy is cleared and its chests appear. A copy with no boss has its chests from the start.
 
+## Boss attacks
+
+Bosses warn you before their worst attacks. The ground they will hit is marked in red, a line of text says what to do, and the mark fills up while the boss casts. When it is full, everyone still on it is hit for a large part of their health, whatever their level.
+
+| What you see | What to do |
+| --- | --- |
+| A red circle round the boss | Run away from the boss until you are out of it |
+| A red ring round the boss | Run in close. The middle is safe. |
+| A red cone | Get out from in front of the boss |
+| A red lane | Step to the side |
+| Red circles under players | Move. Some leave the ground burning, so do not go back until it stops. |
+| A red circle on every player | Spread out. Circles that touch hit everyone in them. |
+| A blue circle on one player | Stand in it together. The damage is split between all who do. |
+| No mark, a glow around the boss and a warning to break its line of sight | Hide where the boss cannot see you |
+
+These casts cannot be interrupted. A raid's hit harder and cover more ground than a dungeon's.
+
 ## Personal loot
 
-Inside a dungeon every member of the group who took part in a kill, and who is near the creature, gets **a roll of their own** on the creature's loot. You do not share a body's items, and there is no turn order. Each player looting sees only their own items.
+Inside a dungeon every member of the group who took part in a kill, and who is near the creature, gets **a roll of their own** on the creature's loot. You do not share a body's items, and there is no turn order. Each player looting sees only their own items. A boss always has at least one piece of gear for each of you.
 
 The creature's coins are rolled once and split between the same players. Experience and quest credit are shared as in [Parties](#/player-guide/parties).
 
@@ -65,7 +85,7 @@ The creature's coins are rolled once and split between the same players. Experie
 
 When you die inside a dungeon, you stay where you fell. You can **release your spirit** at any time:
 
-- You come back to life at once with full health and stamina at the dungeon's entrance. There is no ghost run and no graveyard.
+- Your spirit rises, and you come back to life with full health and stamina at the dungeon's entrance. There is no ghost run and no graveyard.
 - If the dungeon has since been removed, you are sent to your portal outside instead.
 
 A dead player cannot use a portal.

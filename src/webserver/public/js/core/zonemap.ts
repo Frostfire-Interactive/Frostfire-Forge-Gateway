@@ -1,4 +1,4 @@
-import { brandName, button, confirmDialog, el, empty, icon, iconButton, note, num, pill, screen, searchBox, toast, type IconName } from "./toolkit.js";
+import { brandLogo, brandName, button, confirmDialog, el, empty, icon, iconButton, note, num, pill, screen, searchBox, toast, type IconName } from "./toolkit.js";
 import { FieldRenderer } from "./toolfields.js";
 import { zoneArea, zoneAt, zoneLabelPoint, zonesList, type ClientZone } from "./zonelogic.js";
 import { edgeNear, makesCross, moveZone, outlineCrosses, pathCrosses, pointNear, zoneBox, ZONE_LIMITS } from "./tileeditorzones.js";
@@ -61,6 +61,10 @@ let saveBtn: HTMLButtonElement | null = null;
 
 let map: MapInfo | null = null;
 let server = "";
+/** The color of each kind of zone on the world map (a game setting), as the game sent them. */
+let kindColors: Record<string, string> = {};
+/** The swatch of a zone without any color. */
+const NO_COLOR = "#8a8f98";
 let zones: Record<string, ClientZone> = {};
 let unsaved = false;
 let player: { x: number; y: number } | null = null;
@@ -163,6 +167,7 @@ function start(msg: any): void {
     tileheight: Number(info.tileheight) || 16,
   };
   server = String(msg.assetServerUrl || "");
+  kindColors = msg.kindColors && typeof msg.kindColors === "object" ? msg.kindColors : {};
   player = goodPoint(msg.player);
   if (changed) {
     selected = null;
@@ -822,7 +827,7 @@ async function deleteZone(name: string): Promise<void> {
   if (!zones[name]) return;
   const yes = await confirmDialog({
     title: `Delete ${name}?`,
-    body: "Its border, text, music and kind are removed from the map. Undo brings the zone back.",
+    body: "Its border, text, music, kind and color are removed from the map. Undo brings the zone back.",
     okLabel: "Delete zone",
   });
   if (!yes || !zones[name]) return;
@@ -901,7 +906,7 @@ function setTool(next: Tool): void {
 function buildSide(): void {
   const brand = el("div", "tl-brand");
   const mark = el("span", "tl-brand-mark");
-  mark.appendChild(icon("flame", 18));
+  mark.appendChild(brandLogo());
   const words = el("span", "tl-brand-words");
   words.append(el("span", "tl-brand-name", brandName()), el("span", "tl-brand-sub", "Zone Map"));
   brand.append(mark, words);
@@ -1058,7 +1063,7 @@ function field(label: string, control: HTMLElement, hint = ""): HTMLElement {
 }
 
 /** One of the selected zone's fields changed: an empty one is taken off the zone. */
-function setField(key: "text" | "music" | "kind", value: string): void {
+function setField(key: "text" | "music" | "kind" | "color", value: string): void {
   if (selected === null || !zones[selected]) return;
   const zone = zones[selected];
   const next: ClientZone = { ...zone };
@@ -1094,7 +1099,7 @@ function rename(value: string, input: HTMLInputElement): void {
 function renderDetails(force = false): void {
   const zone = selected !== null ? zones[selected] : null;
   const crosses = zone ? shapeOf(zone).crosses : false;
-  const key = zone ? JSON.stringify([zone.name, zone.text ?? "", zone.music ?? "", zone.kind ?? "", zone.rules ?? "", zone.fishing ?? "", crosses]) : "";
+  const key = zone ? JSON.stringify([zone.name, zone.text ?? "", zone.music ?? "", zone.kind ?? "", zone.color ?? "", zone.rules ?? "", zone.fishing ?? "", crosses]) : "";
   const facts = detailsEl.querySelector<HTMLElement>(".zm-facts");
   if (!force && key === detailsKey && detailsEl.childElementCount) {
     if (zone && facts) facts.textContent = factsOf(zone);
@@ -1145,7 +1150,7 @@ function renderDetails(force = false): void {
 
   const kind = el("select", "tl-input tl-select");
   kind.dataset.key = "kind";
-  const kinds = ["", "desert", "snow"];
+  const kinds = [...new Set(["", "desert", "snow", ...Object.keys(kindColors)])];
   if (zone.kind && !kinds.includes(zone.kind)) kinds.push(zone.kind);
   for (const k of kinds) {
     const option = el("option", "", k || "None");
@@ -1154,6 +1159,19 @@ function renderDetails(force = false): void {
     kind.appendChild(option);
   }
   kind.addEventListener("change", () => setField("kind", kind.value));
+
+  const paint = { color: zone.color ?? "" }, kindColor = zone.kind && Object.hasOwn(kindColors, zone.kind) ? kindColors[zone.kind] : "";
+  const colorField = fields.renderField({
+    key: "color",
+    label: "World map color",
+    type: "color",
+    settled: true,
+    emptyColor: kindColor || NO_COLOR,
+    clearLabel: kindColor ? "Use the kind's" : "No color",
+    hint: zone.color ? "What the world map paints this zone in."
+      : kindColor ? "It has the color of its kind, from the game settings. Pick one to paint this zone in its own."
+      : "It has none: the world map shows its own tiles. Pick one to paint the zone.",
+  }, paint, () => setField("color", paint.color));
 
   const ruleFields = (tileRules?.activities ?? []).map((activity) => {
     const rules = tileRules!, held = zoneRule(zone, activity.id, rules), anywhere = activity.where === "anywhere";
@@ -1176,7 +1194,8 @@ function renderDetails(force = false): void {
     field("Name", name),
     field("Text", text, "Shown when a player walks in. The name is shown when this is empty."),
     musicField,
-    field("Kind", kind, "A desert has sandstorms, snow has blizzards."),
+    field("Kind", kind, "A desert has sandstorms, snow has blizzards. The kind also gives the zone its color on the world map."),
+    colorField,
     ...ruleFields,
   );
 

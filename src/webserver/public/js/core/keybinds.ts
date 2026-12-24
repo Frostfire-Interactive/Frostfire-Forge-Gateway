@@ -35,7 +35,7 @@ const defs = [
   { id: "moveLeft", label: "Move Left", group: "Movement", defaultCode: "KeyA" },
   { id: "moveDown", label: "Move Down", group: "Movement", defaultCode: "KeyS" },
   { id: "moveRight", label: "Move Right", group: "Movement", defaultCode: "KeyD" },
-  { id: "debug", label: "Debug Overlay", group: "Game", defaultCode: "F2" },
+  { id: "fps", label: "FPS Counter", group: "Game", defaultCode: "F2", late: true },
   { id: "network", label: "Network Overlay", group: "Game", defaultCode: "F3" },
   // Escape and Enter are in every window's own handling (close, send), so they stay where they are.
   { id: "pause", label: "Close / Pause Menu", group: "Game", defaultCode: "Escape", fixed: true },

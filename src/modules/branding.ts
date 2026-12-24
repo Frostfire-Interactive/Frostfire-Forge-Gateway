@@ -23,6 +23,7 @@ export const BRANDED_PAGES: ReadonlySet<string> = new Set([
   "/class-editor",
   "/dungeon-editor",
   "/mailbox-editor",
+  "/world-map-editor",
   "/profession-editor",
   "/achievement-editor",
   "/character",
@@ -52,6 +53,15 @@ export function brandNameFrom(brand: string | undefined, game: string | undefine
 
 export const BRAND_NAME = brandNameFrom(process.env.BRAND_NAME, process.env.GAME_NAME);
 
+/** The logo of the game: a path on this site ("/img/my-logo.png") or a web address. Anything else is no logo. */
+export function cleanBrandLogo(raw: string | null | undefined): string {
+  const logo = (raw ?? "").trim();
+  return /^\/(?!\/)[^\s"'<>\\]+$/.test(logo) || /^https?:\/\/[^\s"'<>\\]+$/i.test(logo) ? logo : "";
+}
+
+/** Empty: the pages keep the engine's own logo. */
+export const BRAND_LOGO = cleanBrandLogo(process.env.BRAND_LOGO);
+
 function nameSwap(name: string) {
   let pending = "";
   return {
@@ -67,8 +77,9 @@ function nameSwap(name: string) {
   };
 }
 
-export function brandHtml(source: Response, name: string): Response {
-  if (!name) return source;
+export function brandHtml(source: Response, name: string, logo = ""): Response {
+  const page = logo ? withLogo(source, logo) : source;
+  if (!name) return page;
   const attribute = escapeHtml(name);
   return new HTMLRewriter()
     .on("html", {
@@ -83,11 +94,20 @@ export function brandHtml(source: Response, name: string): Response {
         if (label && label.includes(DEFAULT_BRAND_NAME)) el.setAttribute("aria-label", label.split(DEFAULT_BRAND_NAME).join(attribute));
       },
     })
+    .transform(page);
+}
+
+/** The tools that draw their own frame read the logo from the page (toolkit.ts, brandLogo). */
+function withLogo(source: Response, logo: string): Response {
+  const src = escapeHtml(logo);
+  return new HTMLRewriter()
+    .on("html", { element(el) { el.setAttribute("data-brand-logo", src); } })
+    .on(".site-brand img, .loading-brand img, .tl-brand-mark img", { element(el) { el.setAttribute("src", src); } })
     .transform(source);
 }
 
 export async function brandHtmlText(html: string): Promise<string> {
-  if (!BRAND_NAME) return html;
-  return await brandHtml(new Response(html), BRAND_NAME).text();
+  if (!BRAND_NAME && !BRAND_LOGO) return html;
+  return await brandHtml(new Response(html), BRAND_NAME, BRAND_LOGO).text();
 }
 

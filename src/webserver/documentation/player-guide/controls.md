@@ -53,9 +53,10 @@ Your target's name, level, health and mana appear in the target frame. A target 
 | Up and Down arrows | In the chat box: step through messages you sent earlier |
 | Shift + left-click an item or an achievement | Put a link to it in your message: the chat box opens if it was closed. For items, your bags, equipment, bag slots, vendor, trade, mail and quest rewards all work, and clicking the link in chat shows the item and its rarity. For achievements, Shift + left-click a row of the achievements window; the link shows in green, and clicking it in chat opens your own achievements window at that achievement. |
 | Esc | Close the world map, cancel ground targeting, cancel a spell you are casting, close any open windows, or open the menu |
-| F2 | Show or hide the performance and debug readout, including the FPS counter |
+| F2 | Show or hide the frames drawn each second (FPS), at the top left |
+| F3 | Open or close the network window: how much is sent and received, how long the server takes to answer, and a graph of the last minute |
 | Shift | Hold while pointing at an equipment item to compare it with what you are wearing |
-| Ctrl and + or -, Ctrl and 0 | Zoom the world in or out a step, or back to normal. Only the world zooms, not the windows and bars |
+| Ctrl and + or -, Ctrl and 0 | Zoom the world in or out a step, or back to the widest view. Only the world zooms, not the windows and bars |
 | Ctrl and W | Does not close the game by accident: the browser asks first whether to leave the page |
 
 :::note Changing the keys
@@ -109,7 +110,7 @@ When you stand next to something a key acts on, a small badge over it shows that
 | Double-click an equipped item | Take it off |
 | Drag an item out of the inventory onto the world | Destroy it, after a confirmation |
 | Scroll over the minimap | Zoom the minimap |
-| Ctrl and scroll | Zoom the world in or out, from normal up to three times closer. The zoom is kept for your next visit |
+| Ctrl and scroll | Zoom the world in or out, as far as the game allows. The zoom is kept for your next visit |
 
 ### The player menu
 

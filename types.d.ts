@@ -71,6 +71,9 @@ declare interface NPC {
   walkAnchor?: { progress: number; at: number; face?: string } | null;
   particles?: Particle[];
   hidden?: boolean;
+  /** Its path has it on another map now (npcwalking.ts); isHidden is what it was set to. */
+  away?: boolean;
+  isHidden?: boolean;
   quest_giver?: boolean;
   direction?: string;
   sprite_type?: 'none' | 'static' | 'animated';
@@ -211,6 +214,14 @@ declare interface Particle {
   /** How it is drawn over what is behind it: "light" (the default) adds its light, "normal" lays its colour over it, so
    *  it shows on bright ground too (smoke over snow). An image is always laid over. */
   blend?: "light" | "normal";
+  /** What it becomes as it ages: its color and size (px; 0 keeps it) at the end of its life. */
+  color_end?: string | null;
+  size_end?: number;
+  /** 0 to 1: how unsteady it is, and how much of the dark its light on the ground lifts. */
+  flicker?: number;
+  ground_light?: number;
+  /** The share of its life it takes to appear, 0 to 1. */
+  fade_in?: number;
 }
 
 declare interface AnimationFrame {

@@ -25,6 +25,8 @@ export interface QuestPlace {
   radius: number | null;
   /** Where an NPC stands. */
   npcId?: number;
+  /** The part of its map's open ground it is in (questwarps.ts). */
+  part?: number;
 }
 
 export interface QuestPlacesDef {
@@ -72,7 +74,15 @@ export interface QuestEntry {
 }
 
 const MAX_TRACKED = 5;
-const NPC_INTERACT_RADIUS = 120;
+/** How near a player must stand to an NPC to talk to it, in world pixels: the game setting, once the server has sent it. */
+let npcReach = 60;
+
+export const reachOfNpc = (): number => npcReach;
+
+export function setNpcReach(given: unknown): void {
+  const n = Number(given);
+  if (given !== null && given !== undefined && Number.isFinite(n) && n > 0) npcReach = n;
+}
 
 const state = {
   active: [] as QuestEntry[],
@@ -507,7 +517,7 @@ export function updateNpcInteraction(playerX: number, playerY: number, playerMap
     const ny = Number(npc.position?.y);
     if (!Number.isFinite(nx) || !Number.isFinite(ny)) continue;
     const d = Math.hypot(playerX - nx, playerY - ny);
-    if (d < nearestDist && d <= NPC_INTERACT_RADIUS) {
+    if (d < nearestDist && d <= npcReach) {
       nearestDist = d;
       nearestId = Number(npc.id);
     }
@@ -616,6 +626,12 @@ export function tryTapInteractNpcAt(worldX: number, worldY: number): boolean {
   if (!npc) return false;
   const id = Number((npc as any).id);
   if (!canInteractWith(id)) return false;
+  const self = selfPlayer();
+  const px = Number(self?.position?.x);
+  const py = Number(self?.position?.y);
+  if (Number.isFinite(px) && Number.isFinite(py)) {
+    if (Math.hypot(px - Number(npc.position.x), py - Number(npc.position.y)) > npcReach) return false;
+  }
   import("./npc.js").then((m) => {
     try {
       m.advanceNpcGossip(id);
@@ -623,12 +639,6 @@ export function tryTapInteractNpcAt(worldX: number, worldY: number): boolean {
       // Visual only; the interact packet below still goes out.
     }
   });
-  const self = selfPlayer();
-  const px = Number(self?.position?.x);
-  const py = Number(self?.position?.y);
-  if (Number.isFinite(px) && Number.isFinite(py)) {
-    if (Math.hypot(px - Number(npc.position.x), py - Number(npc.position.y)) > NPC_INTERACT_RADIUS) return false;
-  }
   state.lastNpcId = id;
   talkTo(id);
   return true;

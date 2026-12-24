@@ -525,6 +525,7 @@ vec3 snowOver(vec3 rgb, vec2 world, bool onArt) {
 `;
 
 export const TILE_VS = `#version 300 es
+const vec2 SAMPLE_NUDGE = vec2(0.02);  // world px
 layout(location = 0) in vec2 aCorner;
 
 uniform vec2 uOrigin;     // chunk top-left, world px
@@ -540,10 +541,13 @@ out vec2 vWorld;
 flat out int vSlice;
 
 void main() {
-  vLocal = aCorner * uSize;
+  vec2 corner = aCorner * uSize;
+  // Read a hair to the right of and below each pixel's centre. At zooms such as 1.5 many centres lie exactly between two
+  // pixels of the art, and the chunk's two triangles round those differently: a faint triangle showed on even ground.
+  vLocal = corner + SAMPLE_NUDGE;
   vWorld = uOrigin + vLocal;
   vSlice = uSlices[gl_InstanceID];
-  vec2 clip = (vWorld * uScale + uTranslate) / uViewport * 2.0 - 1.0;
+  vec2 clip = ((uOrigin + corner) * uScale + uTranslate) / uViewport * 2.0 - 1.0;
   gl_Position = vec4(clip.x, clip.y * uFlipY, 0.0, 1.0);
 }
 `;

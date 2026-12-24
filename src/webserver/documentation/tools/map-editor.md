@@ -287,7 +287,8 @@ The panel on the right holds the selected zone's fields:
 | Name | The zone's name, unique on the map in any case |
 | Text | What is shown on entering the zone. When empty, the zone's name is shown. |
 | Music | A track from the asset server's audio files, picked from a searchable list. "No music" clears it. A zone without music keeps the music of the zone around it. |
-| Kind | `none`, `desert` (sandstorms are drawn here) or `snow` (blizzards are drawn here) |
+| Kind | `none`, `desert` (sandstorms are drawn here), `snow` (blizzards are drawn here), or any other kind the game setting [Zone colors by kind](#/tools/game-settings) lists |
+| World map color | The color the world map paints the zone in. Empty, the zone has the color of its kind |
 | One for each activity done on tiles, such as Fishing | The rule set its marked tiles go by in the zone, unless the tile is marked to keep its own. Made in the [Profession Editor](#/tools/profession-editor). "As its tiles say" gives the zone none: the tiles go by that of the zone around it, or by their own. A rule set that is no longer there is named in a note, with a button that takes it out. |
 | One for each activity done anywhere | The rule set it goes by for a player who stands in the zone. "The usual one" gives the zone none: it goes by that of the zone around it, or by the usual rule set of the activity, if it has one. |
 

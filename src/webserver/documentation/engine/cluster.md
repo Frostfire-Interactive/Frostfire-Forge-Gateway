@@ -317,20 +317,9 @@ Open `http://localhost:18081` in Chrome or Edge, choose **Continue as guest** an
 
 To add a standby coordinator, run `up -d --scale coordinator=2`. Stop the leader (its log line says it leads) and the standby takes the lock.
 
-## The Cluster Nodes overlay
-
-Press **F2** in the game and tick **Cluster Nodes** to draw the block grid over the map. It is available to every logged-in player.
-
-- Each block is tinted by its owner, with the owner's short id and the block coordinates in its middle.
-- A solid line marks a border between two owners and a dotted line marks a block boundary inside one owner.
-- Hatched blocks have no owner. Orange blocks are being moved to another node.
-- The status line shows the node you are connected to and the owner of the block you stand in, or `Cluster: off` when the server runs without cluster mode.
-
-The client asks with `CLUSTER_DEBUG` on a regular timer while the box is ticked, and the node answers with `CLUSTER_DEBUG_DATA`. The answer is built from the block table the node already holds (`src/cluster/nodedebug.ts`). It names no host, port, secret or player.
-
 ## Packets
 
-The client sees four packets that belong to cluster mode, besides the overlay's pair. All of them are described in [Packet types](#/engine/packet-types).
+The client sees four packets that belong to cluster mode. All of them are described in [Packet types](#/engine/packet-types).
 
 | Packet | Sent | Content |
 |--------|------|---------|
@@ -338,7 +327,6 @@ The client sees four packets that belong to cluster mode, besides the overlay's 
 | `HANDOFF_ABORT` | The handoff will not happen soon | `null`. The client closes the session it opened. |
 | `SWITCH` | A login or a player belongs to another node | The node's address and a signed `ticket`. For a handoff it also has `handoff: true` and `resume`, which tells the client to keep its world until `HANDOFF_DONE`. |
 | `HANDOFF_DONE` | The new node took the player over with the client's world | `{ map, x, y, direction, walk }` |
-| `CLUSTER_DEBUG`, `CLUSTER_DEBUG_DATA` | The overlay | The block grid |
 
 The pose datagram that carries other players' animation changes also reaches players across a border. See [Pose datagrams](#/engine/packet-types/pose-datagrams).
 

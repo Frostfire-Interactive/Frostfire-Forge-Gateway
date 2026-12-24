@@ -81,7 +81,8 @@ Things to know:
 
 - Some items need a certain level. The item's details show **Requires Level** and the number. Below that level, the item will not equip.
 - You cannot change equipment while in combat. You see "You can't change equipment while in combat." Wait a few seconds after the fight.
-- Equipment changes your stats: Health, Mana, Damage, Armor, Critical Chance, Critical Damage and Avoidance.
+- Equipment changes your stats: Health, Mana, Damage, Healing, Armor, Critical Chance, Critical Damage and Avoidance.
+- Dungeon and raid gear is made for a role. Pieces for tanks have more armor and health, pieces for healers have Healing and mana, and pieces for damage dealers have damage and critical hits.
 
 ## Currency
 
@@ -114,6 +115,8 @@ Messages you may see:
 | "There is nothing to loot." | The body is empty |
 
 In a party, the right to loot the items passes from member to member with each kill, and the coins are split evenly. See [Parties](#/player-guide/parties).
+
+Items and money you receive show for a few seconds in a list beside your character, each in its quality color. More of the same item adds to its row.
 
 ## Loot on the ground
 

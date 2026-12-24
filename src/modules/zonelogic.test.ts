@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { bannerStep, fadePoints, musicAt, musicLevel, zoneArea, zoneAt, zoneLabelPoint, zonesList, zonesOfKind, zoneMusicAction, ZONE_MUSIC_FADE, type BannerState, type ClientZone } from "../webserver/public/js/core/zonelogic";
+import { bannerStep, inAnyZone, zoneOrTitle, zoneTiles, fadePoints, musicAt, musicLevel, zoneArea, zoneAt, zoneLabelPoint, zonesList, zonesOfKind, zoneMusicAction, ZONE_MUSIC_FADE, type BannerState, type ClientZone } from "../webserver/public/js/core/zonelogic";
 
 const square = (x: number, y: number, size: number) => [[x, y], [x + size, y], [x + size, y + size], [x, y + size]];
 const zone = (name: string, x: number, size: number, extra: Partial<ClientZone> = {}): ClientZone => ({
@@ -132,4 +132,21 @@ test("a zone's name goes deep inside it, not in a notch or a hole", () => {
   expect(zoneAt([ring], inRing.x, inRing.y)?.name).toBe("Ring");
   // no outline: the middle of its box
   expect(zoneLabelPoint({ name: "None", outline: [], bbox: { x: 4, y: 6, w: 2, h: 2 } })).toEqual({ x: 5, y: 7 });
+});
+
+test("where there is no zone, the map's title stands for one the size of the map", () => {
+  expect(zoneOrTitle([], "The Long Barrow", 5, 5)?.name).toBe("The Long Barrow");
+  expect(zoneOrTitle([forest], "The Long Barrow", 50, 50)?.name).toBe(forest.name);
+  expect(zoneOrTitle([], null, 5, 5)).toBeNull();
+  const state: BannerState = { current: null };
+  expect(bannerStep(state, zoneOrTitle([], "The Long Barrow", 5, 5), 0, { fresh: true })).toBe("The Long Barrow");
+  expect(bannerStep(state, zoneOrTitle([], "The Long Barrow", 9, 9), 0)).toBeNull();
+});
+
+test("the tiles of a block in a zone are those whose middle is", () => {
+  const odd = { bbox: { x: 2, y: 1, w: 9, h: 8 }, outline: [[[2, 1], [11, 4], [7, 9], [3, 7]], [[5, 4], [7, 4], [7, 6], [5, 6]]] };
+  const zones = [odd, { bbox: { x: 10, y: 8, w: 4, h: 4 }, outline: [[[10, 8], [14, 8], [14, 12], [10, 12]]] }];
+  const tiles = zoneTiles(zones, 1, 2, 14, 11);
+  for (let y = 0; y < 11; y++) for (let x = 0; x < 14; x++) expect(tiles[y * 14 + x]).toBe(inAnyZone(zones, 1 + x + 0.5, 2 + y + 0.5) ? 1 : 0);
+  expect(tiles.some((t) => t === 1)).toBe(true);
 });

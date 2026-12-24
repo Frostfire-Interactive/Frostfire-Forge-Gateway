@@ -16,6 +16,7 @@ The engine code is in `src/modules/zones.ts`, with the cutting of one zone's sha
 | `text` | Optional. The text shown on entry, for example `Welcome to Riverside`. |
 | `music` | Optional. An audio file of the asset server, as the pickers store it: lower case, without its extension. |
 | `kind` | Optional. `desert` or `snow` make the zone a sandstorm or blizzard area. Any other word is kept as it is. |
+| `color` | Optional. The color the world map paints the zone in, as `"#rrggbb"`. Without it the zone has the color its kind has in the game setting "Zone colors by kind", and without that the world map shows its own tiles. A value that is not such a color is left off. |
 | `rules` | Optional. The ids of rule sets (`activity_rules`, made in the [Profession Editor](#/tools/profession-editor)) that its marked tiles go by, one for each activity done on tiles at most. The smallest zone with one for the activity counts. See [Which rule set a tile goes by](#/tools/profession-editor/which-rule-set-a-tile-goes-by). |
 | `fishing` | From before rule sets: the id of a row of `fishing_grounds`. Read as the rule set that ground became, while the zone has no `rules`. Saving the zone's rule set in the zone map puts `rules` in its place. |
 | `outline` | Rings of `[x, y]` points in tiles. Each ring is an area of the zone, so a zone can be in more than one place. A zone has no holes: a ring inside another ring of the zone is left out (see Holes below). |

@@ -1,6 +1,7 @@
 import Cache from "./cache.js";
 import { cachedPlayerId } from "./socket.js";
 import { clicked, PLAYER_FEET } from "./depthorder.js";
+import { standsFor } from "./playersize.js";
 
 const cache = Cache.getInstance();
 
@@ -11,9 +12,10 @@ export function playerAt(worldX: number, worldY: number, pickable: (player: any)
   for (const player of players) {
     const own = player.id === cachedPlayerId;
     if (player.isStealth && !own && !viewer?.isAdmin) continue;
-    const { x, y } = player.renderPosition ?? player.position;
+    const at = player.renderPosition ?? player.position;
+    const { x, y } = standsFor(player, at.x, at.y, worldX, worldY);
     if (worldX < x - 16 || worldX > x + 32 || worldY < y - 24 || worldY > y + 48 || !pickable(player)) continue;
-    inReach.push({ x, y, feet: y + PLAYER_FEET, own, player });
+    inReach.push({ x, y, feet: at.y + PLAYER_FEET, own, player });
   }
   return clicked(inReach, worldX, worldY)?.player ?? null;
 }

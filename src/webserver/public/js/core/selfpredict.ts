@@ -1,4 +1,4 @@
-import { blockedAt, speedMultiplierOf, walkSpeedPxS, type WalkMap } from "./handoffwalk.ts";
+import { blockedAt, slideTo, speedMultiplierOf, walkSpeedPxS, type WalkMap } from "./handoffwalk.ts";
 import { TELEPORT_PX, getTickMs } from "./movementsmoothing.ts";
 import { chestBlocksStep, type Point as ChestPoint } from "./chestblock.ts";
 
@@ -19,6 +19,13 @@ export const TURN_BLEND_MS = 50;
  * a visible correction.
  */
 export const SETTLE_PX = 1.5;
+/**
+ * The share of such a difference one answer folds in. The engine answers in whole px, on a diagonal rounded on both axes
+ * at once, so much of it is that rounding and is gone by the next answer: taken whole, it moved the player to and fro.
+ * What is really there is folded in over the next few answers, too little at a time to see. A larger one is folded in
+ * faster, up to all of it at the tolerance.
+ */
+export const FOLD_SHARE = 0.25;
 
 /**
  * How far through the turn the walk was, on average, between `t0` and `t1` (0: the old direction, 1: the new one).
@@ -114,6 +121,10 @@ export class SelfPredictor {
   private ease = { x: 0, y: 0, at: 0 };
   private resend = false;
   private lastMovedAt = -Infinity;
+  /** Up to when the walk is walked, and the map and player it was last walked with. */
+  private walkedAt = 0;
+  private map: WalkMap | null | undefined = null;
+  private player: PredictedPlayer | null | undefined = null;
 
   /**
    * Starts the walk here from where the server has the player. `shown`: where the player is drawn now (the walk of a
@@ -124,6 +135,7 @@ export class SelfPredictor {
     this.numbered = false;
     this.x = x;
     this.y = y;
+    this.walkedAt = now;
     this.direction = "";
     this.halted = false;
     this.turnFrom = "";
@@ -153,6 +165,10 @@ export class SelfPredictor {
   /** A new held direction ("" for none). Returns the number to send it with. */
   input(direction: string, now: number, player?: PredictedPlayer | null): number {
     const dir = UNITS[direction] ? direction : "";
+    // A key goes down or up between two frames: the walk until then is the old one's, and the new one starts here. (The
+    // next frame walked the new one from the frame before it: ahead of the engine, which counts from the input, by up
+    // to a frame, which every short step was then pulled back by.)
+    this.walkTo(now);
     const before = this.walking();
     this.seq = (this.seq + 1) & 0xffff;
     this.sent.set(this.seq, now);
@@ -165,12 +181,12 @@ export class SelfPredictor {
     this.direction = dir;
     // The engine walks a predicted walk by the time since the input arrived (handlers/movement.ts, timed steps): from
     // standing it is where this walk is the same time after the input, with no step ahead to start with.
-    void player;
+    if (player) this.player = player;
     // A stop stands on a whole px: the point sent with it (moveData), which the engine takes when it is near and open.
     if (!dir && before && this.active) {
       this.x = Math.round(this.x);
       this.y = Math.round(this.y);
-      this.history.push({ t: now, x: this.x, y: this.y });
+      this.keep(now);
     }
     return this.seq;
   }
@@ -184,28 +200,55 @@ export class SelfPredictor {
     return resend && this.active;
   }
 
-  /** Walks the frame. */
+  /** Walks the frame: the time since the last one, or since an input that came after it. */
   advance(dtMs: number, now: number, map: WalkMap | null | undefined, player?: PredictedPlayer | null): void {
     if (!this.active) return;
+    this.map = map;
+    this.player = player;
+    if (dtMs > 0) this.walkTo(now);
+    else this.walkedAt = Math.max(this.walkedAt, now);
+    this.keep(now);
+  }
+
+  /** Walks the direction held from where the walk is walked up to, until `now`. */
+  private walkTo(now: number): void {
+    if (!this.active || !(now > this.walkedAt)) return;
     const dir = this.walking();
-    if (dir && dtMs > 0 && !this.frozen) {
+    if (dir && !this.frozen) {
       // In steps of at most a tick, as the engine steps, so a wall is met where it meets it.
       const tick = getTickMs();
       // (a frame late in a hidden tab still walks what the engine walked meanwhile)
-      let left = Math.min(dtMs, 5000);
+      let left = Math.min(now - this.walkedAt, 5000);
       let t = now - left;
       while (left > 0) {
         const step = Math.min(left, tick);
         t += step;
-        this.walk(dir, step, t, map, player);
+        this.walk(dir, step, t, this.player);
         left -= step;
       }
+    }
+    this.walkedAt = now;
+    this.keep(now);
+  }
+
+  /** Keeps where the walk is now, to compare answers with. */
+  private keep(now: number): void {
+    const last = this.history[this.history.length - 1];
+    if (last && last.t >= now) {
+      last.x = this.x;
+      last.y = this.y;
+      return;
     }
     this.history.push({ t: now, x: this.x, y: this.y });
     while (this.history.length > 2 && this.history[0].t < now - HISTORY_MS) this.history.shift();
   }
 
-  private walk(dir: string, dtMs: number, t: number, map: WalkMap | null | undefined, player?: PredictedPlayer | null): void {
+  /** What is in the way of a step from `from`: the map's walls and the chests. */
+  private blockedFrom(from: { x: number; y: number }): (x: number, y: number) => boolean {
+    return (x, y) => blockedAt(this.map ?? null, x, y, from) || (this.chests.length > 0 && chestBlocksStep(this.chests, from, { x: Math.round(x), y: Math.round(y) }));
+  }
+
+  private walk(dir: string, dtMs: number, t: number, player?: PredictedPlayer | null): void {
     const unit = UNITS[dir];
     if (!unit) return;
     let ux = unit[0];
@@ -223,13 +266,9 @@ export class SelfPredictor {
     const from = { x: this.x, y: this.y };
     // With noclip on nothing stops the walk, as on the engine (handlers/movement.ts takeStep).
     if (player?.isNoclip) return this.moveTo(nx, ny, t);
-    const blocked = (x: number, y: number) => blockedAt(map ?? null, x, y, from) || (this.chests.length > 0 && chestBlocksStep(this.chests, from, { x: Math.round(x), y: Math.round(y) }));
-    if (!blocked(nx, ny)) return this.moveTo(nx, ny, t);
-    // Against a wall a diagonal slides along it (stepslide.ts): the x step, else the y step.
-    if (Math.round(ux * distance) !== 0 && Math.round(uy * distance) !== 0) {
-      if (!blocked(nx, this.y)) return this.moveTo(nx, this.y, t);
-      if (!blocked(this.x, ny)) return this.moveTo(this.x, ny, t);
-    }
+    // Up to a wall and, on a diagonal, along it, as the engine steps (stepslide.ts).
+    const to = slideTo(from, nx, ny, this.blockedFrom(from));
+    if (to.x !== from.x || to.y !== from.y) this.moveTo(to.x, to.y, t);
   }
 
   private moveTo(x: number, y: number, t: number): void {
@@ -281,10 +320,17 @@ export class SelfPredictor {
     const ey = a.y - then.y;
     const off = Math.hypot(ex, ey);
     if (off <= SETTLE_PX) return "kept";
-    if (off <= tolerancePx(this.speed ?? engineSpeed(player))) {
+    const tolerance = tolerancePx(this.speed ?? engineSpeed(player));
+    if (off <= tolerance) {
+      const share = Math.max(FOLD_SHARE, (off - SETTLE_PX) / (tolerance - SETTLE_PX));
       // Under the tolerance: folded in and eased out, not counted as a correction.
-      this.shift(ex, ey, t!);
-      this.addEase(-ex, -ey, now);
+      const { x, y } = this;
+      const to = player?.isNoclip
+        ? { x: x + ex * share, y: y + ey * share }
+        : slideTo({ x, y }, x + ex * share, y + ey * share, this.blockedFrom({ x, y }));
+      // (never into a wall the player stands at: the walk along it would be held there)
+      this.shift(to.x - x, to.y - y, t!);
+      this.addEase(x - to.x, y - to.y, now);
       return "kept";
     }
     this.shift(ex, ey, t!);

@@ -4,7 +4,7 @@ import path from "path";
 import fs from "fs";
 import { w_ips, b_ips, blacklistAdd } from "../systems/security";
 import { startHttpsServers, getInternalBaseUrl, serverFetch } from "../modules/https_servers";
-import { BRANDED_PAGES, BRAND_NAME, brandHtml } from "../modules/branding";
+import { BRANDED_PAGES, BRAND_LOGO, BRAND_NAME, brandHtml } from "../modules/branding";
 import { DOCS_ENABLED, docsNotFound, isDocsPath, withoutDocsLinks } from "../modules/docs_switch";
 
 const security = fs.existsSync(path.join(import.meta.dir, "./config/security.cfg"))
@@ -28,7 +28,7 @@ function tryParseURL(url: string): URL | null {
 const domainHost = process.env.DOMAIN?.replace(/https?:\/\//, "") || "";
 
 async function fetchBrandedPage(url: URL, req: Request, ip: string): Promise<Response | null> {
-  if (!BRAND_NAME && DOCS_ENABLED) return null;
+  if (!BRAND_NAME && !BRAND_LOGO && DOCS_ENABLED) return null;
 
   const internalUrl = getInternalBaseUrl(
     parseInt(process.env.WEBSRV_INTERNAL_PORT || "") || 8080,
@@ -56,7 +56,7 @@ async function fetchBrandedPage(url: URL, req: Request, ip: string): Promise<Res
   const out = new Headers(upstream.headers);
   for (const name of ["Content-Length", "Content-Encoding", "ETag", "Last-Modified"]) out.delete(name);
   out.set("Cache-Control", "no-cache");
-  const named = brandHtml(upstream, BRAND_NAME);
+  const named = brandHtml(upstream, BRAND_NAME, BRAND_LOGO);
   return new Response((DOCS_ENABLED ? named : withoutDocsLinks(named)).body, { status: 200, headers: out });
 }
 

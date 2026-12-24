@@ -81,7 +81,7 @@ Players' spell books, hotbars and creatures refer to a spell by its name. Once a
 
 | Field | Notes |
 | --- | --- |
-| Particles | A list of particle names drawn on the projectile or the cast. Particles are made in the [Particle Editor](#/tools/particle-editor). |
+| Particles | A list of particle names drawn behind the projectile, or over the ground an area spell marks. What a trail gave off fades out after the hit. Particles are made in the [Particle Editor](#/tools/particle-editor). |
 
 ## Targeting tab
 
@@ -115,7 +115,7 @@ A spell can carry several effects, and each effect type can be added once. Each 
 | Vanish | Hides the target from everyone but admins and their party. Damage or a hostile cast breaks it. |
 | Interrupt | Stops a cast in progress and locks the target's spells |
 | Visual only | Plays particles on the target. No effect on the game. |
-| Taunt | Forces a creature to attack the caster. Does nothing to players. |
+| Taunt | Forces a creature to attack the caster. Does nothing to players. **Threat lead %** is how far above everyone else's threat the caster is put, so the creature stays on them when it ends. |
 | Feign death | The caster drops off the threat list of every creature they are fighting. Higher level creatures can resist. |
 | Threat change | Changes the caster's threat on the creature hit, or on every creature they are fighting when cast on themself |
 
@@ -131,7 +131,7 @@ Common effect fields:
 | Absorbs | Absorb shield | Damage soaked up before it breaks. Never more than the target's max health. |
 | Slow | Slow | Percent, 1 to 99. 50 halves movement speed. |
 | Threat | Threat change | Percent, from -100 to 1000. -50 halves the caster's threat, -100 clears it, 100 doubles it. |
-| Particles on the target | Most effects | Shown on the affected target while the effect lasts |
+| Particles on the target | Most effects | Shown on the affected player or creature while the effect lasts. The game setting **Spell particles on one target** limits how many different ones show at once. |
 
 The card **As it is saved** at the bottom of the tab shows the effects exactly as the server stores them, as JSON. It follows what you change above and cannot be edited directly.
 

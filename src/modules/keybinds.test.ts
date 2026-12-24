@@ -19,7 +19,8 @@ test("the defaults are the keys that were hard-coded", () => {
   expect(DEFAULT_BINDINGS.interact).toBe("KeyE");
   expect(DEFAULT_BINDINGS.openChest).toBe("KeyF");
   expect(DEFAULT_BINDINGS.targetClosest).toBe("Tab");
-  expect(DEFAULT_BINDINGS.debug).toBe("F2");
+  expect(DEFAULT_BINDINGS.network).toBe("F3");
+  expect(DEFAULT_BINDINGS.fps).toBe("F2");
   expect(DEFAULT_BINDINGS.moveUp).toBe("KeyW");
   expect(DEFAULT_BINDINGS.moveLeft).toBe("KeyA");
   expect(DEFAULT_BINDINGS.moveDown).toBe("KeyS");

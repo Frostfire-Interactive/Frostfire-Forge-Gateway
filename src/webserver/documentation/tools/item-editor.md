@@ -33,13 +33,15 @@ The editor uses the shared workbench described in [Tools Overview](#/tools/overv
 
 | Area | Contents |
 | --- | --- |
-| Side pane | Search field, the items found, and New |
+| Side pane | Search field, every item by type, and New |
 | Top bar | The open item, its state, then Duplicate, Delete and Save |
 | Tabs | General, Equipment, Stats |
 | Page | The form, with the "At a glance" card beside it |
 
 :::note The list starts empty
-The editor never loads the whole item table. Type part of a name and it lists the matches, with names that start with what you typed first. When more match than the list shows, it says so: narrow the search.
+Every item is listed, grouped by type. Equipment is then grouped by slot, and the other types by quality. In a group the lowest level comes first. Everything starts closed: click a heading to open it. The number on a heading is how many items are under it.
+
+The search looks at the name, quality, type and slot, and opens every group with a match.
 :::
 
 The **At a glance** card beside the form shows the item as its fields describe it, with its icon in the rarity frame of its quality.
@@ -130,6 +132,7 @@ The stats an item gives while worn:
 | --- | --- |
 | Armor | |
 | Damage | |
+| Healing | Added to the wearer's heals. Damage does not add to them. |
 | Health | |
 | Stamina | |
 | Critical chance | % |
@@ -143,11 +146,11 @@ Leave a stat empty for an item that does not give it.
 | Action | Packet | Server behaviour |
 | --- | --- | --- |
 | Open | `ITEM_EDITOR_LIST` | Sends the types, qualities, slots, icons and the item count |
-| Search | `ITEM_EDITOR_SEARCH` | Returns matching items |
+| List | `ITEM_EDITOR_SEARCH` | Returns the items whose name holds `query`, or every item when it is empty. The editor asks for every item |
 | Save | `ITEM_EDITOR_SAVE` | Validates, then inserts or updates the `items` row and refreshes the item cache |
 | Delete | `ITEM_EDITOR_DELETE` | Deletes the row and refreshes the item cache |
 
-Open is answered with `ITEM_EDITOR_DATA` and a search with `ITEM_EDITOR_RESULTS`. Save and Delete are answered with `ITEM_EDITOR_RESULT`. After a successful change, every other online account that may use the editor receives `ITEM_EDITOR_UPDATED`.
+Open is answered with `ITEM_EDITOR_DATA` and the list with `ITEM_EDITOR_RESULTS`. Save and Delete are answered with `ITEM_EDITOR_RESULT`. After a successful change, every other online account that may use the editor receives `ITEM_EDITOR_UPDATED`.
 
 A refused save comes back as sentences such as "An item with that name already exists." or "Equipable items need an equipment slot." The editor shows them at the top of the page, marks the field each one is about and points at its tab.
 

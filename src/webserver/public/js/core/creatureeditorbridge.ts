@@ -1,4 +1,5 @@
-import { EditorShell, type Kind, type ListRow, type RecordState } from "./tooleditor.js";
+import { EditorShell, type Kind, type ListHead, type ListRow, type RecordState } from "./tooleditor.js";
+import { FoldedList, groupEntries, nameWords, spotsOfCreatures, type Spot, type ListGroup } from "./listgroups.js";
 import { coins, FieldRenderer, orderFields, setFieldError, sheetOptions, type AssetOption, type Field, type Option } from "./toolfields.js";
 import { button, card, count, duration, el, empty, icon, iconButton, note, noticeDialog, num, pill, short, shown, subcard, svg, switchControl, tag, thumb, titleCount, toast, tooltip, words } from "./toolkit.js";
 
@@ -38,6 +39,8 @@ const KINDS: Kind[] = [
 
 const PACKET: Record<KindId, string> = { templates: "TEMPLATE", paths: "PATH", linkGroups: "LINKGROUP", pools: "POOL" };
 
+/** Where a creature without a spawn point is listed. */
+const UNPLACED: Spot = { id: "none", name: "No spawn points", note: "", order: 4 };
 const RANKS = ["normal", "elite", "rare", "rare_elite", "boss"];
 const CREATURE_TYPES = ["beast", "humanoid", "undead", "elemental", "demon", "dragonkin", "critter", "mechanical"];
 /** What an animated creature wears, in the slots players wear them. */
@@ -73,6 +76,17 @@ const TARGET_WORDS: Record<string, string> = {
   farthest: "The farthest player it is fighting",
   lowest_hp_ally: "The most wounded creature nearby",
   self: "Itself",
+  all: "Every player it is fighting",
+};
+/** What an ability with an area does to those who stand there, in plain words. */
+const AREA_WORDS: Record<string, string> = {
+  "": "None: it hits its target",
+  circle: "Circle: get out of it",
+  ring: "Ring: safe near the middle",
+  cone: "Cone in front of it",
+  line: "Line in front of it",
+  sight: "Everyone it can see: hide behind a wall",
+  share: "Circle that splits its damage: stand in it together",
 };
 const MOVEMENT_WORDS: Record<string, string> = { idle: "Idle", wander: "Wander", patrol: "Patrol" };
 const PAUSE_WORDS: Record<string, string> = { continuous: "Continuous", pause: "Pause at each" };
@@ -100,6 +114,16 @@ const ABILITY_PROBLEMS: Array<[RegExp, string]> = [
   [/^Maximum initial delay /, "initial_cd_max_ms"],
   [/^Chance /, "chance_pct"],
   [/^Health threshold /, "trigger_value"],
+  [/^Area shape /, "area_shape"],
+  [/^Area size /, "area_size"],
+  [/^Area width /, "area_width"],
+  [/^Area count /, "area_count"],
+  [/^Damage /, "damage_pct"],
+  [/^Area damage /, "area_health_pct"],
+  [/^Burning damage /, "area_tick_pct"],
+  [/^Burning time /, "area_lasts_ms"],
+  [/^Burning interval /, "area_tick_ms"],
+  [/^Warning /, "warning"],
 ];
 const SPAWN_PROBLEMS: Array<[RegExp, string]> = [
   [/^Map /, "map"],
@@ -136,7 +160,7 @@ function pickableSheets<T extends { name: string; template?: boolean }>(sheets: 
 }
 
 class CreatureEditorBridge {
-  private data: any = { templates: [], abilities: [], spawns: [], patrolPaths: [], linkGroups: [], pools: [], spells: [], lootTables: [], maps: [], triggers: [], targetModes: [], spriteSheets: {}, icons: [] };
+  private data: any = { templates: [], abilities: [], spawns: [], patrolPaths: [], linkGroups: [], pools: [], spells: [], lootTables: [], maps: [], triggers: [], targetModes: [], areaShapes: [], spriteSheets: {}, icons: [] };
   /** The server's first answer has arrived. */
   private ready = false;
   private kind: KindId = "templates";
@@ -170,6 +194,13 @@ class CreatureEditorBridge {
   /** The parts of the page that follow the fields as they are typed in. */
   private live: Array<() => void> = [];
   private headThumb: { key: string; node: HTMLElement } | null = null;
+
+  /** The creatures under their zones and ranks. */
+  private folded = new FoldedList<any>(() => this.renderList());
+  /** Where each creature is found, worked out once for each answer of the server. */
+  private spots: Map<number, Spot[]> = new Map();
+  /** A saved creature whose row is to be shown in the next answer, wherever its zone and rank now put it. */
+  private showNext = false;
 
   private shell = new EditorShell({
     tool: "Creature Editor",
@@ -226,9 +257,10 @@ class CreatureEditorBridge {
   private onMessage(msg: any): void {
     if (msg.type === "data") {
       this.data = msg.data ?? {};
-      for (const key of ["templates", "abilities", "spawns", "patrolPaths", "linkGroups", "pools", "spells", "lootTables", "maps", "triggers", "targetModes", "icons"]) {
+      for (const key of ["templates", "abilities", "spawns", "patrolPaths", "linkGroups", "pools", "spells", "lootTables", "maps", "triggers", "targetModes", "areaShapes", "icons", "places"]) {
         if (!Array.isArray(this.data[key])) this.data[key] = [];
       }
+      this.spots = spotsOfCreatures(this.data.spawns, this.data.pools, this.data.places);
       this.data.spriteSheets ??= {};
       if (!this.ready) {
         this.ready = true;
@@ -241,7 +273,10 @@ class CreatureEditorBridge {
         const fresh = this.data.spawns.find((s: any) => s.id === this.spawnDraft.id);
         this.spawnDraft = fresh ? clone(fresh) : null;
       }
+      if (this.showNext) this.folded.show(this.grouped(this.data.templates), (c) => c.id === this.selectedId);
       this.renderList();
+      if (this.showNext) this.shell.showSelected();
+      this.showNext = false;
       this.renderForm();
     } else if (msg.type === "result") {
       this.onResult(msg);
@@ -299,6 +334,7 @@ class CreatureEditorBridge {
       this.clearProblems();
     }
     toast(deleted ? `Deleted ${sent.name}.` : `Saved ${sent.name}.`);
+    if (!deleted && here && this.kind === "templates") this.showNext = true;
     this.askForLists();
     // Saved from the leave question: now go where the admin was heading.
     const next = this.afterSaveKind;
@@ -509,7 +545,7 @@ class CreatureEditorBridge {
       case "paths": return `#${entry.id} ${entry.map} (${entry.points?.length ?? 0} points) patrol path`;
       case "linkGroups": return `#${entry.id} ${entry.name} link group`;
       case "pools": return `#${entry.id} max ${entry.max_active}${entry.rare_template_id ? ` rare ${this.templateName(entry.rare_template_id)}` : ""} spawn pool`;
-      default: return `${entry.name}${entry.subname ? ` <${entry.subname}>` : ""} (lvl ${entry.level_min}-${entry.level_max}) ${entry.rank} ${entry.creature_type} #${entry.id}`;
+      default: return `${entry.name}${entry.subname ? ` <${entry.subname}>` : ""} (lvl ${entry.level_min}-${entry.level_max}) ${entry.rank} ${entry.creature_type} #${entry.id} ${(this.spots.get(entry.id) ?? []).map((spot) => spot.name).join(" ")}`;
     }
   }
 
@@ -625,6 +661,17 @@ class CreatureEditorBridge {
       { key: "chance_pct", label: "Chance", type: "number", unit: "%", hint: "How often it is cast when its turn comes." },
       { key: "max_range", label: "Max range", type: "number", unit: "yards", hint: "0 uses the spell's own range." },
       { key: "priority", label: "Priority", type: "number", hint: "When several are ready at once, the highest goes first." },
+      { key: "damage_pct", label: "Damage", type: "number", unit: "%", hint: "Of what the spell deals or heals by itself. 200 is twice as hard." },
+      { key: "area_shape", label: "Marked area", type: "select", options: () => ["", ...this.data.areaShapes].map((value: string) => ({ value, label: AREA_WORDS[value] ?? words(value) })), hint: "Shown on the ground for the spell's cast time, then it hits whoever is there." },
+      { key: "area_size", label: "Area size", type: "number", unit: "yards", hint: "The radius, or how long a cone or a line is." },
+      { key: "area_width", label: "Area width", type: "number", hint: "A line's width or a ring's safe middle in yards, a cone's in degrees." },
+      { key: "area_count", label: "Players marked", type: "number", hint: "For a random or the farthest target." },
+      { key: "area_health_pct", label: "Area damage", type: "number", unit: "% of health", hint: "Of the player's maximum health. 0 uses the spell's damage." },
+      { key: "area_lasts_ms", label: "Keeps burning for", type: "number", unit: "ms", hint: "0 for not at all." },
+      { key: "area_tick_ms", label: "Burns every", type: "number", unit: "ms" },
+      { key: "area_tick_pct", label: "Burning damage", type: "number", unit: "% of health" },
+      { key: "warning", label: "Warning", type: "text", wide: true, hint: "Shown to the players near while it is cast." },
+      { key: "area_follows", label: "The mark stays on its player", type: "switch", wide: true },
       { key: "interruptible", label: "Interruptible", type: "switch", wide: true },
     ];
   }
@@ -651,7 +698,7 @@ class CreatureEditorBridge {
 
   /** A new ability for the selected creature (bound to it when saved). */
   private newAbility(): any {
-    return { id: 0, spell_id: this.data.spells[0]?.id ?? 0, trigger: "combat_timer", trigger_value: 0, initial_cd_min_ms: 3000, initial_cd_max_ms: 6000, cooldown_min_ms: 8000, cooldown_max_ms: 12000, chance_pct: 100, target_mode: "current", max_range: 30, interruptible: true, priority: 0 };
+    return { id: 0, spell_id: this.data.spells[0]?.id ?? 0, trigger: "combat_timer", trigger_value: 0, initial_cd_min_ms: 3000, initial_cd_max_ms: 6000, cooldown_min_ms: 8000, cooldown_max_ms: 12000, chance_pct: 100, damage_pct: 100, target_mode: "current", max_range: 30, interruptible: true, priority: 0, area_shape: "", area_size: 0, area_width: 0, area_count: 1, area_follows: false, area_health_pct: 0, area_lasts_ms: 0, area_tick_ms: 1000, area_tick_pct: 0, warning: "" };
   }
 
   /** The selected creature's saved abilities, as an editable copy. */
@@ -764,7 +811,7 @@ class CreatureEditorBridge {
     const all = this.collection;
     const query = this.shell.query.toLowerCase();
     const found = all.filter((entry: any) => !query || this.haystack(kind, entry).toLowerCase().includes(query));
-    const rows: ListRow[] = [];
+    const rows: Array<ListRow | ListHead> = [];
     // An entry that has never been saved is not in the server's list yet: it heads this one.
     if (this.draft && !this.draft.id) {
       rows.push({
@@ -772,15 +819,17 @@ class CreatureEditorBridge {
         thumb: this.thumbOf(kind, this.draft), tags: [tag("New", "warning")], onOpen: () => undefined,
       });
     }
-    for (const entry of found) {
+    const rowOf = (entry: any): ListRow => {
       const name = this.nameOf(kind, entry);
-      rows.push({
+      return {
         id: String(entry.id), name, note: this.noteOf(kind, entry), selected: entry.id === this.selectedId,
         thumb: this.thumbOf(kind, entry),
         actions: [{ icon: "trash", label: `Delete ${name}`, danger: true, onClick: () => void this.deleteEntry(entry) }],
         onOpen: () => void this.select(entry.id),
-      });
-    }
+      };
+    };
+    if (kind === "templates") rows.push(...this.folded.rows(this.grouped(found), { query, rowOf, holds: (c) => c.id === this.selectedId }));
+    else rows.push(...found.map(rowOf));
     this.shell.setCounts({ templates: this.data.templates.length, paths: this.data.patrolPaths.length, linkGroups: this.data.linkGroups.length, pools: this.data.pools.length });
     this.shell.setList({
       rows,
@@ -789,6 +838,10 @@ class CreatureEditorBridge {
         : { title: `There are no ${noun}s yet`, text: `Start the first one with New ${noun}.` },
       foot: query && found.length > 0 && found.length < all.length ? `${num(found.length)} of ${count(all.length, noun)} match` : "",
     });
+  }
+
+  private grouped(creatures: any[]): ListGroup<any>[] {
+    return groupEntries(creatures, (c) => this.spots.get(c.id) ?? [UNPLACED], (c) => [String(c.rank || "normal")], RANKS.map((rank) => ({ id: rank, name: nameWords(rank) })));
   }
 
   /** The top bar and the tabs: what is open, how it stands, and what can be done to it. */
@@ -1004,6 +1057,7 @@ class CreatureEditorBridge {
     if (trigger === "hp_below") parts.push(`At ${num(Number(ability.trigger_value) || 0)}% health or less`);
     else parts.push(TRIGGER_WORDS[trigger] ?? words(trigger));
     parts.push(TARGET_WORDS[String(ability.target_mode)] ?? words(ability.target_mode));
+    if (ability.area_shape) parts.push(AREA_WORDS[String(ability.area_shape)] ?? words(ability.area_shape));
     // The timers repeat; the others are used once per fight, or once.
     if (["combat_timer", "target_casting", "ooc_timer"].includes(trigger)) parts.push(`every ${span(secs(ability.cooldown_min_ms), secs(ability.cooldown_max_ms), "s")}`);
     const chance = Number(ability.chance_pct);

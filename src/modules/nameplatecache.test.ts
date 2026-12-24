@@ -41,6 +41,13 @@ test("a name is drawn once, then only stamped, centred on x with its baseline at
   expect(ctx.stamped[1].x - ctx.stamped[0].x).toBe(200);
 });
 
+test("a name is stamped on whole pixels of the screen, wherever the character stands", () => {
+  const ctx = world(1);
+  ctx.getTransform = () => ({ a: 1, b: 0, c: 0, d: 1, e: 640.4, f: 360.7 });
+  plates.drawPlateText(ctx, "Alice", 100.3, 200.8, "14px x", "#fff", 2);
+  for (const v of [ctx.stamped[0].x + 640.4, ctx.stamped[0].y + 360.7]) expect(Math.abs(v - Math.round(v))).toBeLessThan(1e-6);
+});
+
 test("another colour, or a zoom past the next quarter step, draws it again", () => {
   textDrawn = 0;
   plates.drawPlateText(world(1), "Bob", 0, 0, "14px x", "#fff", 2);

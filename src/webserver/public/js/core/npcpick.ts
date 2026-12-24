@@ -12,6 +12,8 @@ const spot = ({ x, y }: { x: number; y: number }, own = false) => ({ x, y, feet:
 export function editableNpcAt(npcs: any[], worldX: number, worldY: number, editing: boolean): any | null {
   const inReach = npcs.filter((npc) => {
     if (!(Number(npc?.id) > 0) || !npc.position) return false;
+    // Its path has it on another map.
+    if (npc.away) return false;
     if (!editing && (npc.hidden || npc.sound_npc)) return false;
     const { x, y } = npc.position;
     return worldX >= x - 16 && worldX <= x + 32 && worldY >= y - 24 && worldY <= y + 48;

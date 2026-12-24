@@ -1,6 +1,6 @@
 ---
 title: World Maps
-description: Large .world maps in the engine: the file layout, loading and sync from the asset server, collision and no-PvP bitsets, creature pathing, the world spawn, underworld sections and editor saves.
+description: Large .world maps in the engine: the file layout, loading and sync from the asset server, collision and no-PvP bitsets, creature pathing, the world spawn and editor saves.
 order: 130
 ---
 
@@ -55,7 +55,6 @@ The fields the engine reads:
 | `tilesets` | Tileset list, passed on to the client |
 | `warps`, `graveyards` | Optional, as on a Tiled map |
 | `spawn` | Optional `{ x, y }` in pixels: where new characters start |
-| `sections` | Optional list of rectangles in tiles. See [Underworld sections](#/engine/world-maps/underworld-sections). |
 | `zones` | Optional list of [zones](#/engine/zones), each with a `name`, an `outline` in tiles and optionally `text`, `music` and `kind`. The map editor writes this list. All zones are sent to the client as `zones`, for the zone text and music. Zones of kind `desert` and `snow` are also sent as `deserts` and `snowfields`: a sandstorm or a blizzard is only drawn inside them. See [Weather](#/engine/weather). |
 | `bitsets.collision.hash`, `bitsets.nopvp.hash` | The hash each bitset file must have |
 
@@ -237,18 +236,6 @@ if (world) {
 - If the start and the goal do not both fit in one window, there is no path.
 
 In practice this means a creature on a world can path around obstacles within roughly 256 tiles, which covers wandering, patrols and chasing. Everything else (line of sight, path smoothing, footprints) behaves as on a Tiled map.
-
-## Underworld sections
-
-An underworld is one world that contains many separate cave systems. Its manifest lists them under `sections` as rectangles in tiles. The engine does not interpret them. It passes the list to the client with the map:
-
-```ts title="src/socket/receiver.ts"
-// Rectangles in tiles a map is made of, when it says so (the cave systems of a world's underworld,
-// modules/worldmaps.ts): the client's world map shows only the one the player is in
-sections: Array.isArray(map?.data?.sections) ? map.data.sections : null,
-```
-
-The client uses the sections so that its world map shows only the cave system the player is standing in. A map without sections sends `null`.
 
 ## Editor saves
 

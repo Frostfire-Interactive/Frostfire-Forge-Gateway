@@ -8,7 +8,7 @@ Some characters in the world are vendors. They sell items for coins, and they bu
 
 ## Finding a vendor
 
-Vendors are marked on your minimap with a pale pin that shows a gold coin. The pin's point stands on the door of the house the vendor sells in, so walk to it and go inside. A vendor who stands out in the open is marked where they stand.
+Vendors are marked on your minimap with a green pin. The pin's point stands on the door of the house the vendor sells in, so walk to it and go inside. A vendor who stands out in the open is marked where they stand.
 
 ## Opening a vendor
 

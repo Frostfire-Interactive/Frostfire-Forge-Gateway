@@ -67,7 +67,7 @@ export interface PortalRect { name: string; left: number; top: number; right: nu
 
 /** The map's portals (window.mapData.dungeonPortals: a list, or one keyed by name), on the map of this name. As the
  *  engine has it: a teleport with no place, or a dungeon portal linked to no dungeon outside a dungeon copy, leads nowhere.
- *  A dungeon's exit portal (a return portal, returnOf) stands only in its copies; the client is sent the template's name. */
+ *  A dungeon's way out (a return portal, returnOf, or one that opens when it is cleared, whenCleared) stands only in its copies; the client is sent the template's name. */
 export function portalRects(raw: unknown, mapName: string): PortalRect[] {
   if (!raw || typeof raw !== "object") return [];
   const inCopy = String(mapName ?? "").includes("~");
@@ -75,7 +75,7 @@ export function portalRects(raw: unknown, mapName: string): PortalRect[] {
     const w = Number(p?.size?.width) || 32, h = Number(p?.size?.height) || 32;
     const left = Number(p?.position?.x) || 0, top = Number(p?.position?.y) || 0;
     const teleport = p?.kind === "teleport";
-    const leads = teleport ? p?.target !== null : (p?.dungeonId != null && Number(p.dungeonId) > 0) || !!p?.returnOf || inCopy;
+    const leads = teleport ? p?.target !== null : (p?.dungeonId != null && Number(p.dungeonId) > 0) || !!p?.returnOf || p?.whenCleared === true || inCopy;
     return { name: String(p?.name ?? key), left, top, right: left + w, bottom: top + h, leads };
   });
 }

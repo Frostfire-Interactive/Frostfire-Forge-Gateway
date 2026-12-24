@@ -1,6 +1,7 @@
 import { bindingOf } from "./inventoryrows.js";
 import { qualityOf } from "./itemframe.js";
-import { EditorShell, type ListRow, type RecordState } from "./tooleditor.js";
+import { FoldedList, groupEntries, type ListGroup, type Spot } from "./listgroups.js";
+import { EditorShell, type ListHead, type ListRow, type RecordState } from "./tooleditor.js";
 import { FieldRenderer, coinWords, setFieldError, sheetOptions, type AssetOption, type Field } from "./toolfields.js";
 import { button, card, count, el, noticeDialog, shown, tag, thumb, toast, words } from "./toolkit.js";
 
@@ -28,6 +29,7 @@ const TABS = [
 const STATS: Array<[key: string, label: string, unit?: string]> = [
   ["stat_armor", "Armor"],
   ["stat_damage", "Damage"],
+  ["stat_healing", "Healing"],
   ["stat_health", "Health"],
   ["stat_stamina", "Stamina"],
   ["stat_critical_chance", "Critical chance", "%"],
@@ -63,10 +65,12 @@ class ItemEditorBridge {
   private draft: any = null;
   /** Counts the records opened, so the page knows a redraw from a different record. */
   private opened = 0;
-  /** Last search results; the editor never holds the whole item table. */
+  /** Every item, as the server last sent them, under their types and slots. */
   private results: any[] = [];
-  private truncated = 0;
-  private searched = false;
+  private listed = false;
+  private folded = new FoldedList<any>(() => this.renderList());
+  /** A saved item whose row is to be shown in the next answer, wherever its type and slot now put it. */
+  private showNext = false;
   private dirty = false;
   /** The last save was refused and nothing has been changed since. */
   private refused = false;
@@ -88,8 +92,9 @@ class ItemEditorBridge {
 
   private shell = new EditorShell({
     tool: "Item Editor", noun: "item", icon: "box", tabs: TABS,
-    // Searching asks the server; the client never holds every item.
-    onSearch: () => this.runSearch(),
+    // Every item is here: a search only narrows the list, at every key.
+    onSearch: () => this.renderList(),
+    liveSearch: true,
     onNew: () => void this.newEntry(),
     onSave: () => this.save(),
     onDuplicate: () => void this.duplicate(this.openRow()),
@@ -115,18 +120,23 @@ class ItemEditorBridge {
       this.shell.arrived();
       this.total = Number(this.data.itemCount) || 0;
       this.shell.setCount(this.total);
+      this.askForItems();
       this.renderList();
       this.renderForm();
     } else if (msg.type === "results") {
       this.results = Array.isArray(msg.data?.items) ? msg.data.items : [];
-      this.truncated = Number(msg.data?.truncated) || 0;
-      this.searched = true;
-      // A save re-runs the search; keep editing the item that came back.
+      this.listed = true;
+      this.total = this.results.length;
+      this.shell.setCount(this.total);
+      // A save asks for the items again; keep editing the item that came back.
       if (this.originalName && !this.dirty) {
         const fresh = this.results.find((i: any) => i.name === this.originalName);
         if (fresh) this.draft = clone(fresh);
       }
+      if (this.showNext) this.folded.show(this.grouped(this.results), (i) => i.name === this.originalName);
       this.renderList();
+      if (this.showNext) this.shell.showSelected();
+      this.showNext = false;
       if (this.draft) this.renderForm();
     } else if (msg.type === "result") {
       // Only the pending save/delete's own result counts.
@@ -140,7 +150,7 @@ class ItemEditorBridge {
       else this.onSaveResult(msg, adds);
     } else if (msg.type === "updated") {
       toast(`${shown(msg.by)} changed an item. The list shows it as it is now.`);
-      if (this.searched) this.runSearch();
+      this.askForItems();
     }
   }
 
@@ -163,7 +173,8 @@ class ItemEditorBridge {
     if (added) this.shell.setCount(++this.total);
     toast(`Saved ${this.originalName ?? "the item"}.`);
     this.renderForm();
-    this.runSearch();
+    this.showNext = true;
+    this.askForItems();
   }
 
   private onDeleteResult(msg: any, name: string): void {
@@ -171,7 +182,7 @@ class ItemEditorBridge {
     this.total = Math.max(0, this.total - 1);
     this.shell.setCount(this.total);
     toast(`Deleted ${name}.`);
-    this.runSearch();
+    this.askForItems();
   }
 
   /** Something the server refused that no request here was waiting for: said on the open item, or in the corner. */
@@ -308,7 +319,7 @@ class ItemEditorBridge {
   private blank(): any {
     return {
       name: "New Item", quality: "common", type: "miscellaneous", description: "", icon: "",
-      stat_armor: null, stat_damage: null, stat_critical_chance: null, stat_critical_damage: null,
+      stat_armor: null, stat_damage: null, stat_healing: null, stat_critical_chance: null, stat_critical_damage: null,
       stat_health: null, stat_stamina: null, stat_avoidance: null, level_requirement: 1,
       equipable: false, equipment_slot: null, bag_slots: null,
       // What a vendor pays for one, in copper.
@@ -335,9 +346,8 @@ class ItemEditorBridge {
     return base ? `${base}/icon?name=${encodeURIComponent(bare)}` : null;
   }
 
-  private runSearch(): void {
-    // With no query the server returns only the item being edited.
-    this.shell.send({ type: "request", packet: "ITEM_EDITOR_SEARCH", data: { query: this.shell.takeQuery(), name: this.originalName } });
+  private askForItems(): void {
+    this.shell.send({ type: "request", packet: "ITEM_EDITOR_SEARCH", data: { query: "" } });
   }
 
   /** "Rare equipment": what kind of item it is, in two words. */
@@ -350,7 +360,7 @@ class ItemEditorBridge {
     return String(item?.name ?? "").trim() || (this.originalName === null ? "New item" : "Unnamed item");
   }
 
-  /** The row of the open item as the list holds it, or the open item itself where the search does not list it. */
+  /** The row of the open item as the list holds it, or the open item itself where it is not in it. */
   private openRow(): any {
     return this.results.find((i: any) => i.name === this.originalName) ?? this.draft;
   }
@@ -359,7 +369,10 @@ class ItemEditorBridge {
 
   private renderList(): void {
     if (!this.ready) return;
-    const rows: ListRow[] = [];
+    if (!this.listed) return this.shell.setList({ rows: [], loading: true });
+    const query = this.shell.query.trim().toLowerCase();
+    const found = this.results.filter((item) => !query || this.haystack(item).includes(query));
+    const rows: Array<ListRow | ListHead> = [];
     // An item that has never been saved is not in the server's list yet: it heads this one.
     if (this.draft && this.originalName === null) {
       rows.push({
@@ -368,24 +381,50 @@ class ItemEditorBridge {
         tags: [tag("New", "warning")], onOpen: () => undefined,
       });
     }
-    for (const item of this.results) {
-      rows.push({
-        id: String(item.name), name: String(item.name), note: this.kindOf(item), selected: item.name === this.originalName,
+    const isOpen = (item: any) => item.name === this.originalName;
+    const rowOf = (item: any): ListRow => ({
+        id: String(item.name), name: String(item.name), note: this.noteOf(item), selected: item.name === this.originalName,
         thumb: thumb(this.iconFor(item.icon), { quality: item.quality, fallback: "box" }),
         actions: [
           { icon: "copy", label: `Duplicate ${item.name}`, onClick: () => void this.duplicate(item) },
           { icon: "trash", label: `Delete ${item.name}`, danger: true, onClick: () => void this.deleteEntry(item) },
         ],
         onOpen: () => void this.select(item.name),
-      });
-    }
+    });
+    rows.push(...this.folded.rows(this.grouped(found), { query, rowOf, holds: isOpen }));
     this.shell.setList({
       rows,
-      empty: this.searched && this.shell.query
+      empty: query
         ? { icon: "search", title: "No items match that search", text: "Check the spelling, or search for less of the name." }
-        : { icon: "search", title: "Search for an item to edit it", text: "Type part of its name above. Only the items that match are listed." },
-      foot: this.truncated > 0 ? `${count(this.truncated, "more item matches", "more items match")}. Narrow the search to see them.` : "",
+        : { title: "There are no items yet", text: "Start the first one with New item." },
+      foot: query && found.length > 0 && found.length < this.results.length ? `${found.length.toLocaleString()} of ${count(this.results.length, "item")} match` : "",
     });
+  }
+
+  /** The items by type, then equipment by its slot and the rest by quality; in each, the lowest level first. */
+  private grouped(items: any[]): ListGroup<any>[] {
+    const types: string[] = this.data.types ?? [], slots: string[] = this.data.slots ?? [], qualities: string[] = this.data.qualities ?? [];
+    const level = (item: any) => Number(item.level_requirement) || 0;
+    const spot = (item: any): Spot => {
+      const type = String(item.type || "miscellaneous");
+      return { id: type, name: words(type), note: "", order: types.includes(type) ? types.indexOf(type) : types.length };
+    };
+    return groupEntries([...items].sort((a, b) => level(a) - level(b)), (item) => [spot(item)], (item) => [this.shelfOf(item)],
+      [...slots, "no_slot", ...qualities].map((id) => ({ id, name: words(id) })));
+  }
+
+  private shelfOf(item: any): string {
+    return item.type === "equipment" ? String(item.equipment_slot || "no_slot") : String(item.quality || "common");
+  }
+
+  /** The second line of an item: its heading already says its type. */
+  private noteOf(item: any): string {
+    const level = Number(item.level_requirement) || 0;
+    return level > 1 ? `${words(item.quality || "common")} · Level ${level}` : this.kindOf(item);
+  }
+
+  private haystack(item: any): string {
+    return `${item.name} ${this.kindOf(item)} ${words(this.shelfOf(item))}`.toLowerCase();
   }
 
   /** The top bar and the tabs: what is open, how it stands, and what can be done to it. */
@@ -423,7 +462,7 @@ class ItemEditorBridge {
     this.asideEl = null;
     if (!this.ready) return;
     if (!this.draft) {
-      const box = this.shell.idle("Search for an item on the left to edit it, or start a new one.", this.total === 0 ? "Start the first one." : null);
+      const box = this.shell.idle("Pick an item from the list on the left to edit it, or start a new one.", this.total === 0 ? "Start the first one." : null);
       box.appendChild(button("New item", () => void this.newEntry(), { icon: "plus", kind: "primary" }));
       return;
     }

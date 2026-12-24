@@ -1,5 +1,6 @@
-import { particlePool, getParticleSprite, particleBrightness } from "./npc.js";
-import { queueGlow } from "./glowqueue.js";
+import { drawSprite, particlePool, particleSprites } from "./particlesprites.js";
+import { flickerAt, shownAt, swayOf } from "./particlelife.js";
+import { queueSprite } from "./glowqueue.js";
 import { applyWindVelocity } from "./windphysics.ts";
 import { carryByWind, resetWind } from "./particlewind.ts";
 import { windGust } from "./windgust.ts";
@@ -27,7 +28,9 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
       const particleArray = entity.particleArrays[particle.name || ''];
       entity.lastEmitTime[particle.name || ''] += clampedDelta * 1000;
 
-      while (entity.lastEmitTime[particle.name || ''] >= emitInterval && particleArray.length < (particle.amount || 1)) {
+      // An effect that ended gives off no more: what is out fades (effectparticles.ts).
+      const emits = !entity.live || entity.live.has(particle.name || '');
+      while (emits && entity.lastEmitTime[particle.name || ''] >= emitInterval && particleArray.length < (particle.amount || 1)) {
         const randomLifetimeExtension = Math.random() * (particle.staggertime || 0);
         const baseLifetime = particle.lifetime || 1000;
         // Reuse pooled particle object
@@ -43,6 +46,11 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         newParticle.weather = typeof particle.weather === 'object' ? { ...particle.weather } : 'none';
         newParticle.localposition.x = Number(particle.localposition?.x || 0) + (Math.random() < 0.5 ? -1 : 1) * Math.random() * Number(particle.spread?.x || 0) * 0.5;
         newParticle.localposition.y = Number(particle.localposition?.y || 0) + (Math.random() < 0.5 ? -1 : 1) * Math.random() * Number(particle.spread?.y || 0) * 0.5;
+        if (entity.place) {
+          const at = entity.place();
+          newParticle.localposition.x = at.x;
+          newParticle.localposition.y = at.y;
+        }
         newParticle.velocity.x = Number(particle.velocity?.x || 0);
         newParticle.velocity.y = Number(particle.velocity?.y || 0);
         // it catches the wind once out (particlewind.ts), rather than leaving with it
@@ -81,7 +89,6 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
       const maxVelX = Math.abs(particle.velocity?.x || 0) || 1;
       const maxVelY = Math.abs(particle.velocity?.y || 0) || 1;
       const particleOpacity = particle.opacity;
-      const particleColor = particle.color || "white";
       const glowIntensity = particle.glow_intensity || 0;
 
       context.globalCompositeOperation = 'lighter';
@@ -89,8 +96,9 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
       context.shadowColor = 'transparent';
       context.shadowBlur = 0;
 
-      const particleSprite = getParticleSprite(particleColor, (particle.size || 5) / 2, glowIntensity, Number(particle.glow_radius) || 0, particleBrightness(particle), particle.image, particle.blend);
-      context.globalCompositeOperation = particleSprite.blend; // a Normal blend or an image is laid over what is behind, not added as light
+      const spriteOf = particleSprites(particle);
+      const lean = particle.flicker ? flickerAt(Number(entity.id) || 0, seconds, particle.flicker) : null;
+      context.globalCompositeOperation = spriteOf().blend; // a Normal blend or an image is laid over what is behind, not added as light
       // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
       let glowMatrix: DOMMatrix | null = null;
 
@@ -128,30 +136,17 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         p.localposition.y += p.velocity.y * physDelta;
         if (windSpeed > 0) carryByWind(p, windSpeed, windDirection, gust, physDelta, seconds);
 
-        const fadeInDur = p.lifetime * 0.4;
-        const fadeOutDur = p.lifetime * 0.4;
-        const lifeElapsed = p.lifetime - p.currentLife;
-        let alpha;
-        if (lifeElapsed < fadeInDur) {
-          alpha = (lifeElapsed / fadeInDur) * particleOpacity;
-        } else if (p.currentLife < fadeOutDur) {
-          alpha = (p.currentLife / fadeOutDur) * particleOpacity;
-        } else {
-          alpha = particleOpacity;
-        }
+        let alpha = shownAt(p.lifetime, p.currentLife, particle.fade_in) * particleOpacity;
 
+        if (lean) alpha *= lean.level;
         context.globalAlpha = alpha;
 
-        const cx = entityPosX + p.localposition.x;
+        const particleSprite = spriteOf(p);
+
+        const cx = entityPosX + p.localposition.x + swayOf(lean, particle.size || 5, p.lifetime, p.currentLife);
         const cy = entityPosY + p.localposition.y;
-        context.drawImage(
-          particleSprite.canvas,
-          cx - particleSprite.half,
-          cy - particleSprite.half,
-          particleSprite.half * 2,
-          particleSprite.half * 2
-        );
-        if (glowIntensity > 0) queueGlow(glowMatrix ??= context.getTransform(), particleSprite.canvas, cx - particleSprite.half, cy - particleSprite.half, particleSprite.half * 2, particleSprite.half * 2, alpha);
+        if (alpha > 0.003) drawSprite(context, particleSprite, cx, cy);
+        if (glowIntensity > 0) queueSprite(glowMatrix ??= context.getTransform(), particleSprite, cx, cy, alpha);
       }
 
       // Reset blend mode

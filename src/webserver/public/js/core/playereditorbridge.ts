@@ -57,6 +57,7 @@ const PROBLEM_FIELDS: Array<[RegExp, string]> = [
   [/^Mana /, "stats.stamina"],
   [/^Max mana /, "stats.max_stamina"],
   [/^Damage /, "stats.stat_damage"],
+  [/^Healing /, "stats.stat_healing"],
   [/^Armor /, "stats.stat_armor"],
   [/^Critical chance /, "stats.stat_critical_chance"],
   [/^Critical damage /, "stats.stat_critical_damage"],
@@ -726,6 +727,7 @@ class PlayerEditorBridge {
     ]);
     group(main, "Base stats", "What they have before equipment.", "pl-fields-5", [
       { key: "stat_damage", label: "Damage", type: "number", hint: withGear("stat_damage") },
+      { key: "stat_healing", label: "Healing", type: "number", hint: withGear("stat_healing") },
       { key: "stat_armor", label: "Armor", type: "number", unit: "%", hint: withGear("stat_armor") },
       { key: "stat_critical_chance", label: "Critical chance", type: "number", unit: "%", hint: withGear("stat_critical_chance") },
       { key: "stat_critical_damage", label: "Critical damage", type: "number", unit: "%", hint: withGear("stat_critical_damage") },

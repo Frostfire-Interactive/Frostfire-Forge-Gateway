@@ -222,9 +222,10 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `GET_ONLINE_PLAYERS` | To server | Players | An admin asks for the list of online players |
 | `ONLINE_PLAYERS_LIST` | To client | Players | The list of online players |
 | `STEALTH` | Both | Players | An admin toggles stealth, and the new state |
+| `PLAYER_SIZE` | To client | Players | An admin changed the size they are drawn at with `/zoom` (`size`, 1 for the usual one) |
 | `NOCLIP` | Both | Players | An admin toggles noclip, and the new state |
-| `DRAG_PLAYER_START` | Both | Players | An admin starts dragging a player |
-| `DRAG_PLAYER_STOP` | Both | Players | An admin stops dragging a player |
+| `DRAG_PLAYER_START` | Both | Players | An admin picks a player up. Sent again every second while they are held, so a drag that is not heard of for 5 seconds ends by itself |
+| `DRAG_PLAYER_STOP` | Both | Players | A dragged player is let go. From the server it has the position (`x`, `y`) they were put down at |
 | `DRAG_UPDATE` | To server | Players | The new position of a dragged player |
 | `MOUNT` | To server | Players | Mount or dismount |
 | `CHAT` | Both | Chat | A local chat message. To clients it may carry `links`: entries (items and achievements together) named as `[Name]` in the message. Each has a `kind`: `"item"` entries carry the item's rarity and tooltip fields, `"achievement"` entries carry `id`, `name`, `description` and `icon` (a url). An item wins over an achievement of the same name; disabled achievements are not linked |
@@ -241,7 +242,8 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `UPDATE_XP` | To client | Stats | XP, level and XP needed for the next level |
 | `CURRENCY` | To client | Stats | The player's copper, silver and gold |
 | `ATTACK` | Unused | Combat | In the registry only |
-| `PROJECTILE` | To client | Combat | A projectile to draw from a caster to a target or a point |
+| `PROJECTILE` | To client | Combat | A projectile to draw from a caster to a target or a point. Its particles are names |
+| `SPELL_PARTICLES` | To client | Combat | The particles that spells show, sent at login and when a spell is saved. Other packets carry only their names |
 | `REVIVE` | To client | Combat | A player was restored to life, with their stats |
 | `HOTBAR` | To server | Spells | Cast a spell at a target or a ground point |
 | `CANCEL_SPELL` | To server | Spells | Cancel the cast in progress |
@@ -269,7 +271,9 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `USE_ITEM` | To server | Items | Use a consumable from the bags: `{ item }`. Answered with the player's bags and stats and an `ITEM_COOLDOWN`, or with a notification saying why not. The home item starts a cast instead (`CAST_SPELL` with the item's name) |
 | `ITEM_COOLDOWN` | To client | Items | `{ kind, remaining, total }` in milliseconds. `kind` is `consumable` (the cooldown all consumables share) or `home` (the home item's own). Sent when one starts, and what is left of each at login |
 | `COOLDOWNS_RESET` | To client | Items | Every cooldown of the player is over: spells, the spell lockout and both item cooldowns. No data. Sent by the `/cooldowns` admin command |
-| `MAP_MARKERS` | To client | Maps | `{ map, markers }`: what the map the player is on marks, each `{ kind, x, y, name }` in map pixels. `kind` is `inn`, `merchant`, `cave` or `house`. An inn or a merchant is marked on the warp that leads into the map its innkeeper or vendor is on (the middle of the warp's top edge), or where the NPC stands when it is in a world. A cave is a warp from one world into another. A house is a warp from a world into any other map. The minimap draws a pin for each inn, merchant and cave; the world map draws `house.png` on each house and `cave.png` on each cave. Sent on login and on entering a map, and to everyone when an innkeeper or a vendor is added, saved or deleted |
+| `MAP_MARKERS` | To client | Maps | `{ map, markers }`: what the map the player is on marks, each `{ kind, x, y, name }` in map pixels. `kind` is `inn`, `merchant`, `cave`, `house`, `dungeon`, `entrance` or `exit`. An inn or a merchant is marked on the warp that leads into the map its innkeeper or vendor is on (the middle of the warp's top edge), or where the NPC stands when it is in a world. A cave is a warp from one world into another. A house is a warp from a world into any other map. A dungeon is a portal on a world that is linked to a dungeon, with the portal's name; both maps draw it as a blue swirl, or as a green one when the marker has `raid: true`, and the world map writes its name at every zoom. On a dungeon's own map, an entrance is the portal players come in by, which leads back out, and an exit a way out that opens when the dungeon is cleared; both maps draw them as the same swirl, green in a raid. Sent again to everyone in a copy when its exit opens. The minimap draws a pin for each inn, merchant and cave; the world map draws `house.png` on each house and `cave.png` on each cave. Sent on login and on entering a map, and to everyone when an innkeeper or a vendor is added, saved or deleted |
+| `WORLD_MAP` | To client | Maps | `{ map, places, zones, picture, parent, bosses }`: what the world map of the player's map shows beside its own tiles. `places` are `{ name, x, y, size }` in map pixels, `size` being `large`, `medium` or `small`. `zones` says whether zone names and borders are drawn. `picture` is `{ width, height, version }` when one was uploaded, else null; the client loads it from the asset server's `/worldmap-picture`. `parent` is the world a dungeon is in, else null. Sent with `MAP_MARKERS`, and to everyone on the map when an admin saves it `bosses` are a dungeon's bosses, `{ name, x, y, dead, sprite }`: the map draws each one's head and helmet from `sprite`. Sent again to everyone in the copy when a boss dies. |
+| `PARTY_PLACES` | Both | Parties | To server: ask where the party is, no data; asked while the world map is open. To client: `{ members, every }`. Each member is `{ name, spots }`, with a spot `{ map, x, y }` on the map they are on and, in a dungeon or a building, on the way into it. `every` is how soon to ask again in milliseconds, 0 for not at all |
 | `SET_HOME` | To server | Items | Make an innkeeper's inn the player's home: `{ npcId }`. The player has to be alive and next to it |
 | `VENDOR_OPEN` | To server | Vendors | Ask to see what an NPC sells: `{ npcId }`. Talking to a vendor that has no quests for the player does the same |
 | `VENDOR_BUY` | To server | Vendors | Buy from the vendor's stock: `{ npcId, item, quantity }` |
@@ -357,7 +361,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `LOOT_CHEST_SPAWN` | To client | Loot | A loot chest appeared |
 | `LOOT_CHEST_DESPAWN` | To client | Loot | A loot chest is gone |
 | `OPEN_LOOT_CHEST` | To server | Loot | Open a chest |
-| `LOOT_CHEST_CONTENTS` | To client | Loot | What a chest holds |
+| `LOOT_CHEST_CONTENTS` | To client | Loot | What a chest holds, each with its item's details for the tooltip |
 | `TAKE_CHEST_ITEMS` | To server | Loot | Take chosen items from a chest |
 | `TAKE_ALL_CHEST_ITEMS` | To server | Loot | Take everything from a chest |
 | `CREATURE_SPAWN` | To client | Creatures | A creature entered view |
@@ -369,18 +373,17 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `CREATURE_TAP` | To client | Creatures | Who has tagged a creature |
 | `CREATURE_LOOTABLE` | To client | Creatures | A corpse has loot for this player |
 | `CREATURE_LOOT` | To server | Creatures | Open a creature's corpse |
-| `CREATURE_LOOT_CONTENTS` | To client | Creatures | What the corpse holds |
+| `CREATURE_LOOT_CONTENTS` | To client | Creatures | What the corpse holds, each with its item's details for the tooltip |
 | `CREATURE_LOOT_TAKE` | To server | Creatures | Take loot from a corpse |
-| `LOOT_RECEIVED` | To client | Creatures | An item taken from a corpse, with its quality, for the notification |
+| `LOOT_RECEIVED` | To client | Creatures | An item or money the player received, with its quality and icon, for the loot list on the screen |
 | `CREATURE_XP` | To client | Creatures | XP gained from a kill |
-| `CREATURE_CAST` | To client | Creatures | A creature started casting |
+| `CREATURE_CAST` | To client | Creatures | A creature started casting. An ability with marked ground also sends `areas`, each `{ shape, size, width, x, y, angle, follows }` in map pixels, and its `warning`: the client draws the marks while the cast runs and shows the warning. `shape` is `circle`, `ring`, `cone`, `line`, `sight` or `share`; `follows` is the id of the player a mark stays on, else null |
 | `CREATURE_CAST_END` | To client | Creatures | A creature's cast ended |
+| `CREATURE_GROUND` | To client | Creatures | Ground a creature left burning, or the end of it: where it is, its shape and size, and how long it lasts |
 | `CREATURE_AURAS` | To client | Creatures | The effects active on a creature |
 | `CREATURE_TARGETED` | To client | Creatures | The creature that tab targeting selected |
 | `CREATURE_DEBUG_SUBSCRIBE` | To server | Creatures | Turn the creature debug overlay on or off. Needs creature editor access |
 | `CREATURE_DEBUG` | To client | Creatures | Debug overlay data: radii and threat |
-| `CLUSTER_DEBUG` | To server | Cluster | Ask which node owns which block of the map (the F2 "Cluster Nodes" overlay). Any logged-in player may ask. See [Cluster Mode](#/engine/cluster/the-cluster-nodes-overlay) |
-| `CLUSTER_DEBUG_DATA` | To client | Cluster | The block grid: node ids, one owner index per block, blocks being moved, the block under the player. `{ cluster: false }` when the server is not in a cluster |
 | `CREATE_NPC` | Unused | NPCs | A builder exists (`packetManager.createNpc`) but nothing calls it. NPCs are sent with `LOAD_NPCS` |
 | `LOAD_NPCS` | To client | NPCs | A batch of NPCs to show. `subname` is the title under an NPC's name, or null |
 | `WEATHER` | To client | Weather | The weather of the world the player is in |
@@ -429,8 +432,8 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `TOGGLE_ITEM_EDITOR` | To client | Item editor | Open or close the item editor |
 | `ITEM_EDITOR_LIST` | To server | Item editor | Ask for the editor's data |
 | `ITEM_EDITOR_DATA` | To client | Item editor | The editor's data |
-| `ITEM_EDITOR_SEARCH` | To server | Item editor | Search items |
-| `ITEM_EDITOR_RESULTS` | To client | Item editor | Search results |
+| `ITEM_EDITOR_SEARCH` | To server | Item editor | Ask for the items, all of them or those a search finds |
+| `ITEM_EDITOR_RESULTS` | To client | Item editor | Those items |
 | `ITEM_EDITOR_SAVE` | To server | Item editor | Save an item |
 | `ITEM_EDITOR_DELETE` | To server | Item editor | Delete an item |
 | `ITEM_EDITOR_RESULT` | To client | Item editor | Whether a save or delete worked |
@@ -474,6 +477,12 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `WEATHER_EDITOR_DELETE` | To server | Weather editor | Delete a weather |
 | `WEATHER_EDITOR_RESULT` | To client | Weather editor | Whether a change worked |
 | `WEATHER_EDITOR_UPDATED` | To client | Weather editor | The weather list changed |
+| `TOGGLE_WORLD_MAP_EDITOR` | To client | World map editor | Open or close the world map editor |
+| `WORLD_MAP_EDITOR_LIST` | To server | World map editor | Ask for the maps |
+| `WORLD_MAP_EDITOR_DATA` | To client | World map editor | Every map, with what it is, the way into it, its places, picture and size, and the worlds with their zones |
+| `WORLD_MAP_EDITOR_SAVE` | To server | World map editor | Save a map's places, its zones switch and, when it changed, its picture (base64, or null to take it away) |
+| `WORLD_MAP_EDITOR_RESULT` | To client | World map editor | Whether a save worked, and the maps as they then stand |
+| `WORLD_MAP_EDITOR_UPDATED` | To client | World map editor | Another admin changed a world map |
 | `CHARACTER_REQUIRED` | To client | Login | The account has no character yet: the client goes to the character page. See [Class Editor](#/tools/class-editor). |
 | `TOGGLE_CLASS_EDITOR` | To client | Class editor | Open or close the class editor |
 | `CLASS_EDITOR_LIST` | To server | Class editor | Ask for the editor's data |
@@ -593,6 +602,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `LOOT_EDITOR_ADD_ITEM` | To server | Loot editor | Add a row to a table |
 | `LOOT_EDITOR_REMOVE_ITEM` | To server | Loot editor | Remove a row |
 | `LOOT_EDITOR_UPDATE_ITEM` | To server | Loot editor | Change a row |
+| `LOOT_EDITOR_SET_GEAR` | To server | Loot editor | Set how many pieces of gear every roll of a table holds: `{ id, gearMin }` |
 | `LOOT_EDITOR_RESULT` | To client | Loot editor | Whether the change worked, and the fresh list of tables |
 | `PLAYER_EDITOR_OPEN` | To client | Player editor | Open the player editor on one player |
 | `PLAYER_EDITOR_LOAD` | To server | Player editor | Ask for a player's snapshot |
@@ -611,7 +621,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `TOGGLE_CREATURE_EDITOR` | To client | Creature editor | Open or close the creature editor |
 | `CREATURE_EDITOR_LIST` | To server | Creature editor | Ask for the editor's data |
 | `CREATURE_EDITOR_CLOSE` | To server | Creature editor | The editor was closed |
-| `CREATURE_EDITOR_DATA` | To client | Creature editor | Templates, abilities, spawns, paths, link groups and pools |
+| `CREATURE_EDITOR_DATA` | To client | Creature editor | Templates, abilities, spawns, paths, link groups and pools, and the zones or dungeon name of each map with spawns |
 | `CREATURE_EDITOR_RESULT` | To client | Creature editor | Whether a change worked |
 | `CREATURE_EDITOR_UPDATED` | To client | Creature editor | Creature data changed |
 | `CREATURE_EDITOR_SAVE_TEMPLATE` | To server | Creature editor | Save a creature template |
@@ -645,7 +655,6 @@ The registry is only consulted for incoming packets, so the server can send type
 | `SPRITE_SHEET_ANIMATION` | `packetManager.spriteSheetAnimation` | A player's sprite layers and animation |
 | `BATCH_SPRITE_SHEET_ANIMATION` | `packetManager.batchSpriteSheetAnimation` | The same for several players |
 | `SPRITE_SHEET_POSE` | `packetManager.spriteSheetPose` | A player's animation change alone (`{ id, animationState }`) for a client that already holds their sheets. Viewers get it as a datagram with a revision (see Pose datagrams below); this stream form is kept for a connection that takes no datagram and is still read by the client |
-| `COLLISION_DEBUG` | `packetManager.collisionDebug` | The tile a player collided with |
 | `PARTICLE_LIST` | `packetManager.custom` in the receiver | The list of particles for the editors |
 | `TEST_PARTICLE_EVENT` | `packetManager.custom` in the receiver | A particle preview for players nearby |
 | `SWITCH` | `packetManager.switchNode` | Cluster mode: connect to another node. `{ nodeId, publicHost, port, wtPort, useSSL, ticket }`, where `ticket` is signed for that node. Sent for a login that belongs on another node, and with `handoff: true` and `resume` when a player crosses a border. See [Cluster Mode](#/engine/cluster/crossing-a-border) |

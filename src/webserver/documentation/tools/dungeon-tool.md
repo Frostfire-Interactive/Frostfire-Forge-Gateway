@@ -114,6 +114,7 @@ The tab lists the portals of your current map, and lists the new map's portals w
 | Name | Unique on the map, without regard to case. Up to 48 characters. The Dungeons tab lists the portal by this name. |
 | Mirror other side | On (the default): the opening shows the far side, with the players there moving live. Off: the arch and swirl only, and nothing is fetched for it. |
 | Destination | **None (dungeon)**: a dungeon portal, linked from the Dungeons tab. **Teleport**: leads to a map and a place. |
+| Opens when the dungeon is cleared | Dungeon portals linked to no dungeon only. On: a way out of the dungeon on this map, which each copy gets when its last boss dies. |
 | Map, X, Y | Teleports only: the map it leads to and where players arrive, in whole pixels inside that map. The return portal stands just above that place, so Y must leave 16 pixels plus the portal's height above it. |
 | X, Y | The portal's top-left corner on this map. Players step in at its bottom edge. |
 | Width, Height | 8 to 512 pixels. A new portal is 32 × 32. |
@@ -149,6 +150,16 @@ A dungeon portal linked to a dungeon keeps one exit portal on the dungeon's own 
 - The list marks the exit **Exit**. Like a return portal, it cannot be saved, moved, copied or deleted here.
 - A portal linked before exits were made gets its exit the next time it is saved.
 
+### A way out at the end
+
+A dungeon can also have a way out that opens when it is cleared, so players do not have to walk back. Go to where it should stand on the dungeon's own map, start a portal with destination **None** and turn on **Opens when the dungeon is cleared**.
+
+- In a copy the portal is not there until the last boss dies. Then it appears for everyone inside, takes players back out as the dungeon's exit does, and the maps mark it **Exit**. The portal players come in by is marked **Entrance**.
+- A copy of a dungeon without bosses has it from the start.
+- On the dungeon's own map it is always drawn, and leads nowhere.
+- It is never offered as a dungeon's entrance portal. The list marks it **When cleared**.
+- Copies that are already open keep the portals they were opened with, except that a copy cleared after the save gets the ways out as they are then.
+
 ### What the opening shows
 
 | Portal | Far side |
@@ -163,7 +174,7 @@ Only players are shown, without nameplates; they cannot be targeted. The feed ru
 
 ### Where portals are kept
 
-Portals are map objects: the `dungeonPortals` list of the map (the Tiled object layer **Dungeon Portals**), saved through the asset server like the map editor's objects. Each has `name`, `kind` (`dungeon` or `teleport`), `dungeonId` (the linked dungeon or `null`), `mirror`, `target` (`{ map, x, y }` for a teleport, else `null`), `position`, `size` and `layer`. A return portal or dungeon exit also has `returnOf` (`{ map, name }` of the portal it follows; Tiled properties `return_of_map` and `return_of`). A portal saved before these fields existed loads as a dungeon portal with Mirror other side on.
+Portals are map objects: the `dungeonPortals` list of the map (the Tiled object layer **Dungeon Portals**), saved through the asset server like the map editor's objects. Each has `name`, `kind` (`dungeon` or `teleport`), `dungeonId` (the linked dungeon or `null`), `mirror`, `target` (`{ map, x, y }` for a teleport, else `null`), `position`, `size` and `layer`. A return portal or dungeon exit also has `returnOf` (`{ map, name }` of the portal it follows; Tiled properties `return_of_map` and `return_of`). A way out that opens when the dungeon is cleared has `whenCleared` (`true`; Tiled property `when_cleared`). A portal saved before these fields existed loads as a dungeon portal with Mirror other side on.
 
 The [Map Editor](#/tools/map-editor) draws portals and keeps them as they are, but does not create or edit them.
 

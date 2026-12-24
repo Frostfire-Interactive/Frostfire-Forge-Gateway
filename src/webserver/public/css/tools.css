@@ -79,6 +79,7 @@
      .tl-input               text, number (+ tl-input-number), <select> (+ tl-select),
                              <textarea> (+ tl-textarea)
      .tl-affix               an input with its unit written inside it: input + .tl-affix-unit
+     .tl-color               a color: .tl-color-swatch over a color input, .tl-color-code
      .tl-switch              <button role="switch" aria-checked> holding .tl-switch-knob
      .tl-toggle              a switch or checkbox on one line with its .tl-toggle-label
      .tl-check / .tl-checks  a checkbox with its label / a boxed grid of them
@@ -317,11 +318,8 @@ strong { font-weight: 600; }
   flex-shrink: 0;
   width: 32px;
   height: 32px;
-  border-radius: 9px;
-  /* Frost to fire. */
-  background: #6366f1;
-  color: #fff;
 }
+.tl-brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .tl-brand-words { display: grid; min-width: 0; line-height: 1.25; }
 .tl-brand-name { color: var(--text-strong); font-size: var(--t-md); font-weight: 600; white-space: nowrap; }
 .tl-brand-sub { color: var(--text-muted); font-size: var(--t-sm); white-space: nowrap; }
@@ -1011,6 +1009,25 @@ th.tl-num .tl-sort { flex-direction: row-reverse; }
 /* The arrows of a number field would sit on top of the unit. */
 .tl-affix .tl-input::-webkit-inner-spin-button { display: none; }
 
+/* A color: a swatch that opens the system's picker, its code, and the way back to having none. */
+.tl-color { display: flex; gap: var(--s-2); min-width: 0; align-items: center; }
+.tl-color-swatch {
+  position: relative;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--color, #000);
+  box-shadow: inset 0 0 0 2px var(--bg);
+}
+.tl-color-swatch:hover { border-color: rgba(148, 163, 184, 0.45); }
+.tl-color-swatch:focus-within { border-color: var(--accent); }
+.tl-color-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+.tl-color-code { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--t-sm); }
+.tl-color .tl-btn { flex-shrink: 0; }
+.tl-color .tl-btn[hidden] { display: none; }
+
 /* A switch or a checkbox on one line with what it turns on. In a grid of
    fields it drops to the line of the inputs beside it. */
 .tl-toggle { display: flex; align-items: center; gap: 10px; min-height: 34px; }
@@ -1105,6 +1122,18 @@ th.tl-num .tl-sort { flex-direction: row-reverse; }
 
 /* What the numbers add up to, said in sentences. */
 .tl-summary { display: grid; gap: var(--s-2); color: var(--slate-300); line-height: 1.55; }
+
+/* A map with its places on it (the world map editor): each place a dot that can be dragged. */
+.tl-mapview { position: relative; width: 100%; overflow: hidden; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--slate-950); }
+.tl-mapview.is-over { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tl-mapview > img { display: block; width: 100%; height: 100%; user-select: none; }
+.tl-mapview-place { position: absolute; width: 14px; height: 14px; margin: 0; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--data-2); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); transform: translate(-50%, -50%); cursor: grab; touch-action: none; }
+.tl-mapview-place.is-large { width: 18px; height: 18px; }
+.tl-mapview-place.is-small { width: 11px; height: 11px; }
+.tl-mapview-place:hover, .tl-mapview-place.is-picked { z-index: 1; background: var(--accent); }
+.tl-mapview-place:active { cursor: grabbing; }
+.tl-card-body:has(> .tl-mapview) > * + * { margin-top: 10px; }
+.tl-btn-add + p.tl-field-hint { margin: 8px 0; }
 
 /* How the record looks in the game: an item's tooltip, a spell's entry. */
 .tl-preview { display: grid; gap: 5px; padding: var(--s-3); border: 1px solid var(--border-strong); border-radius: 8px; background: var(--slate-950); }
@@ -1236,6 +1265,15 @@ th.tl-num .tl-sort { flex-direction: row-reverse; }
 .tl-list-row:hover .tl-list-actions, .tl-list-row:focus-within .tl-list-actions { display: flex; }
 .tl-list-actions .tl-icon-btn { width: 28px; height: 28px; }
 .tl-list .tl-empty { padding: var(--s-6) var(--s-3); }
+/* A heading that opens and closes the rows under it, and those rows set in from it. */
+.tl-list-group .tl-list-open { gap: var(--s-2); min-height: 34px; }
+.tl-list-group:not([data-depth]) .tl-list-open { min-height: 42px; }
+.tl-list-group .tl-icon { flex-shrink: 0; color: var(--text-faint); transition: transform 0.12s ease; }
+.tl-list-group [aria-expanded="true"] .tl-icon { transform: rotate(90deg); }
+.tl-list-group:not([data-depth]) .tl-list-name { font-weight: 600; }
+.tl-list-group.holds-selected .tl-list-name { color: var(--accent-text); }
+.tl-list-row[data-depth="1"] { margin-left: var(--s-3); }
+.tl-list-row[data-depth="2"] { margin-left: var(--s-5); }
 .tl-list-foot { flex-shrink: 0; margin: 0 calc(var(--s-3) * -1); padding: var(--s-2) var(--s-5); border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--t-sm); }
 
 /* The top bar of an editor: what is open and how it stands on the left, what can be done to it on the right. */

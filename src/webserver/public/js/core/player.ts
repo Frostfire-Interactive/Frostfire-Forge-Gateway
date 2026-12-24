@@ -3,15 +3,13 @@ import { showsPlayerBars } from "./playerbars.js";
 const cache = Cache.getInstance();
 import { cachedPlayerId, setSelfPlayerSpriteLoaded } from "./socket.js";
 import { updateFriendsList } from "./friends.js";
-import { getCameraX, getCameraY, setCameraX, setCameraY, getWeatherType } from "./renderer.js";
-import { createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus, positionText } from "./ui.js";
+import { getCameraX, getCameraY, setCameraX, setCameraY } from "./renderer.js";
+import { createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus } from "./ui.js";
 import { updateXp } from "./xp.js";
 import { drawSpeech } from "./chat.js";
 import { getCachedImage } from "./images.js";
 import { config } from "../web/global.js";
-import { particlePool, getParticleSprite, particleBrightness } from "./npc.js";
-import { queueGlow } from "./glowqueue.js";
-import { unzoomAbout } from "./worldzoom.js";
+import { unzoomAbout, worldZoom } from "./worldzoom.js";
 import { initializeLayeredAnimation, wornExtras } from "./layeredAnimation.js";
 import { getVisibleLayersSorted } from "./layeredAnimation.js";
 import { frameCanvas } from "./layercanvas.js";
@@ -20,6 +18,11 @@ import { NUMBER_FONT, TEXT_FONT } from "./fonts.js";
 import { inPartyOf } from "./partytarget.js";
 import { hasName } from "./names.js";
 import { drawPlateText } from "./nameplatecache.js";
+import { PLAYER_FEET } from "./depthorder.js";
+import { BAR_LENGTH, fillBar, inScreenPixels, nameFont, nameLine, titleFont, titleLineAt, UNDER_PLAYER_FEET } from "./namesize.js";
+import { drawCharacterShadow, figureOf } from "./charactershadow.js";
+import { carries, drawHand, headUpOf } from "./carry.js";
+import { middleOf, raisedBy, scaleBody, sizeOf } from "./playersize.js";
 
 // A ghost floats: lifted GHOST_FLOAT_BASE px off the ground, bobbing GHOST_FLOAT_BOB px more over GHOST_FLOAT_PERIOD_MS.
 const GHOST_FLOAT_BASE = 4;
@@ -37,7 +40,6 @@ function ghostLift(id: unknown): number {
 async function createPlayer(data: any) {
 
   if (data.id === cachedPlayerId) {
-    positionText.textContent = `${Math.round(data.location.x)}, ${Math.round(data.location.y)}`;
     // Everyone else is told by UPDATE_ONLINE_STATUS: seeing a player says nothing about the ones out of sight.
     cache.onlinePlayers.add(data.username.toLowerCase());
     updateGuildMemberOnlineStatus(data.username, true);
@@ -117,6 +119,8 @@ async function createPlayer(data: any) {
     isGhost: data.isGhost || false,
     ghostTeleportPending: data.ghostTeleportPending || false,
     combat: !!data.combat,
+    // An admin's own size (/zoom), absent for the usual one (playersize.ts).
+    bodySize: data.bodySize as number | undefined,
     isAdmin: data.isAdmin,
     isGuest: data.isGuest || false,
     _adminColorHue: Math.floor(Math.random() * 360),
@@ -149,140 +153,6 @@ async function createPlayer(data: any) {
     castingInterrupted: false,
     castingInterruptedProgress: undefined as number | undefined,
     activeEffects: [] as Array<any>,
-    _effectParticleArrays: undefined as Record<string, any[]> | undefined,
-    _effectLastEmitTime: undefined as Record<string, number> | undefined,
-    showEffectParticles: function (context: CanvasRenderingContext2D, dtSec: number) {
-      const now = Date.now();
-      const effects = this.activeEffects?.filter((e: any) => e.endTime > now) || [];
-      if (effects.length === 0) return;
-
-      if (!this._effectParticleArrays) this._effectParticleArrays = {};
-      if (!this._effectLastEmitTime) this._effectLastEmitTime = {};
-
-      for (const effect of effects) {
-        const particles = effect.particles as any[] | undefined;
-        if (!particles || particles.length === 0) continue;
-
-        for (const particleDef of particles) {
-          const name = particleDef.name || '';
-          const key = `${effect.id}_${name}`;
-          const amount = Math.max(Number(particleDef.amount) || 1, 1);
-
-          const emitIntervalMs = Math.max(Number(particleDef.interval) || 10, 1);
-          const lastTime = (this._effectLastEmitTime as Record<string, number>)[key] || 0;
-          if (now - lastTime >= emitIntervalMs) {
-            (this._effectLastEmitTime as Record<string, number>)[key] = now;
-
-            if (!(this._effectParticleArrays as Record<string, any[]>)[key]) {
-              (this._effectParticleArrays as Record<string, any[]>)[key] = [];
-            }
-            const arr = (this._effectParticleArrays as Record<string, any[]>)[key];
-
-            for (let a = 0; a < amount; a++) {
-              const p = particlePool.acquire();
-              const lifeMs = Number(particleDef.lifetime) || 1000;
-              p.currentLife = lifeMs;
-              p.lifetime = lifeMs;
-              p.size = Number(particleDef.size) || 5;
-              p.color = particleDef.color || '#ffffff';
-              p.opacity = Number(particleDef.opacity) || 1;
-              p.gravity = particleDef.gravity ? { x: Number(particleDef.gravity.x || 0), y: Number(particleDef.gravity.y || 0) } : { x: 0, y: 0 };
-              p.velocity = particleDef.velocity ? { x: Number(particleDef.velocity.x || 0), y: Number(particleDef.velocity.y || 0) } : { x: 0, y: 0 };
-              const spreadX = (Math.random() - 0.5) * (Number(particleDef.spread?.x) || 0);
-              const spreadY = (Math.random() - 0.5) * (Number(particleDef.spread?.y) || 0);
-              p.localposition = { x: spreadX, y: spreadY };
-              p.glow_intensity = Number(particleDef.glow_intensity) || 0;
-
-              arr.push(p);
-            }
-          }
-        }
-      }
-
-      // Update and render existing effect particles (world → screen via offset)
-      const activeKeys = new Set<string>();
-      for (const effect of effects) {
-        const particles = effect.particles as any[] | undefined;
-        if (!particles || particles.length === 0) continue;
-        for (const particleDef of particles) {
-          activeKeys.add(`${effect.id}_${particleDef.name || ''}`);
-        }
-      }
-
-      for (const [key, arr] of Object.entries(this._effectParticleArrays as Record<string, any[]>)) {
-        if (!activeKeys.has(key)) {
-          for (const pp of arr) particlePool.release(pp);
-          delete (this._effectParticleArrays as Record<string, any[]>)[key];
-          delete (this._effectLastEmitTime as Record<string, number>)[key];
-          continue;
-        }
-
-        const parts = key.split('_');
-        const particleName = parts.slice(1).join('_');
-        let particleDef: any = null;
-        for (const effect of effects) {
-          const pd = (effect.particles as any[])?.find((p: any) => p.name === particleName);
-          if (pd) { particleDef = pd; break; }
-        }
-        if (!particleDef) continue;
-
-        const gravX = Number(particleDef.gravity?.x || 0);
-        const gravY = Number(particleDef.gravity?.y || 0);
-        const baseColor = particleDef.color || '#ffffff';
-        const baseOpacity = Number(particleDef.opacity) || 1;
-        const glowIntensity = Number(particleDef.glow_intensity) || 0;
-        const particleSprite = getParticleSprite(baseColor, (Number(particleDef.size) || 5) / 2, glowIntensity, Number(particleDef.glow_radius) || 0, particleBrightness(particleDef), particleDef.image, particleDef.blend);
-        // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
-        let glowMatrix: DOMMatrix | null = null;
-
-        context.save();
-        context.globalCompositeOperation = particleSprite.blend; // the dot adds its light (Blend Light); Blend Normal and an image are laid over
-        context.shadowColor = 'transparent';
-        context.shadowBlur = 0;
-
-        for (let k = arr.length - 1; k >= 0; k--) {
-          const pp = arr[k];
-          pp.currentLife -= dtSec * 1000;
-          if (pp.currentLife <= 0) {
-            particlePool.release(pp);
-            arr.splice(k, 1);
-            continue;
-          }
-
-          pp.velocity.y += gravY * dtSec;
-          pp.velocity.x += gravX * dtSec;
-          pp.localposition.x += pp.velocity.x * dtSec;
-          pp.localposition.y += pp.velocity.y * dtSec;
-
-          const lifeElapsed = pp.lifetime - pp.currentLife;
-          const fadeInDur = pp.lifetime * 0.4;
-          const fadeOutDur = pp.lifetime * 0.4;
-          let alpha;
-          if (lifeElapsed < fadeInDur) {
-            alpha = (lifeElapsed / fadeInDur) * baseOpacity;
-          } else if (pp.currentLife < fadeOutDur) {
-            alpha = (pp.currentLife / fadeOutDur) * baseOpacity;
-          } else {
-            alpha = baseOpacity;
-          }
-
-          // World coordinates - rendered inside ctx.translate(offsetX, offsetY)
-          context.globalAlpha = alpha;
-          const cx = this.renderPosition.x + pp.localposition.x;
-          const cy = this.renderPosition.y + pp.localposition.y;
-          context.drawImage(
-            particleSprite.canvas,
-            cx - particleSprite.half,
-            cy - particleSprite.half,
-            particleSprite.half * 2,
-            particleSprite.half * 2
-          );
-          if (glowIntensity > 0) queueGlow(glowMatrix ??= context.getTransform(), particleSprite.canvas, cx - particleSprite.half, cy - particleSprite.half, particleSprite.half * 2, particleSprite.half * 2, alpha);
-        }
-
-        context.restore();
-      }
-    },
     showDebuffs: function (context: CanvasRenderingContext2D) {
       if (!Array.isArray(this.activeEffects) || this.activeEffects.length === 0) return;
 
@@ -299,7 +169,8 @@ async function createPlayer(data: any) {
       const maxPerRow = 5;
       const timerHeight = 12;
       const rowHeight = iconSize + timerHeight + gap;
-      const baseIconY = this.renderPosition.y - 95;
+      const top = this.renderPosition.y - raisedBy(this);
+      const baseIconY = top - 95;
 
       const rows: any[][] = [];
       for (let i = 0; i < active.length; i += maxPerRow) {
@@ -309,7 +180,7 @@ async function createPlayer(data: any) {
       context.save();
       context.imageSmoothingEnabled = false;
       // One size on the screen at any zoom, kept the same height over the top of the head (about 28px over the anchor).
-      unzoomAbout(context, this.renderPosition.x, this.renderPosition.y - 28);
+      unzoomAbout(context, this.renderPosition.x, top - 28);
 
       for (let r = 0; r < rows.length; r++) {
         const row = rows[r];
@@ -365,7 +236,7 @@ async function createPlayer(data: any) {
       context.restore();
     },
     showChat: function (context: CanvasRenderingContext2D) {
-      if (this.chat) drawSpeech(context, this.chat, this.renderPosition.x, this.renderPosition.y - 20, this.chatType === "party" ? "#86b3ff" : "white");
+      if (this.chat) drawSpeech(context, this.chat, this.renderPosition.x, this.renderPosition.y - raisedBy(this) - 20, this.chatType === "party" ? "#86b3ff" : "white");
     },
     showDamageNumbers: function (context: CanvasRenderingContext2D) {
       const now = performance.now();
@@ -465,7 +336,7 @@ async function createPlayer(data: any) {
       const barWidth = 110;
       const barHeight = 10;
       const barX = this.renderPosition.x - barWidth / 2;
-      const barY = this.renderPosition.y - 38;
+      const barY = this.renderPosition.y - raisedBy(this) - 38;
 
       // Background
       context.fillStyle = "rgba(8, 8, 16, 0.9)";
@@ -525,7 +396,10 @@ async function createPlayer(data: any) {
         return;
       }
 
+      context.save();
+      scaleBody(context, this, this.renderPosition.x, this.renderPosition.y);
       this.renderLayeredAnimation(context);
+      context.restore();
     },
     renderLayeredAnimation: function (context: CanvasRenderingContext2D) {
       if (!this.layeredAnimation) return;
@@ -541,6 +415,16 @@ async function createPlayer(data: any) {
       const ghostTint = !!this.isGhost;
       // A ghost floats: drawn lifted off the ground, bobbing up and down (its shadow stays on the ground, show()).
       const lift = this.isGhost ? ghostLift(this.id) : 0;
+      // Dragged by an admin: hung by the head, swinging about the hand, or squashed where they were dropped (carry.ts).
+      const carry = carries.pose(this.id, this.renderPosition.x, this.renderPosition.y, performance.now());
+      if (carry) {
+        const x = Math.round(this.renderPosition.x), y = Math.round(this.renderPosition.y);
+        const pin = carry.lift > 0 ? y - headUpOf(this.layeredAnimation.layers?.head) : y + PLAYER_FEET;
+        context.translate(x, pin - carry.lift);
+        context.rotate(carry.angle);
+        context.scale(carry.wide, carry.tall);
+        context.translate(-x, -pin);
+      }
       if (this.isStealth || this.isVanished) {
         context.globalAlpha = 0.5;
       } else if (ghostTint) {
@@ -591,24 +475,19 @@ async function createPlayer(data: any) {
       }
 
       context.restore();
+      // The hand over their head.
+      if (carry && carry.hand > 0) drawHand(context, this.renderPosition.x, this.renderPosition.y - headUpOf(this.layeredAnimation.layers?.head) - carry.handLift, carry);
     },
     show: function (context: CanvasRenderingContext2D, currentPlayer?: any) {
 
       // Moves the whole nameplate (name, guild, bars, level) down from its place just under the feet.
       const uiOffset = 0;
 
-      const shadowsDisabled = getWeatherType() === "thunderstorm";
-
-      if (!shadowsDisabled) {
-        // A floating ghost's shadow is smaller and fainter the higher it is.
-        const height = this.isGhost ? ghostLift(this.id) / (GHOST_FLOAT_BASE + GHOST_FLOAT_BOB) : 0;
-        context.save();
-        context.beginPath();
-        context.ellipse(this.renderPosition.x, this.renderPosition.y + 16, 15 * (1 - 0.3 * height), 5 * (1 - 0.3 * height), 0, 0, Math.PI * 2);
-        context.fillStyle = `rgba(0, 0, 0, ${0.35 * (1 - 0.5 * height)})`;
-        context.fill();
-        context.restore();
-      }
+      // A floating ghost's shadow is smaller and fainter the higher it is.
+      const height = this.isGhost ? ghostLift(this.id) / (GHOST_FLOAT_BASE + GHOST_FLOAT_BOB) : Math.min(1, carries.height(this.id, performance.now()) / 30);
+      const size = sizeOf(this);
+      drawCharacterShadow(context, this.renderPosition.x, this.renderPosition.y + 16, 15 * size * (1 - 0.3 * height), 5 * size * (1 - 0.3 * height), 1 - 0.5 * height,
+        this.layeredAnimation && !this.isGhost ? figureOf(getVisibleLayersSorted(this.layeredAnimation), 16 - middleOf(this, 0), size) : []);
 
       context.globalAlpha = 1;
       context.font = "14px 'Comic Relief'";
@@ -679,39 +558,35 @@ async function createPlayer(data: any) {
       }
 
       // Drawn once with its stroke and shadow and kept as an image (nameplatecache.ts): each frame only stamps it.
-      const nameHalf = drawPlateText(
-        context,
-        data.username,
-        this.renderPosition.x,
-        this.renderPosition.y + 40 + uiOffset,
-        context.font,
-        nameColor,
-        2
-      );
+      // Under the figure, which is drawn on whole world pixels: the name goes with it.
+      const zoom = worldZoom();
+      const plateX = Math.round(this.renderPosition.x);
+      const plateTop = Math.round(this.renderPosition.y) + PLAYER_FEET + UNDER_PLAYER_FEET + uiOffset;
+      let nameHalf = 0;
+      inScreenPixels(context, plateX, plateTop, zoom, () => {
+        // (the image has its shadow in it: stamped with one more it stood in a dark smudge)
+        context.shadowColor = "transparent";
+        nameHalf = drawPlateText(context, data.username, 0, nameLine(), nameFont(), nameColor!, 2) / zoom;
+      });
 
-      const guildOffset = this.guild_name ? 16 : 0;
+      // The baseline of the lowest line, from the character's position: the bars go under it.
+      const lastLine = PLAYER_FEET + UNDER_PLAYER_FEET + uiOffset + (this.guild_name ? titleLineAt() : nameLine()) / zoom;
+      const barsY = this.renderPosition.y + lastLine + 6;
 
       let plateLeft = nameHalf;
       let plateRight = plateLeft;
-      let plateBottom = 54 + uiOffset;
+      let plateBottom = lastLine + 14;
 
       if (this.guild_name) {
-        context.font = "12px 'Comic Relief'";
-        context.fillStyle = "#c9a655";
         context.shadowBlur = 1;
-        const guildHalf = drawPlateText(
-          context,
-          `<${this.guild_name}>`,
-          this.renderPosition.x,
-          this.renderPosition.y + 56 + uiOffset,
-          context.font,
-          "#c9a655",
-          1
-        );
+        let guildHalf = 0;
+        inScreenPixels(context, plateX, plateTop, zoom, () => {
+          context.shadowColor = "transparent";
+          guildHalf = drawPlateText(context, `<${this.guild_name}>`, 0, titleLineAt(), titleFont(), "#c9a655", 1) / zoom;
+        });
         context.shadowBlur = 2;
         plateLeft = Math.max(plateLeft, guildHalf);
         plateRight = Math.max(plateRight, guildHalf);
-        plateBottom = 70 + uiOffset;
       }
 
       const isOwn = data.id === cachedPlayerId;
@@ -721,7 +596,7 @@ async function createPlayer(data: any) {
       if (!this.isStealth && !this.isDead && !this.isGhost) {
         if (showBars) {
           context.fillStyle = "rgba(0, 0, 0, 0.8)";
-          context.fillRect(this.renderPosition.x - 50, this.renderPosition.y + 46 + guildOffset + uiOffset, 100, 3);
+          fillBar(context, this.renderPosition.x - BAR_LENGTH / 2, barsY, BAR_LENGTH);
 
           context.shadowBlur = 2;
 
@@ -737,23 +612,18 @@ async function createPlayer(data: any) {
             context.fillStyle = "#519D41";
           }
 
-          context.fillRect(
-            this.renderPosition.x - 50,
-            this.renderPosition.y + 46 + guildOffset + uiOffset,
-            healthPercent * 100,
-            3
-          );
+          fillBar(context, this.renderPosition.x - BAR_LENGTH / 2, barsY, healthPercent * BAR_LENGTH);
 
           const absorbtion = this.stats.absorbtion || 0;
           if (absorbtion > 0) {
-            const absorbWidth = Math.min(absorbtion / maxHealth, 1) * 100;
-            const absorbX = this.renderPosition.x - 50;
-            const absorbY = this.renderPosition.y + 46 + guildOffset + uiOffset;
+            const absorbWidth = Math.min(absorbtion / maxHealth, 1) * BAR_LENGTH;
+            const absorbX = this.renderPosition.x - BAR_LENGTH / 2;
+            const absorbY = barsY;
             context.save();
             context.shadowColor = "rgba(180, 220, 255, 0.7)";
             context.shadowBlur = 5;
             context.fillStyle = "rgba(180, 220, 255, 0.4)";
-            context.fillRect(absorbX, absorbY, absorbWidth, 3);
+            fillBar(context, absorbX, absorbY, absorbWidth);
             context.shadowColor = "rgba(200, 230, 255, 0.95)";
             context.shadowBlur = 7;
             context.fillStyle = "rgba(210, 235, 255, 0.6)";
@@ -764,21 +634,15 @@ async function createPlayer(data: any) {
 
         if (showBars) {
         context.fillStyle = "rgba(0, 0, 0, 0.8)";
-        context.fillRect(this.renderPosition.x - 50, this.renderPosition.y + 51 + guildOffset + uiOffset, 100, 3);
+        fillBar(context, this.renderPosition.x - BAR_LENGTH / 2, barsY + 5, BAR_LENGTH);
         context.fillStyle = "#469CD9";
         const maxStamina = this.stats.total_max_stamina || this.stats.max_stamina;
-        context.fillRect(
-          this.renderPosition.x - 50,
-            this.renderPosition.y + 51 + guildOffset + uiOffset,
-            (this.stats.stamina / maxStamina) * 100,
-            3
-          );
+        fillBar(context, this.renderPosition.x - BAR_LENGTH / 2, barsY + 5, (this.stats.stamina / maxStamina) * BAR_LENGTH);
         }
 
         if (showBars) {
-          plateLeft = Math.max(plateLeft, 50);
-          plateRight = Math.max(plateRight, 50);
-          plateBottom = Math.max(plateBottom, 54 + guildOffset + uiOffset);
+          plateLeft = Math.max(plateLeft, BAR_LENGTH / 2);
+          plateRight = Math.max(plateRight, BAR_LENGTH / 2);
         }
       }
 

@@ -19,6 +19,8 @@ interface Portal {
   layer?: string | null;
   /** Set on a return portal: the teleport it leads back to, or (a dungeon portal) the entrance portal of the dungeon whose exit it is. It follows that portal and is not edited on its own. */
   returnOf?: { map: string; name: string } | null;
+  /** A way out of the dungeon on this map that opens in a copy when its last boss dies. */
+  whenCleared?: boolean;
 }
 interface Draft extends Portal {
   destination: "none" | "teleport";
@@ -270,7 +272,7 @@ export class PortalPart extends ToolPartBase<EditorShell> implements ToolPart {
     if (p.returnOf) return p.kind === "dungeon" ? `Exit of the dungeon behind ${p.returnOf.name} on ${p.returnOf.map}` : `Return of ${p.returnOf.name} on ${p.returnOf.map}`;
     const teleport = "destination" in p ? p.destination === "teleport" : p.kind === "teleport";
     if (teleport) return p.target?.map ? `Teleport to ${p.target.map} at ${p.target.x ?? "?"}, ${p.target.y ?? "?"}` : "Teleport, no place picked";
-    if (p.dungeonId === null) return "Dungeon portal, not linked";
+    if (p.dungeonId === null) return p.whenCleared ? "Way out, opens when the dungeon is cleared" : "Dungeon portal, not linked";
     return `Into ${this.data.dungeons[String(p.dungeonId)] ?? `dungeon #${p.dungeonId}`}`;
   }
 
@@ -298,6 +300,8 @@ export class PortalPart extends ToolPartBase<EditorShell> implements ToolPart {
     } else if (d.dungeonId !== null) {
       lines.push(`${name} leads into ${this.data.dungeons[String(d.dungeonId)] ?? `dungeon #${d.dungeonId}`}. Each party gets its own copy.`);
       lines.push("The dungeon's map has an exit portal just behind where players arrive in a copy, made, moved and deleted with the portals that lead into it.");
+    } else if (d.whenCleared) {
+      lines.push(`${name} is a way out of the dungeon on ${this.home}. In a copy it is not there until the last boss dies; then it opens and takes players back out to where they came in. On this map itself it leads nowhere.`);
     } else {
       lines.push(`${name} leads nowhere yet. Pick it as a dungeon's entrance portal on the Dungeons tab.`);
     }
@@ -325,6 +329,7 @@ export class PortalPart extends ToolPartBase<EditorShell> implements ToolPart {
       const tags = [];
       if (p.returnOf) tags.push(tag(p.kind === "dungeon" ? "Exit" : "Return", "muted"));
       else if (p.kind === "teleport") tags.push(tag("Teleport", "muted"));
+      else if (p.whenCleared) tags.push(tag("When cleared", "muted"));
       if (!p.mirror) tags.push(tag("No mirror", "muted"));
       rows.push({
         id: p.name, name: p.name, note: this.leadsTo(p), selected: p.name === this.original,
@@ -422,6 +427,9 @@ export class PortalPart extends ToolPartBase<EditorShell> implements ToolPart {
         ? "One way to a place on a live map. No copy is opened."
         : d.dungeonId !== null ? `Leads into ${this.data.dungeons[String(d.dungeonId)] ?? `dungeon #${d.dungeonId}`}, as linked on the Dungeons tab.` : "Leads into the dungeon that picks it as its entrance portal on the Dungeons tab.",
     }, "destination"));
+    if (d.destination === "none" && d.dungeonId === null) {
+      where.appendChild(this.field({ key: "whenCleared", label: "Opens when the dungeon is cleared", type: "switch", wide: true, hint: "On: a way out of the dungeon on this map. In a copy it appears when the last boss dies." }, "whenCleared"));
+    }
     if (d.destination === "teleport") {
       const to = this.mapOf(d.target.map);
       where.appendChild(this.field({ key: "map", label: "Map", type: "asset", noIcons: true, fallback: "map", wide: true, rerender: true, assets: () => this.mapOptions(), hint: to ? `${to.widthPx} × ${to.heightPx} pixels.` : "The map it leads to." }, "target.map", d.target));
@@ -560,7 +568,7 @@ export class PortalPart extends ToolPartBase<EditorShell> implements ToolPart {
     this.beginRequest("save", "PORTAL_EDITOR_SAVE", {
       original: this.original, map: this.home, name: String(d.name ?? "").trim(), mirror: d.mirror, destination: d.destination,
       target: d.destination === "teleport" ? { ...d.target } : null,
-      position: { ...d.position }, size: { ...d.size },
+      position: { ...d.position }, size: { ...d.size }, whenCleared: d.destination === "none" && d.dungeonId === null && d.whenCleared === true,
     }, String(d.name ?? ""));
   }
 

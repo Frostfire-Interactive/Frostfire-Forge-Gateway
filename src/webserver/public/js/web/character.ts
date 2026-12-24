@@ -56,6 +56,7 @@ const STAT_LABELS: [string, string, string][] = [
     ['max_health', 'Health', ''],
     ['max_stamina', 'Stamina', ''],
     ['stat_damage', 'Damage', ''],
+    ['stat_healing', 'Healing', ''],
     ['stat_armor', 'Armor', ''],
     ['stat_critical_chance', 'Critical chance', '%'],
     ['stat_critical_damage', 'Critical damage', '%'],

@@ -1,5 +1,6 @@
 import { sendRequest } from "./socket.js";
 import { config } from "../web/global.js";
+import { FADE_IN } from "./particlelife.js";
 
 interface Particle {
   name: string;
@@ -237,6 +238,11 @@ class ParticleEditor {
       scale: 1,
       image: null,
       blend: 'light',
+      color_end: null,
+      size_end: 0,
+      flicker: 0,
+      ground_light: 0,
+      fade_in: FADE_IN,
     };
 
     sendRequest({

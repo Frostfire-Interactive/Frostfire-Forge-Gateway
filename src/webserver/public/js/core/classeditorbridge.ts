@@ -15,6 +15,7 @@ interface CharacterClass {
   max_health: number | null;
   max_stamina: number | null;
   stat_damage: number | null;
+  stat_healing: number | null;
   stat_armor: number | null;
   stat_critical_chance: number | null;
   stat_critical_damage: number | null;
@@ -24,7 +25,7 @@ interface CharacterClass {
 }
 
 /** The base stats, in the order the form shows them, and what each is counted in. */
-const STAT_KEYS = ["max_health", "max_stamina", "stat_damage", "stat_armor", "stat_critical_chance", "stat_critical_damage", "stat_avoidance"] as const;
+const STAT_KEYS = ["max_health", "max_stamina", "stat_damage", "stat_healing", "stat_armor", "stat_critical_chance", "stat_critical_damage", "stat_avoidance"] as const;
 const PERCENT = new Set(["stat_critical_chance", "stat_critical_damage", "stat_avoidance"]);
 
 /** The record split as the other editors split theirs (the spell and item editors): what it is, its numbers, its list. */
@@ -271,7 +272,7 @@ class ClassEditorBridge {
     const first = this.data.spells[0]?.name;
     return {
       id: null, name: "New class", description: "",
-      max_health: 100, max_stamina: 100, stat_damage: 0, stat_armor: 0, stat_critical_chance: 10, stat_critical_damage: 10, stat_avoidance: 0,
+      max_health: 100, max_stamina: 100, stat_damage: 0, stat_healing: 0, stat_armor: 0, stat_critical_chance: 10, stat_critical_damage: 10, stat_avoidance: 0,
       spells: first ? [{ spell: first, level: 1 }] : [],
       items: [],
     };
@@ -293,7 +294,7 @@ class ClassEditorBridge {
   private summary(): string[] {
     const d = this.draft!;
     const lines = [
-      `A new ${String(d.name || "character").trim()} starts at level 1 with ${d.max_health ?? 0} health and ${d.max_stamina ?? 0} stamina, ${d.stat_damage ?? 0} damage and ${d.stat_armor ?? 0} armor.`,
+      `A new ${String(d.name || "character").trim()} starts at level 1 with ${d.max_health ?? 0} health and ${d.max_stamina ?? 0} stamina, ${d.stat_damage ?? 0} damage, ${d.stat_healing ?? 0} healing and ${d.stat_armor ?? 0} armor.`,
       `Critical hits: ${d.stat_critical_chance ?? 0}% of hits, for ${d.stat_critical_damage ?? 0}% more damage. Avoids ${d.stat_avoidance ?? 0}% of hits.`,
     ];
     if (d.spells.length === 0) lines.push("Learns no spells.");

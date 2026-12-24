@@ -67,6 +67,7 @@ What a new character of the class starts with at level 1. These are starting val
 | Health | 1 to 100000 | Starting health and maximum health |
 | Stamina | 0 to 100000 | Starting stamina and maximum stamina |
 | Damage | 0 to 10000 | Added to every hit and every damaging spell |
+| Healing | 0 to 10000 | Added to every healing spell. Damage adds nothing to heals. |
 | Armor | 0 to 10000 | Taken away from the damage the character is dealt |
 | Critical chance | 0 to 100 | Percent of hits that are critical |
 | Critical damage | 0 to 1000 | Percent added to the damage of a critical hit |

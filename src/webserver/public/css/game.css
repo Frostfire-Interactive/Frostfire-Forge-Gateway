@@ -93,23 +93,6 @@ body {
     padding-right: env(safe-area-inset-right, 0px);
 }
 
-#fps-counter {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 999;
-  color: #fff;
-  -webkit-text-stroke-width: 0.2px;
-  -webkit-text-stroke-color: #ffffff;
-  text-shadow: 0 0 5px #000000;
-  font-weight: lighter;
-  font-size: 0.8em;
-  padding: 0;
-  pointer-events: none;
-
-  display: none;
-}
-
 #container {
   position: fixed;
   top: 0;
@@ -150,8 +133,8 @@ body {
 }
 
 /*
- * The world's debug drawing (the debug menu's overlays, the NPC editor's sound circles and hidden NPCs, the tile
- * editor's warps and graveyards), over every layer of the world: roofs and treetops, lights, the day and night
+ * The world's debug drawing (the map editor's grid, marked tiles, warps and graveyards, the NPC editor's sound circles
+ * and hidden NPCs), over every layer of the world: roofs and treetops, lights, the day and night
  * overlays and the weather. Under the interface. USER REQUEST 2026-10-16: "all debug UI should be on the very top layer".
  */
 #debug-layer {
@@ -213,6 +196,19 @@ body {
   pointer-events: none;
 }
 
+/* The FPS counter (F2, fpscounter.ts). */
+#fps-counter {
+  display: none;
+  position: fixed;
+  top: 2px;
+  left: 4px;
+  z-index: 999;
+  color: #fff;
+  font-size: 0.8em;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+  pointer-events: none;
+}
+
 /*
  * The UI drawn at one size for the size of the game window (--ui-scale, js/core/uiscale.ts: 1 at 1920 x 1080 and on
  * a touch screen). Zoomed at its roots: the HUD and the windows inside #overlay, and the menus, popups and tooltip
@@ -225,7 +221,9 @@ body > #loading-screen,
 body > #fps-counter,
 body > #item-tooltip,
 body > #game-notifications,
+body > #loot-list,
 body > #zone-banner,
+body > #boss-warning,
 body > #achievement-popup,
 body > #creature-loot-popup,
 body > #vendor-window,
@@ -276,7 +274,6 @@ body:has(> #staff-toolbar) {
 #castbar-active-clone,
 #stat-screen,
 #full-map,
-#debug-container,
 #network-container,
 #server-time-container,
 #party-container,
@@ -2186,7 +2183,8 @@ html:not(.ui-scaled) #loading-screen > * {
   position: fixed;
   top: 25px;
   right: 255px;
-  z-index: 101;
+  /* Over the minimap, whose square box reaches past its round frame and took the mouse from most of the first icon. */
+  z-index: 102;
   display: flex;
   flex-direction: row-reverse;
   gap: 4px;
@@ -2310,208 +2308,175 @@ html:not(.ui-scaled) #loading-screen > * {
   line-height: 1.1;
 }
 
-/* The debug overlay (F2) and the network overlay (F3, netmenu.ts), drawn as the professions window (professions.ts):
-   the book behind it, a title, and its readings and switches in dark boxes, two to a row, so the book keeps its shape. */
-.debug-window {
+/* The network window (F3, netmenu.ts): a book as the quest log, its frame, title and diamond line, small headings
+   (.ql-heading) and ink. Over the other books and the tracked quests. */
+#network-container {
   display: none;
   position: fixed;
-  z-index: 101;
+  z-index: 1003;
+  /* below the player's own frame */
+  top: 132px;
+  left: 10px;
   box-sizing: border-box;
-  max-width: calc(100vw - 16px);
-  padding: 30px 28px 24px;
-  background: url("../img/ui/ui-book.png") no-repeat;
-  background-size: 100% 100%;
-  border-radius: 6px;
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.6);
+  width: 640px;
+  max-width: calc(100vw - 20px);
+  padding: 0 6px 2px;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+  color: #2a1c10;
   font-family: 'Comic Relief', sans-serif;
   font-size: 13px;
-  color: #FFF1DA;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  text-shadow: none;
   user-select: none;
 }
 
-.debug-window h2 {
-  margin: 0 0 10px;
-  font-family: 'Comic Relief';
-  font-size: 1.4em;
-  font-weight: 600;
-  text-align: center;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
-}
-
-.debug-window .debug-pages {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
-}
-
-.debug-window .debug-box {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  padding: 8px 10px;
-  border: 2px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
-  background: rgba(0, 0, 0, 0.25);
-}
-
-.debug-window .debug-heading {
-  color: #ffd98a;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.debug-window .debug-heading:not(:first-child) {
-  margin-top: 6px;
-}
-
-/* A reading or a switch: its name on the left, its value or box on the right. */
-.debug-window .debug-row,
-.debug-window .debug-toggle,
-.debug-window .debug-slider {
+#network-head {
+  position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 22px;
-  line-height: 20px;
+  justify-content: center;
+  height: 40px;
+  margin-bottom: 14px;
 }
 
-.debug-window .debug-value {
+#network-head::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -5px;
+  height: 11px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+
+#network-title {
+  font-size: 19px;
+  font-weight: 700;
+  color: #3d2b12;
+  letter-spacing: 0.5px;
+}
+
+#network-online {
+  position: absolute;
+  /* clear of the X in the corner */
+  right: 32px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #7a5c2e;
+}
+
+#network-pages {
+  display: flex;
+}
+
+#network-traffic,
+#network-connection {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+#network-traffic {
+  flex-grow: 1.25;
+  padding-right: 14px;
+  border-right: 2px solid rgba(139, 112, 48, 0.45);
+  box-shadow: 1px 0 0 rgba(255, 241, 218, 0.35);
+}
+
+#network-connection {
+  padding-left: 16px;
+}
+
+/* A reading: its name, then its value, or one for each way. */
+#network-container .net-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 24px;
+}
+
+#network-container .net-row > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+#network-container .net-value {
+  color: #5a4318;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: right;
   white-space: nowrap;
 }
 
-.debug-window label {
-  margin: 0;
-  padding: 0;
-  cursor: pointer;
-  white-space: nowrap;
+#network-traffic :is(.net-value, .net-key) {
+  flex: 0 0 74px;
+  text-align: right;
 }
 
-.debug-window input[type="checkbox"] {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  padding: 0;
-  flex-shrink: 0;
-  cursor: pointer;
-  accent-color: #6b8a6b;
+/* The two ways, each with the graph's ink. */
+#network-container .net-key {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#network-container .net-key::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+#network-container .net-in {
+  color: #a35400;
+}
+
+#network-container .net-out {
+  color: #2c5f7c;
+}
+
+/* As the search boxes: light parchment in a soft ink rim. */
+#network-container .net-graph-box {
+  position: relative;
+  border: 1px solid rgba(61, 43, 18, 0.4);
   border-radius: 3px;
-  -webkit-box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.6);
-  box-shadow: 1px 2px 3px rgba(0, 0, 0, 0.6);
-}
-
-#debug-container #cluster-nodes-text {
-  font-size: 12px;
-  line-height: 18px;
-  overflow-wrap: anywhere;
-}
-
-#debug-container #cluster-nodes-text:empty {
-  display: none;
-}
-
-#debug-container #timelapse-toggle {
-  display: flex;
-  justify-content: center;
-  margin-top: 6px;
-}
-
-/* The debug overlay: below the minimap (top 25px, 273px tall), with a gap. */
-#debug-container {
-  width: 480px;
-  top: 310px;
-  right: calc(10px + var(--staff-bar) / var(--ui-scale, 1));
-}
-
-/* The network overlay: on the left, below the FPS readout, wide enough for its graph and table. */
-#network-container {
-  width: 620px;
-  top: 30px;
-  left: 10px;
-}
-
-/* A box the width of the window. */
-.debug-window .debug-wide {
-  grid-column: 1 / -1;
-}
-
-.debug-window .debug-legend {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-}
-
-.debug-window .debug-legend span {
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.debug-window .net-in {
-  color: #ffd98a;
-}
-
-.debug-window .net-out {
-  color: #a9e89f;
+  background: rgba(255, 241, 218, 0.5);
 }
 
 #net-graph {
   display: block;
   width: 100%;
-  height: 120px;
+  height: 110px;
 }
 
-body.timelapse-active .ui-hidden-in-timelapse {
-  display: none !important;
+#net-graph-top {
+  position: absolute;
+  top: 2px;
+  left: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #7a5c2e;
 }
 
-#time-override-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: 1 1 auto;
-  min-width: 0;
-  width: 100px;
-  height: 3px;
-  margin: 0;
-  padding: 0;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #5a7a5a 0%, #6b8a6b 100%);
-  -webkit-box-shadow: none;
-  box-shadow: none;
-  outline: none;
-  cursor: pointer;
-}
+@media (max-width: 560px) {
+  #network-pages {
+    flex-direction: column;
+  }
 
-#time-override-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #6b8a6b 0%, #5a7a5a 100%);
-  border: 2px solid #4a6a4a;
-  -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-  cursor: pointer;
-}
+  #network-traffic {
+    padding-right: 0;
+    border-right: 0;
+    box-shadow: none;
+  }
 
-#time-override-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: linear-gradient(180deg, #6b8a6b 0%, #5a7a5a 100%);
-  border: 2px solid #4a6a4a;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4);
-  cursor: pointer;
-}
-
-#time-override-label {
-  min-width: 38px;
-  text-align: right;
+  #network-connection {
+    padding-left: 0;
+  }
 }
 
 #options-menu-container {
@@ -3021,6 +2986,7 @@ body.timelapse-active .ui-hidden-in-timelapse {
 #stats-screen-health-label,
 #stats-screen-mana-label,
 #stats-screen-damage-label,
+#stats-screen-healing-label,
 #stats-screen-armor-label,
 #stats-screen-crit-chance-label,
 #stats-screen-crit-damage-label,
@@ -3166,6 +3132,166 @@ body.timelapse-active .ui-hidden-in-timelapse {
   width: min(560px, calc(100vw - 40px));
   /* Only the notifications themselves take clicks: the game under the gaps stays reachable. */
   pointer-events: none;
+}
+
+/* What the player just got (js/core/lootlist.ts): rows beside the character, between two thin lines, each a strip in its
+   quality's color that runs out to nothing. No box behind them, and clicks go through to the game. */
+#loot-list {
+  --loot-line: rgba(255, 226, 168, 0.75);
+  position: fixed;
+  left: calc(50% + 150px);
+  bottom: 30%;
+  z-index: 900;
+  width: 270px;
+  max-width: calc(50vw - 160px);
+  pointer-events: none;
+  font-family: 'Comic Relief';
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+#loot-list.shown {
+  opacity: 1;
+}
+
+.loot-list-top,
+.loot-list-bottom {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--loot-line) 14%, var(--loot-line) 55%, transparent);
+}
+
+.loot-list-top {
+  position: relative;
+  margin-bottom: 10px;
+}
+
+/* The game's own coin on the line, at its left as the icons stand. */
+.loot-list-top span {
+  position: absolute;
+  left: 23px;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  background: url("../img/ui/ui-gold-currency.png") center / contain no-repeat;
+  image-rendering: pixelated;
+}
+
+.loot-list-bottom {
+  margin-top: 6px;
+}
+
+.loot-row {
+  --loot-color: 255, 241, 218;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 46px;
+  margin-bottom: 4px;
+  padding: 0 34px 0 4px;
+  overflow: hidden;
+  background: linear-gradient(90deg, rgba(var(--loot-color), 0.42), rgba(var(--loot-color), 0.2) 55%, rgba(var(--loot-color), 0));
+  opacity: 0;
+  transform: translateX(26px);
+  transition: opacity 0.22s ease, transform 0.22s ease, height 0.24s ease, margin 0.24s ease;
+}
+
+.loot-row[data-quality="uncommon"] { --loot-color: 40, 190, 30; }
+.loot-row[data-quality="rare"] { --loot-color: 50, 125, 235; }
+.loot-row[data-quality="epic"] { --loot-color: 160, 70, 235; }
+.loot-row[data-quality="legendary"] { --loot-color: 255, 128, 0; }
+.loot-row[data-quality="money"] { --loot-color: 230, 180, 60; }
+
+.loot-row.in {
+  opacity: 1;
+  transform: none;
+}
+
+.loot-row.leaving {
+  opacity: 0;
+  margin-bottom: 0;
+}
+
+/* More of the same came while it was shown. */
+.loot-row.again {
+  animation: game-notification-again 0.35s ease;
+}
+
+.loot-row .item-frame,
+.loot-row-coin {
+  flex: none;
+}
+
+.loot-row .loot-row-coin {
+  width: 30px;
+  height: 30px;
+  margin: 0 4px;
+  background-size: contain;
+}
+
+.loot-row-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.loot-row-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #FFF1DA;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.95), 0 0 4px rgba(0, 0, 0, 0.6);
+}
+
+.loot-row[data-quality="uncommon"] .loot-row-name { color: #5dff45; }
+.loot-row[data-quality="rare"] .loot-row-name { color: #7db7ff; }
+.loot-row[data-quality="epic"] .loot-row-name { color: #d59bff; }
+.loot-row[data-quality="legendary"] .loot-row-name { color: #ffa445; }
+
+.loot-row-under {
+  font-size: 11px;
+  line-height: 1.2;
+  color: rgba(255, 241, 218, 0.8);
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.loot-row-count {
+  flex: none;
+  font-family: 'Alfa Slab One', sans-serif;
+  font-size: 14px;
+  color: #FFF1DA;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loot-row,
+  .loot-row.again {
+    transition: none;
+    animation: none;
+  }
+}
+
+/* On a touch screen: over the buttons under the right thumb, against the edge. */
+@media (hover: none) and (pointer: coarse) {
+  #loot-list {
+    left: auto;
+    right: 10px;
+    bottom: 46%;
+    width: min(220px, 45vw);
+    max-width: none;
+  }
+
+  .loot-row {
+    height: 40px;
+    padding-right: 12px;
+  }
+
+  .loot-row-name {
+    font-size: 13px;
+  }
 }
 
 /* The logout countdown (logoutcountdown.ts): the game windows' frame, as the notifications, above the middle of the
@@ -4263,8 +4389,10 @@ input[type=range]:disabled {
   z-index: 1003;
   top: 14%;
   left: 50%;
-  width: 440px;
+  width: var(--npc-window-width);
+  height: var(--npc-window-height);
   max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
   box-sizing: border-box;
   transform: translateX(-50%);
   padding: 30px 28px 24px;
@@ -4324,8 +4452,8 @@ input[type=range]:disabled {
   display: flex;
   flex-direction: column;
   gap: 5px;
-  height: 250px;
-  max-height: 50vh;
+  flex: 1 1 0;
+  min-height: 0;
   padding: 6px;
   overflow-y: auto;
   border: 2px solid rgba(255, 255, 255, 0.1);
@@ -4516,17 +4644,15 @@ input[type=range]:disabled {
     top: 6px;
     left: max(8px, env(safe-area-inset-left, 8px));
     transform: none;
+    /* beside the bags, which selling is done from */
+    width: 440px;
+    max-height: calc(100vh - 12px);
     padding: 22px 20px 14px;
     gap: 6px;
   }
 
   #vendor-window h2 {
     margin-bottom: 0;
-  }
-
-  #vendor-window .vendor-list {
-    height: auto;
-    max-height: calc(100vh - 205px);
   }
 }
 
@@ -5826,6 +5952,7 @@ body.cutscene-framed #ghost-layer,
 body.cutscene-framed #game-above,
 body.cutscene-framed #debug-layer,
 body.cutscene-framed #light-dodge,
+body.cutscene-framed #light-lift,
 body.cutscene-framed #light-overlay,
 body.cutscene-framed #castbar-layer,
 body.cutscene-framed #cutscene-layer {
@@ -5837,7 +5964,8 @@ body.cutscene-framed #cutscene-layer {
 /* Light falling on the scene round emissive tiles: a colour-dodge gain over the darkened scene (same z-index as the
    ambience overlay and after it in the page, so it brightens what the ambience darkened), so lit tiles show their own
    texture instead of a coloured haze. */
-#light-dodge {
+#light-dodge,
+#light-lift {
   position: fixed;
   top: 0;
   left: 0;
@@ -6115,6 +6243,7 @@ body.ios-device #stats-screen-level-label,
 body.ios-device #stats-screen-health-label,
 body.ios-device #stats-screen-mana-label,
 body.ios-device #stats-screen-damage-label,
+body.ios-device #stats-screen-healing-label,
 body.ios-device #stats-screen-armor-label,
 body.ios-device #stats-screen-crit-chance-label,
 body.ios-device #stats-screen-crit-damage-label,
@@ -8133,6 +8262,11 @@ body.tiny-landscape #stats-container {
     z-index: 9500 !important;
   }
 
+  /* As tall as the screen lets it be (named twice, as its own rule comes later in the file). */
+  #quest-frame-container.book-panel {
+    max-height: calc((100vh - 52px) / var(--pz, 1));
+  }
+
   #collectables-container,
   #quest-frame-container,
   #quest-log-container,
@@ -8344,12 +8478,6 @@ body.tiny-landscape #stats-container {
 .item-frame[data-quality="epic"]{border-color:rgba(189,52,235,0.6);background:rgba(189,52,235,0.1)}
 .item-frame[data-quality="legendary"]{border-color:transparent;background:rgba(255,128,0,0.12);position:relative;overflow:visible}
 .item-frame[data-quality="legendary"]::before{content:'';position:absolute;inset:-2px;border-radius:6px;padding:2px;background:linear-gradient(135deg,#ff6b6b,#ffb347,#ffe66d,#51cf66,#45b7d1,#9b59b6,#ff6b6b);background-size:300% 300%;animation:rainbow-shift-gradient 4s ease-in-out infinite;pointer-events:none;-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude}
-
-/* A settings button (.pause-button), at the height of a row of the overlay. */
-#timelapse-btn {
-  height: 30px;
-  font-size: 0.9em;
-}
 
 #guild-create-section{display:none}
 
@@ -8907,13 +9035,17 @@ body.ios-device #mobile-chat-peek .message {
 }
 
 /* The quest window (an NPC's quest offer, its progress and turn in, and its gossip, js/core/questframe.ts): one wide
-   page in the quest log's nine-slice frame, as tall as what it says up to a limit, then the words scroll and the
-   buttons stay at the foot. */
+   page in the quest log's nine-slice frame. Every window an NPC opens is the same size, whatever is in it (this one,
+   the vendor's and the trainer's: --npc-window-width and -height): what does not fit scrolls, and the buttons stay at
+   the foot. */
+:root {
+  --npc-window-width: 540px;
+  --npc-window-height: 500px;
+}
 #quest-frame-container {
-  width: 540px;
-  height: auto;
-  min-height: 240px;
-  max-height: min(600px, calc(100vh - 140px));
+  width: var(--npc-window-width);
+  height: var(--npc-window-height);
+  max-height: calc((100vh - 140px) / var(--pz, 1));
   box-sizing: border-box;
   background: none;
   border-style: solid;
@@ -10983,6 +11115,26 @@ body.ios-device #mail-window .mail-postage-amount {
   opacity: 1;
 }
 
+/* What a boss's ability asks of the players while it is cast (js/core/bossareas.ts), under the zone's text. */
+#boss-warning {
+  position: fixed;
+  top: 21%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  pointer-events: none;
+  font-family: 'Alfa Slab One', sans-serif;
+  font-size: clamp(16px, 2vw, 26px);
+  color: #ffb27a;
+  text-align: center;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+#boss-warning.shown {
+  opacity: 1;
+}
+
 /* The crafting window (js/core/crafting.ts): the recipes a station offers, as the vendor window lists its stock. The
    professions window (professions.ts) and the trainer's (trainer.ts) are drawn the same. */
 :is(#craft-window, #professions-window, #trainer-window) {
@@ -11254,7 +11406,16 @@ body.ios-device #mail-window .mail-postage-amount {
 
 /* Wide enough for a level and a skill side by side. */
 #trainer-window {
-  width: 540px;
+  width: var(--npc-window-width);
+  height: var(--npc-window-height);
+  max-height: calc(100vh - 16px);
+}
+
+#trainer-window .craft-list {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  max-height: none;
 }
 
 #trainer-window .profession-mine {
@@ -11515,9 +11676,13 @@ body.ios-device #mail-window .mail-postage-amount {
     gap: 6px;
   }
 
-  :is(#craft-window, #trainer-window) .craft-list {
+  #craft-window .craft-list {
     height: auto;
     max-height: calc(100vh - 150px);
+  }
+
+  #trainer-window {
+    max-height: calc(100vh - 12px);
   }
 
   #professions-window {
@@ -13104,7 +13269,7 @@ body.ios-device #inventory .currency-amount {
   right: 20px;
 }
 /* A frame drawn as a 22 px border (border-image): the X is placed from inside that border already. */
-:is(#quest-log-container, #quest-frame-container, #friends-list-container, #inventory, #spell-book-container, #collectables-container, #professions-window, #achievements-container) > .panel-close:not(#_),
+:is(#quest-log-container, #quest-frame-container, #friends-list-container, #inventory, #spell-book-container, #collectables-container, #professions-window, #achievements-container, #network-container) > .panel-close:not(#_),
 :is(#pause-menu, #options-menu) .pause-header .menu-close-button:not(#_) {
   top: 4px;
   right: 2px;
@@ -13874,7 +14039,7 @@ body.ios-device #inventory .currency-amount {
   align-items: stretch;
   gap: 0;
 }
-:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) {
+:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) {
   width: auto;
   padding: 0;
   border: 0;
@@ -13886,11 +14051,11 @@ body.ios-device #inventory .currency-amount {
   text-align: left;
   text-shadow: none;
 }
-:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::before {
+:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::before {
   content: none;
 }
 /* (the sheet's first rules drew a dashed line with these, placed absolutely: they are laid out with the line here) */
-:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::after {
+:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::after {
   position: static;
   left: auto;
   right: auto;
@@ -13931,6 +14096,8 @@ body.ios-device #inventory .currency-amount {
 #stats-screen-level-label::after {
   content: "Attributes";
   display: block;
+  /* (the sheet's first rules give it none: the rule under the heading ran through its letters) */
+  height: auto;
   order: 2;
   flex: 0 0 100%;
   margin-top: 12px;
@@ -13945,13 +14112,13 @@ body.ios-device #inventory .currency-amount {
 }
 
 /* A stat: the name, the leader filling the room between, the value. */
-:is(#stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) {
+:is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) {
   display: flex;
   flex: none;
   align-items: baseline;
   line-height: 24px;
 }
-:is(#stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::after {
+:is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::after {
   content: "";
   order: 1;
   flex: 1 1 auto;
@@ -13962,7 +14129,7 @@ body.ios-device #inventory .currency-amount {
   margin: 0 4px;
   border-bottom: 1px dotted rgba(139, 112, 48, 0.6);
 }
-#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) .stat-name {
+#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) .stat-name {
   order: 0;
   flex: 0 1 auto;
   min-width: 0;
@@ -13973,7 +14140,7 @@ body.ios-device #inventory .currency-amount {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) .stat-value {
+#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) .stat-value {
   order: 2;
   flex: 0 0 auto;
   /* the soft ink of the windows' notes */
@@ -13986,3 +14153,157 @@ body.ios-device #inventory .currency-amount {
 #stats-screen-damage-label {
   margin-top: 10px;
 }
+
+/* ------------------------------------------------------------------------------------------- the world map (worldmap.ts)
+ * The map fills the screen; over it lie only a scroll, from the chat's own picture, and the action bar's round buttons. */
+#world-map {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  display: none;
+  background: radial-gradient(circle at 50% 50%, #6b6058 0%, #4d443e 60%, #38302b 100%);
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  user-select: none;
+  cursor: grab;
+  touch-action: none;
+}
+
+#world-map.is-sea {
+  background: radial-gradient(circle at 50% 50%, #2f7f97 0%, #215f80 55%, #173f61 100%);
+}
+
+#world-map.is-rock {
+  background: radial-gradient(circle at 50% 50%, #38424f 0%, #2c3541 55%, #222a35 100%);
+}
+
+/* A small map, such as a dungeon: half clear over the game and under the interface, with the game's own mouse and keys. */
+#world-map.is-over {
+  z-index: 60;
+  background: none !important;
+  pointer-events: none;
+}
+
+#world-map.is-over .world-map-shade,
+#world-map.is-over .world-map-scroll,
+#world-map.is-over .world-map-tools {
+  display: none;
+}
+
+/* A touch screen has no wheel and no keys: its buttons stay, in a row at the top. */
+@media (hover: none) and (pointer: coarse) {
+  #world-map.is-over .world-map-tools {
+    display: flex;
+    flex-direction: row;
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: auto;
+  }
+
+  #world-map.is-over .world-map-tools > button:last-child { display: none; }
+}
+
+#world-map > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.world-map-shade {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 50% 50%, transparent 55%, rgba(10, 28, 42, 0.42) 100%);
+  pointer-events: none;
+}
+
+/* The chat's scroll: its rod on top, the parchment under it with the zone and its levels. */
+.world-map-scroll {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  box-sizing: border-box;
+  width: 250px;
+  min-height: 100px;
+  border-style: solid;
+  border-width: 32px 23px 6px 12px;
+  border-image: url("../img/ui/ui-chat-container.png") 48 34 8 18 fill stretch;
+  image-rendering: pixelated;
+  padding: 8px 0 7px 11px;
+  text-align: center;
+  filter: drop-shadow(0 4px 6px rgba(10, 28, 42, 0.45));
+  pointer-events: none;
+}
+
+.world-map-name {
+  font-size: 19px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+}
+
+.world-map-line {
+  font-size: 14px;
+  line-height: 18px;
+  color: #5a3a1c;
+}
+
+.world-map-tools {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.world-map-tools > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: url("../img/ui/ui-action-slot.png") center / contain no-repeat;
+  color: #f3dfae;
+  font: 22px/1 'Comic Relief', sans-serif;
+  filter: drop-shadow(0 3px 4px rgba(10, 28, 42, 0.45));
+  cursor: pointer;
+}
+
+.world-map-tools > button:hover,
+.world-map-tools > button:focus-visible {
+  filter: drop-shadow(0 3px 4px rgba(10, 28, 42, 0.45)) brightness(1.18);
+}
+
+.world-map-tools > button:active {
+  transform: scale(0.94);
+}
+
+.world-map-tools > button.is-on {
+  color: #ffc23d;
+}
+
+@media (max-width: 700px), (max-height: 480px) {
+  .world-map-scroll {
+    top: 8px;
+    left: 8px;
+    width: 196px;
+    min-height: 78px;
+    border-width: 24px 17px 5px 9px;
+    padding: 5px 0 5px 8px;
+  }
+
+  .world-map-name { font-size: 16px; line-height: 20px; }
+  .world-map-line { font-size: 13px; line-height: 16px; }
+  .world-map-tools { top: 8px; right: 8px; }
+  .world-map-tools > button { width: 44px; height: 44px; font-size: 20px; }
+}
+
+/* An admin over a player they can pick up, and carrying one (playerdrag.ts). */
+html.hand-grab, html.hand-grab * { cursor: grab !important; }
+html.hand-grabbing, html.hand-grabbing * { cursor: grabbing !important; }
+html.hand-held, html.hand-held * { cursor: none !important; }

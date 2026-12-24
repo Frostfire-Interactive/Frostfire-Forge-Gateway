@@ -16,7 +16,7 @@
     <link rel="stylesheet" href="./css/game.css" />
   </head>
   <body>
-    <div id="fps-counter" class="ui">0 FPS</div>
+    <div id="fps-counter" class="ui"></div>
     <div id="ambience-overlay" class="ui"></div>
     <div id="ambience-cool-overlay" class="ui"></div>
     <div id="sun-flare" class="ui"><div id="sun-flare-rays"></div></div>
@@ -148,97 +148,37 @@
         <div class="uf-level ui"></div>
         <div class="uf-debuffs ui"></div>
       </div>
-      <!-- The network overlay (F3, js/core/netmenu.ts). -->
-      <div id="network-container" class="debug-window ui">
-        <h2 class="ui">Network</h2>
-        <div class="debug-pages ui">
-          <div class="debug-box ui">
-            <div class="debug-heading ui">Traffic</div>
-            <div class="debug-row ui"><span class="ui">Online</span><span id="onlinecount" class="debug-value ui">0</span></div>
-            <div class="debug-row ui"><span class="ui">Packets in / s</span><span id="net-in-rate" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Packets out / s</span><span id="net-out-rate" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Data in / s</span><span id="net-in-bytes" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Data out / s</span><span id="net-out-bytes" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Average size in / out</span><span id="net-avg-size" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Received as datagrams</span><span id="net-datagram-share" class="debug-value ui">-</span></div>
+      <!-- The network window (F3, js/core/netmenu.ts), a book as the quest log: what goes in and out on the left page,
+           the connection on the right, and the last minute's packets under both. -->
+      <div id="network-container" class="ui">
+        <div id="network-head" class="ui">
+          <span id="network-title" class="ui">Network</span>
+          <span id="network-online" class="ui"><span id="onlinecount" class="ui">0</span> online</span>
+        </div>
+        <div id="network-pages" class="ui">
+          <div id="network-traffic" class="ui">
+            <div class="ql-heading ui">Traffic</div>
+            <div class="net-row net-columns ui"><span class="ui"></span><span class="net-key net-in ui">In</span><span class="net-key net-out ui">Out</span></div>
+            <div class="net-row ui"><span class="ui">Packets a second</span><span id="net-in-rate" class="net-value ui">-</span><span id="net-out-rate" class="net-value ui">-</span></div>
+            <div class="net-row ui"><span class="ui">Data a second</span><span id="net-in-bytes" class="net-value ui">-</span><span id="net-out-bytes" class="net-value ui">-</span></div>
+            <div class="net-row ui"><span class="ui">Average packet</span><span id="net-in-size" class="net-value ui">-</span><span id="net-out-size" class="net-value ui">-</span></div>
+            <div class="net-row ui"><span class="ui">Packets in all</span><span id="net-in-count" class="net-value ui">-</span><span id="net-out-count" class="net-value ui">-</span></div>
+            <div class="net-row ui"><span class="ui">Data in all</span><span id="net-in-total" class="net-value ui">-</span><span id="net-out-total" class="net-value ui">-</span></div>
           </div>
-          <div class="debug-box ui">
-            <div class="debug-heading ui">Connection</div>
-            <div class="debug-row ui"><span class="ui">Round trip</span><span id="net-rtt" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Lowest round trip</span><span id="net-min-rtt" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Jitter</span><span id="net-jitter" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Pings unanswered</span><span id="net-loss" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Received in all</span><span id="net-total-in" class="debug-value ui">-</span></div>
-            <div class="debug-row ui"><span class="ui">Sent in all</span><span id="net-total-out" class="debug-value ui">-</span></div>
-          </div>
-          <div class="debug-box debug-wide ui">
-            <div class="debug-heading debug-legend ui">Packets per second, last minute<span class="ui"><span class="net-in ui">In</span> / <span class="net-out ui">Out</span> <span id="net-graph-top" class="ui"></span></span></div>
-            <canvas id="net-graph" class="ui"></canvas>
+          <div id="network-connection" class="ui">
+            <div class="ql-heading ui">Connection</div>
+            <div class="net-row ui"><span class="ui">Round trip</span><span id="net-rtt" class="net-value ui">-</span></div>
+            <div class="net-row ui"><span class="ui">Lowest round trip</span><span id="net-min-rtt" class="net-value ui">-</span></div>
+            <div class="net-row ui"><span class="ui">Jitter</span><span id="net-jitter" class="net-value ui">-</span></div>
+            <div class="net-row ui"><span class="ui">Pings unanswered</span><span id="net-loss" class="net-value ui">-</span></div>
+            <div class="net-row ui"><span class="ui">Received as datagrams</span><span id="net-datagram-share" class="net-value ui">-</span></div>
           </div>
         </div>
-      </div>
-      <div id="debug-container" class="debug-window ui">
-        <h2 class="ui">Debug</h2>
-        <div class="debug-pages ui">
-          <div class="debug-box ui">
-            <div class="debug-heading ui">World</div>
-            <div class="debug-row ui"><span class="ui">Position</span><span id="position" class="debug-value ui">0, 0</span></div>
-            <div class="debug-row ui"><span class="ui">Loaded chunks</span><span id="loaded-chunks" class="debug-value ui">0</span></div>
-          </div>
-          <div class="debug-box ui">
-            <div class="debug-heading ui">Overlays</div>
-            <div id="collision-debug-toggle" class="debug-toggle ui">
-              <label for="collision-debug-checkbox" class="ui">Collision debug</label>
-              <input type="checkbox" id="collision-debug-checkbox" class="ui">
-            </div>
-            <div id="collision-tiles-debug-toggle" class="debug-toggle ui">
-              <label for="collision-tiles-debug-checkbox" class="ui">Collision tiles</label>
-              <input type="checkbox" id="collision-tiles-debug-checkbox" class="ui">
-            </div>
-            <div id="chunk-outline-debug-toggle" class="debug-toggle ui">
-              <label for="chunk-outline-debug-checkbox" class="ui">Chunk outlines</label>
-              <input type="checkbox" id="chunk-outline-debug-checkbox" class="ui">
-            </div>
-            <div id="nopvp-debug-toggle" class="debug-toggle ui">
-              <label for="nopvp-debug-checkbox" class="ui">No-PVP zones</label>
-              <input type="checkbox" id="nopvp-debug-checkbox" class="ui">
-            </div>
-            <div id="show-grid-toggle" class="debug-toggle ui">
-              <label for="show-grid-checkbox" class="ui">Show grid</label>
-              <input type="checkbox" id="show-grid-checkbox" class="ui">
-            </div>
-            <div id="wireframe-debug-toggle" class="debug-toggle ui">
-              <label for="wireframe-debug-checkbox" class="ui">Wireframe mode</label>
-              <input type="checkbox" id="wireframe-debug-checkbox" class="ui">
-            </div>
-            <div id="shadow-edges-debug-toggle" class="debug-toggle ui">
-              <label for="shadow-edges-debug-checkbox" class="ui">Shadow edges</label>
-              <input type="checkbox" id="shadow-edges-debug-checkbox" class="ui">
-            </div>
-          </div>
-          <div class="debug-box ui">
-            <div class="debug-heading ui">Cluster</div>
-            <div id="cluster-nodes-debug-toggle" class="debug-toggle ui">
-              <label for="cluster-nodes-debug-checkbox" class="ui">Cluster nodes</label>
-              <input type="checkbox" id="cluster-nodes-debug-checkbox" class="ui">
-            </div>
-            <div id="cluster-nodes-text" class="ui"></div>
-          </div>
-          <div class="debug-box ui">
-            <div class="debug-heading ui">Time of day</div>
-            <div id="time-override-container" class="ui">
-              <div class="debug-toggle ui">
-                <label for="time-override-checkbox" class="ui">Time override</label>
-                <input type="checkbox" id="time-override-checkbox" class="ui">
-              </div>
-              <div class="debug-slider ui">
-                <input type="range" id="time-override-slider" class="ui" min="0" max="23.983" value="12" step="0.0167">
-                <span id="time-override-label" class="debug-value ui">12:00</span>
-              </div>
-            </div>
-            <div id="timelapse-toggle" class="ui">
-              <button type="button" id="timelapse-btn" class="pause-button ui">Timelapse</button>
-            </div>
+        <div id="network-history" class="ui">
+          <div class="ql-heading ui">Packets a second, last minute</div>
+          <div class="net-graph-box ui">
+            <canvas id="net-graph" class="ui"></canvas>
+            <span id="net-graph-top" class="ui"></span>
           </div>
         </div>
       </div>
@@ -308,6 +248,7 @@
         <div id="stats-screen-player-info" class="ui">
           <label id="stats-screen-level-label" class="ui">Level:</label>
           <label id="stats-screen-damage-label" class="ui">Damage:</label>
+          <label id="stats-screen-healing-label" class="ui">Healing:</label>
           <label id="stats-screen-armor-label" class="ui">Armor:</label>
           <label id="stats-screen-crit-chance-label" class="ui">Critical Chance:</label>
           <label id="stats-screen-crit-damage-label" class="ui">Critical Damage:</label>
@@ -641,6 +582,7 @@
     <canvas id="ghost-layer"></canvas>
     <canvas id="game-above"></canvas>
     <canvas id="light-dodge"></canvas>
+    <canvas id="light-lift"></canvas>
     <canvas id="light-overlay"></canvas>
     <canvas id="castbar-layer"></canvas>
     <canvas id="weather"></canvas>

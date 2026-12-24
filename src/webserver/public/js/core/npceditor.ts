@@ -203,7 +203,14 @@ class NpcEditor {
     document.removeEventListener("keydown", this.boundKeyDown);
   }
 
+  /** The map the NPCs are on, with its zones: the editor groups its list by them. */
+  private place(): any {
+    const map: any = (window as any).mapData;
+    return map ? { map: String(map.name ?? "").replace(".json", ""), name: map.title || undefined, tile: [map.tilewidth || 16, map.tileheight || 16], zones: Array.isArray(map.zones) ? map.zones : [] } : null;
+  }
+
   private sendToEditor(msg: any) {
+    if (msg.type === "init" || msg.type === "npcListUpdate") msg = { ...msg, place: this.place() };
     if (this.bridgeReady && this.editorWindow) {
       this.editorWindow.postMessage(msg, '*');
     } else {
@@ -275,7 +282,7 @@ class NpcEditor {
             for (const key of SOUND_KEYS) if (msg.npc[key] !== undefined) liveNpc[key] = msg.npc[key];
             // A path being made is walked at once, from its start.
             if (msg.npc.walk !== undefined && JSON.stringify(msg.npc.walk) !== JSON.stringify(liveNpc.walk ?? null)) {
-              liveNpc.walk = walkOf(msg.npc.walk);
+              liveNpc.walk = walkOf(msg.npc.walk, msg.npc.map);
               liveNpc.walkAnchor = null;
             }
             if (msg.npc.position) {
@@ -305,7 +312,7 @@ class NpcEditor {
         break;
       case 'addWalkPoint': {
         const me: any = Array.from(cache.players as Iterable<any>).find((p) => p.id === (window as any).cachedPlayerId);
-        if (me?.position) this.sendToEditor({ type: 'walkPoint', x: Math.round(me.position.x), y: Math.round(me.position.y) });
+        if (me?.position) this.sendToEditor({ type: 'walkPoint', to: msg.to, face: String(me.position.direction ?? me.direction ?? ''), x: Math.round(me.position.x), y: Math.round(me.position.y), map: String((window as any).mapData?.name ?? '').replace('.json', '') });
         break;
       }
       case 'createNpc':
@@ -418,6 +425,7 @@ class NpcEditor {
 
   private findNpcAtWorld(wx: number, wy: number): { live: any; data: any } | null {
     for (const liveNpc of cache.npcs) {
+      if (liveNpc.away) continue;
       const nx = liveNpc.position?.x ?? 0;
       const ny = liveNpc.position?.y ?? 0;
 

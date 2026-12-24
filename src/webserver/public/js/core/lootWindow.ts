@@ -65,7 +65,7 @@ export function showLootChestPopup(chestId: string, items: any[]): void {
       count.textContent = `x${quantity}`;
       row.appendChild(count);
     }
-    setupItemTooltip(row, () => ({ ...((window as any).itemsByName?.get?.(name) ?? {}), name, quality, iconUrl: item.iconUrl }));
+    setupItemTooltip(row, () => ({ ...(item.item ?? (window as any).itemsByName?.get?.(name) ?? {}), name, quality, iconUrl: item.iconUrl }));
     list.appendChild(row);
   }
 

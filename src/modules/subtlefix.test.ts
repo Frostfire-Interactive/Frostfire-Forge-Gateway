@@ -1,4 +1,4 @@
-import { expect, test, mock } from "bun:test";
+import { expect, test } from "bun:test";
 import { sampleTime, pushSample, pushPredicted, pushEcho, getLateness, interpolationDelay, renderTime, lastRenderTime, renderHeadroom, getClockOffset, positionAt, seedSamples, needsPositionSample, resetMovementClock, resetClockEpoch, setServerTickRate } from "../webserver/public/js/core/movementsmoothing";
 import { advanceSelf, gapDirection, applyEase, startEase, gapSampleTime, gapStepMs, stepWalkMs, planHandoffDone, hasAnchor, HandoffSettle, HandoffPace, planPaceArm, planStopPace, HANDOFF_PACE_RAMP_PER_MS, HANDOFF_PACE_LEAD_PX, HANDOFF_PACE_WINDOW_MS, HANDOFF_PACE_STALL_MS, HANDOFF_PACE_WAIT_MS, KeptWalkDating, keptWalkShift, HANDOFF_SNAP_PX, HANDOFF_KEEP_PX, HANDOFF_KEEP_WALK_PX, HANDOFF_KEEP_LEAD_MS, SETTLE_MS, KEPT_SHIFT_MAX_MS, KEPT_HEADROOM_SLACK_MS, KEPT_LEAD_SHIFT_MAX_MS, KEPT_CATCHUP_SPEED, KEPT_CATCHUP_LEAD_MAX_MS, keptWalkCover, clearHeld, HOLD_MAX_MS, releaseHeld, madeUpPoint, HANDOFF_CATCH_UP_MAX_MS, atMountSpeed } from "../webserver/public/js/core/handoffwalk";
 
@@ -346,64 +346,6 @@ test("a stick held through a gap ends in keep at HANDOFF_DONE, as a held key doe
   // Without the stick in the walk (the bug) the player stands still, far from the node: reseed and a visible slide.
   const stood = walk(gapDirection(new Set<string>(), "").toString());
   expect(planHandoffDone(true, true, stood, server)).toBe("reseed");
-});
-
-// The F2 overlay: the module reads two elements from ui.ts; a fake box and text stand in for them.
-const box = { checked: true, addEventListener() {} };
-const text = { innerText: "" };
-mock.module("../webserver/public/js/core/ui.js", () => ({ clusterNodesDebugCheckbox: box, clusterNodesText: text }));
-mock.module("../webserver/public/js/core/ui.ts", () => ({ clusterNodesDebugCheckbox: box, clusterNodesText: text }));
-
-function fakeCtx() {
-  const fills: number[] = [];
-  const noop = () => {};
-  const ctx: any = new Proxy({}, { get: (_t, k) => (k === "fillRect" ? () => fills.push(1) : k === "createPattern" ? () => null : noop), set: () => true });
-  return { ctx, fills };
-}
-const answerFor = (map: string) => ({
-  cluster: true, self: "node-a", map, blockPx: 100, blocksX: 2, blocksY: 1, nodes: ["node-a", "node-b"], cells: [0, 1], moving: [], here: { bx: 0, by: 0, owner: 0 },
-});
-const view = { left: 0, top: 0, right: 200, bottom: 100 };
-
-test("overlay: pauseClusterRefresh(true) keeps the grid and says switching, pauseClusterRefresh() clears it", async () => {
-  const nodes = await import("../webserver/public/js/core/clusternodes");
-  nodes.applyClusterDebug(answerFor("main.json"));
-  let d = fakeCtx();
-  nodes.drawClusterNodes(d.ctx, view, 1, "main", 200, 100);
-  const drawn = d.fills.length;
-  expect(drawn).toBeGreaterThan(0);
-
-  nodes.pauseClusterRefresh(true);
-  expect(text.innerText).toBe("Cluster: switching node");
-  d = fakeCtx();
-  nodes.drawClusterNodes(d.ctx, view, 1, "main", 200, 100);
-  expect(d.fills.length).toBe(drawn);
-
-  // The next answer replaces the grid and the status.
-  nodes.applyClusterDebug(answerFor("main.json"));
-  expect(text.innerText).toContain("connected to node-a");
-
-  nodes.pauseClusterRefresh();
-  expect(text.innerText).toBe("Cluster: waiting for the server");
-  d = fakeCtx();
-  nodes.drawClusterNodes(d.ctx, view, 1, "main", 200, 100);
-  expect(d.fills.length).toBe(0);
-});
-
-test("overlay: a kept grid is still not drawn on another map, and an answer for another map is skipped", async () => {
-  const nodes = await import("../webserver/public/js/core/clusternodes");
-  nodes.applyClusterDebug(answerFor("main.json"));
-  nodes.pauseClusterRefresh(true);
-  let d = fakeCtx();
-  nodes.drawClusterNodes(d.ctx, view, 1, "cave", 200, 100);
-  expect(d.fills.length).toBe(0);
-  nodes.applyClusterDebug(answerFor("cave.json"));
-  d = fakeCtx();
-  nodes.drawClusterNodes(d.ctx, view, 1, "main", 200, 100);
-  expect(d.fills.length).toBe(0);
-  d = fakeCtx();
-  nodes.drawClusterNodes(d.ctx, view, 1, "cave", 200, 100);
-  expect(d.fills.length).toBeGreaterThan(0);
 });
 
 function clockSwitchRun(skews: number[], reset: boolean, frameMs: number) {
@@ -2205,16 +2147,6 @@ test("renderer.ts and socket.ts call HandoffPace as the tests above drive it (ba
   expect(socket.indexOf("handoffPace.arm(")).toBeGreaterThan(socket.indexOf("self.moveSamples = seedSamples(x, y, performance.now());"));
 });
 
-// S-M3: only a handoff (the player stays on the map) keeps the old node's grid drawn; any other switch clears it.
-test("socket.ts: switchNode keeps the cluster grid only for a handoff", async () => {
-  const src = (await Bun.file(new URL("../webserver/public/js/core/socket.ts", import.meta.url)).text()).split(String.fromCharCode(13)).join("");
-  const from = src.indexOf("async function switchNode(");
-  const body = src.slice(from, src.indexOf("handoffSettle.cancel();", from));
-  expect(body).toContain("const handoff = data?.handoff === true;");
-  expect(body).toContain("pauseClusterRefresh(handoff);");
-  expect(body).not.toContain("pauseClusterRefresh(true)");
-});
-
 // S3-m6: a resume announced with another connection id is a full login: the clock epoch restarts, as for LOAD_MAP.
 test("socket.ts: a resume with another connection id resets the clock epoch before clearing handoffResume", async () => {
   const src = (await Bun.file(new URL("../webserver/public/js/core/socket.ts", import.meta.url)).text()).split(String.fromCharCode(13)).join("");
@@ -2225,11 +2157,4 @@ test("socket.ts: a resume with another connection id resets the clock epoch befo
   const elseBody = rest.slice(elseFrom, rest.indexOf("\n        }", elseFrom));
   expect(elseBody).toContain("if (handoffResume) resetClockEpoch();");
   expect(elseBody.indexOf("resetClockEpoch()")).toBeLessThan(elseBody.indexOf("handoffResume = false;"));
-});
-
-// F-M5 / X2: allowed:false means no player may open the panel, so the overlay does not say "admins only".
-test("clusternodes.ts: the not-allowed text does not claim an admin-only panel", async () => {
-  const src = await Bun.file(new URL("../webserver/public/js/core/clusternodes.ts", import.meta.url)).text();
-  expect(src).toContain('"Cluster: not available"');
-  expect(src).not.toContain("admins only");
 });

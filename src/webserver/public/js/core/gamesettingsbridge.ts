@@ -1,17 +1,19 @@
 import { EditorShell, type ListRow, type RecordState } from "./tooleditor.js";
 import { FieldRenderer, inAnimationsFolder, setFieldError, sheetOptions, type Field } from "./toolfields.js";
-import { button, card, count, el, shown, tag, toast } from "./toolkit.js";
-import { PreviewTracker, patchPlan, patchedInput, metaNote } from "./gamesettingslogic.js";
+import { button, card, count, el, segments, shown, tag, toast } from "./toolkit.js";
+import { keyLevels, PreviewTracker, patchPlan, patchedInput, metaNote, totalsByLevel } from "./gamesettingslogic.js";
 
 interface Setting {
   key: string;
   section: string;
   label: string;
   help: string;
-  kind: "number" | "formula" | "sheet";
+  kind: "number" | "formula" | "sheet" | "text" | "color" | "colors";
   default: number | string;
   /** For "sheet": the sprite sheet slot it is picked from. */
   slot?: string;
+  /** For "text" and "colors": the most characters it holds. */
+  maxLength?: number;
   min?: number;
   max?: number;
   integer?: boolean;
@@ -56,7 +58,9 @@ class GameSettingsBridge {
   private saved: string[] = [];
 
   private previews: Record<string, Preview> = {};
-  private previewBoxes: Record<string, HTMLElement> = {};
+  /** The table of what the open section's formulas give at each level, and whether it shows every level. */
+  private levelsBox: HTMLElement | null = null;
+  private everyLevel = false;
   private previewWraps: Record<string, HTMLElement> = {};
   private previewTimers: Record<string, ReturnType<typeof setTimeout>> = {};
   /** One request in flight per key; answers for text that is no longer the latest are dropped. */
@@ -139,7 +143,7 @@ class GameSettingsBridge {
 
   /** What the field would hold if it were not changed: the value in force. */
   private same(s: Setting, value: unknown): boolean {
-    if (s.kind === "formula" || s.kind === "sheet") return String(value ?? "").trim() === String(s.value);
+    if (s.kind !== "number") return String(value ?? "").trim() === String(s.value);
     return value !== null && value !== undefined && value !== "" && Number(value) === Number(s.value);
   }
 
@@ -182,6 +186,12 @@ class GameSettingsBridge {
       const value = this.draft[s.key];
       if (s.kind === "sheet") {
         if (String(value ?? "").trim().length > SHEET_NAME_MAX) errors[s.key] = `A sprite sheet name is ${SHEET_NAME_MAX} characters at most.`;
+        continue;
+      }
+      if (s.kind === "text" || s.kind === "color" || s.kind === "colors") {
+        const text = String(value ?? "").trim();
+        if (!text && s.kind !== "colors") errors[s.key] = s.kind === "color" ? "Pick a color." : "This cannot be empty.";
+        else if (s.maxLength !== undefined && text.length > s.maxLength) errors[s.key] = `This is ${s.maxLength} characters at most.`;
         continue;
       }
       if (s.kind === "formula") {
@@ -263,13 +273,18 @@ class GameSettingsBridge {
     }
     this.shell.setProblems(this.problemLines(), false);
     const { main } = this.shell.page(`${this.opened}`);
-    this.previewBoxes = {};
+    this.levelsBox = null;
     this.previewWraps = {};
     const settings = this.settingsOf(this.section);
-    const body = card(main, this.section, `${count(settings.length, "setting")}. Changes apply as each setting says.`).body;
-    const grid = el("div", "tl-fields tl-fields-2");
-    body.appendChild(grid);
-    for (const s of settings) grid.appendChild(this.fieldOf(s));
+    const formulas = settings.filter((s) => s.kind === "formula"), plain = settings.filter((s) => s.kind !== "formula");
+    const put = (title: string, lead: string, some: Setting[], columns: string) => {
+      const grid = el("div", columns);
+      card(main, title, lead).body.appendChild(grid);
+      for (const s of some) grid.appendChild(this.fieldOf(s));
+    };
+    if (formulas.length) put("Formulas", "Each is worked out from level, the level of the character.", formulas, "tl-fields");
+    if (plain.length) put(formulas.length ? "Limits" : this.section, `${count(plain.length, "setting")}. Changes apply as each setting says.`, plain, "tl-fields tl-fields-2");
+    if (formulas.length) this.renderLevels(main);
     // A formula is shown at once at the levels it will be used at.
     for (const s of settings) if (s.kind === "formula") this.askPreview(s, false);
   }
@@ -279,15 +294,18 @@ class GameSettingsBridge {
       ? { key: s.key, label: s.label, type: "sheet", slot: s.slot || "other", noIcons: true, hint: s.help }
       : s.kind === "formula"
       ? { key: s.key, label: s.label, type: "text", maxLength: FORMULA_MAX, wide: true, hint: s.help }
+      : s.kind === "color"
+      ? { key: s.key, label: s.label, type: "color", hint: s.help }
+      : s.kind === "colors"
+      ? { key: s.key, label: s.label, type: "textarea", maxLength: s.maxLength, rows: 2, hint: s.help }
+      : s.kind === "text"
+      ? { key: s.key, label: s.label, type: "text", maxLength: s.maxLength, hint: s.help }
       : { key: s.key, label: s.label, type: "number", min: s.min, max: s.key === "maxLevel" ? undefined : s.max, step: s.integer ? 1 : 0.01, hint: s.help };
     const wrap = this.fields.renderField({ ...field, path: s.key }, this.draft, () => this.touched(s, wrap), { error: this.fieldErrors[s.key], disabled: !!this.pending });
     wrap.appendChild(this.metaLine(s));
     if (s.kind === "formula") {
-      const box = el("div");
-      this.previewBoxes[s.key] = box;
       this.previewWraps[s.key] = wrap;
       this.paintPreview(s.key);
-      wrap.appendChild(box);
     }
     return wrap;
   }
@@ -315,8 +333,8 @@ class GameSettingsBridge {
     const wrapOf = (key: string) => document.querySelector<HTMLElement>(`[data-field="${CSS.escape(key)}"]`);
     const wraps = [...keys, ...edited].map(wrapOf);
     if (wraps.some((w) => !w)) return false;
-    // A sprite sheet picker is not a plain input: the form is drawn again to show the new sheet.
-    if (keys.some((key) => this.find(key)?.kind === "sheet")) return false;
+    // A sprite sheet or color picker is not a plain input: the form is drawn again to show the new one.
+    if (keys.some((key) => ["sheet", "color", "colors"].includes(this.find(key)?.kind ?? ""))) return false;
     for (const key of keys) {
       const s = this.find(key);
       const wrap = wrapOf(key);
@@ -398,32 +416,60 @@ class GameSettingsBridge {
     this.paintPreview(key);
   }
 
+  /** Says under a formula what is wrong with it, and puts its values in the table. */
   private paintPreview(key: string): void {
-    const box = this.previewBoxes[key];
-    if (!box) return;
     const wrap = this.previewWraps[key];
     const result = this.previews[key];
     // A problem found here shows under the field; one the server found on save stays until the text is changed.
-    if (result && !result.ok && result.error) setFieldError(wrap, result.error);
+    if (wrap && result && !result.ok && result.error) setFieldError(wrap, result.error);
     else if (wrap && !this.fieldErrors[key]) setFieldError(wrap, null);
-    box.replaceChildren();
-    if (!result || !result.ok || result.rows.length === 0) return;
-    const scroll = el("div", "tl-table-scroll");
-    scroll.style.maxHeight = "220px";
+    this.paintLevels();
+  }
+
+  /** One table for all the formulas, a column each, as long as it needs to be: the page is what scrolls. */
+  private renderLevels(main: HTMLElement): void {
+    const { root, body, tools } = card(main, "By level", "What the formulas above give, as they are typed");
+    tools.appendChild(segments<"key" | "all">([["key", "Key levels"], ["all", "Every level"]], this.everyLevel ? "all" : "key", (value) => {
+      this.everyLevel = value === "all";
+      this.paintLevels();
+    }, "Levels shown"));
+    this.levelsBox = body;
+    root.classList.add("tl-card-flush");
+    this.paintLevels();
+  }
+
+  private paintLevels(): void {
+    const box = this.levelsBox;
+    if (!box) return;
+    const columns = this.settingsOf(this.section).filter((s) => s.kind === "formula").map((s) => {
+      const result = this.previews[s.key];
+      const rows = result?.ok ? result.rows : [];
+      return { s, rows, values: new Map(rows), totals: s.key === "xpToNextLevel" ? totalsByLevel(rows) : null };
+    });
+    const all = columns.reduce<number[]>((most, { rows }) => (rows.length > most.length ? rows.map(([level]) => level) : most), []);
+    // Until the first answer, and with no formula that works, the table that was there stays.
+    if (all.length === 0) return;
     const table = el("table", "tl-table tl-table-plain");
     const head = el("tr");
-    head.append(el("th", "", "Level"), el("th", "", "Value"));
-    const thead = el("thead");
+    head.appendChild(el("th", "", "Level"));
+    for (const { s, totals } of columns) {
+      head.appendChild(el("th", "tl-num", s.label));
+      if (totals) head.appendChild(el("th", "tl-num", "Total XP to reach it"));
+    }
+    const thead = el("thead"), tbody = el("tbody");
     thead.appendChild(head);
-    const tbody = el("tbody");
-    for (const [level, value] of result.rows) {
+    const said = (value: number | undefined) => el("td", "tl-num", value === undefined ? "" : value.toLocaleString());
+    for (const level of this.everyLevel ? all : keyLevels(all)) {
       const row = el("tr");
-      row.append(el("td", "", String(level)), el("td", "", value.toLocaleString()));
+      row.appendChild(el("td", "", String(level)));
+      for (const { values, totals } of columns) {
+        row.appendChild(said(values.get(level)));
+        if (totals) row.appendChild(said(totals.get(level)));
+      }
       tbody.appendChild(row);
     }
     table.append(thead, tbody);
-    scroll.appendChild(table);
-    box.appendChild(scroll);
+    box.replaceChildren(table);
   }
 
   // ----------------------------------------------------------------- opening
@@ -463,7 +509,7 @@ class GameSettingsBridge {
     if (!key) return;
     const value = this.draft[key];
     const s = this.find(key);
-    this.beginRequest("save", SAVE, key, { key, value: s?.kind === "formula" || s?.kind === "sheet" ? String(value ?? "").trim() : Number(value) });
+    this.beginRequest("save", SAVE, key, { key, value: s && s.kind !== "number" ? String(value ?? "").trim() : Number(value) });
   }
 
   private reset(s: Setting): void {

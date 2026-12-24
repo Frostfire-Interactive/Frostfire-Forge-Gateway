@@ -38,6 +38,21 @@ The editor uses the shared workbench described in [Tools Overview](#/tools/overv
 
 Each kind shows how many records it has. Up and Down move through the kinds. The search field, the New button and the list all follow the kind in view. Switching kind with unsaved changes asks whether to save, discard or stay.
 
+### The creature list
+
+Creatures are grouped by where their spawn points are, then by rank. Everything starts closed. Click a heading, or press Right and Left on it, to open and close it. The number on a heading is how many creatures are under it.
+
+| Group | What is in it |
+| --- | --- |
+| A zone | Creatures with a spawn point in that zone. The map it is on stands under its name. Where zones overlap, the smallest one counts |
+| A map | Creatures on a map without zones, or outside the zones of a map that has them |
+| A dungeon or raid | Creatures of that dungeon or raid, by the name set in the Dungeon Tool |
+| No spawn points | Creatures not placed anywhere yet |
+
+Inside each group the ranks follow in this order: Normal, Elite, Rare, Rare elite, Boss. Ranks without a creature are left out. A creature placed in several zones is listed in each of them. The rare creature of a spawn pool is listed where the pool's spawn points are.
+
+The search also finds a zone, map or dungeon by its name. While you search, every group with a match is open. The headings above the creature you have open are shown in the accent color, so you can find it again when they are closed.
+
 Under the list is the switch **Debug overlay in the game window**. It draws spawn markers, aggro and leash circles and the live threat list over the game world while you work.
 
 ## Creatures
@@ -71,8 +86,8 @@ A creature has five tabs: General, Appearance, Rewards, Abilities and Spawns. Th
 | Field | Unit | Notes |
 | --- | --- | --- |
 | Walk speed | yd/s | Used when idle, wandering or patrolling |
-| Run speed | yd/s | Used when chasing or fleeing |
-| Leash range | yards | How far it chases from where the fight started before resetting. Empty means the usual 60. |
+| Run speed | yd/s | Used when chasing or fleeing. It never chases slower than **Creature chase speed, at least** in the [game settings](#/tools/game-settings). 0 means it does not chase |
+| Leash range | yards | How far it chases from where the fight started before resetting. Empty means the usual 60. Not used inside a dungeon, where creatures never give up unless a [game setting](#/tools/game-settings) turns that off. |
 | Can move | switch | On by default. Off means it stays where it spawned, even in a fight: it never wanders, patrols, chases or flees. A player who stays past its leash range for 5 seconds drops out of the fight. |
 
 **Awareness**
@@ -141,7 +156,16 @@ What the creature casts in a fight, and when. A creature has no auto attack, so 
 | Chance | Percent. How often it is cast when its turn comes. |
 | Max range | Yards. 0 uses the spell's own range. |
 | Priority | When several are ready at once, the highest goes first |
+| Damage | Percent of what the spell deals or heals by itself: 200 is twice as hard. The same spell can be light from one creature and heavy from another. |
 | Interruptible | Whether the cast can be interrupted |
+| Marked area | None for an ability that hits its target. Otherwise the shape of the ground it marks, see below. |
+| Area size | Yards. The radius, or how long a cone or a line is. |
+| Area width | A line's width or a ring's safe middle in yards, a cone's in degrees |
+| Players marked | How many are marked, for a random or the farthest target |
+| Area damage | Percent of the player's maximum health. 0 uses the spell's damage. |
+| Keeps burning for, Burns every, Burning damage | Ground that stays after the hit: how long, how often it hurts, and for what percent of the player's health |
+| Warning | The text players near see while it is cast |
+| The mark stays on its player | The mark moves with the player until it lands. Marks like these add up on players who stand together. |
 
 | Trigger | Fires |
 | --- | --- |
@@ -159,8 +183,23 @@ What the creature casts in a fight, and when. A creature has no auto attack, so 
 | A random player it is fighting | Anyone on its threat list |
 | A random player, not its current target | Anyone but the one it is attacking |
 | The farthest player it is fighting | |
+| Every player it is fighting | Marks each of them. Only for an ability with a marked area. |
 | The most wounded creature nearby | For heals |
 | Itself | |
+
+#### Marked ground
+
+An ability with a marked area shows players where it will land and hits whoever is still there. The spell's cast time is the time they have to answer, so give the spell one of a few seconds. How to answer depends on the shape:
+
+| Shape | What players do |
+| --- | --- |
+| Circle round the creature | Run away from it |
+| Circle round players | Step off the mark. When the marks stay on their players, spread out. |
+| Ring | Get in close: the middle is safe |
+| Cone | Get out from in front of the creature |
+| Line | Step out of the lane |
+| Everything in sight | Hide behind a wall or a pillar. No ground is marked, the creature only glows, so give it a warning text. |
+| Shared circle | Stand in it together: the damage is split between all in it |
 
 Abilities are saved together, with the creature.
 

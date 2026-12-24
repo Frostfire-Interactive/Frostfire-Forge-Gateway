@@ -1,7 +1,8 @@
 import { frameSize } from "./cutsceneframe.js";
 
-/** The closest the world comes: three times its normal size, or the nearest pixel-perfect level under that. */
-const MAX_ZOOM = 3;
+/** How far out and how close the player can zoom, as times the world's normal size (the game settings; touch screens, which are
+ *  small, have a farthest of their own). Until the server sends them: everything from normal size to three times closer. */
+let limits = { farthest: 1, farthestTouch: 1, closest: 3 }, limitsKnown = false;
 /** Wheel movement (pixels) that makes one step: a mouse notch is 50 to 120, a touchpad pinch sends many small ones. */
 const WHEEL_STEP = 50;
 /** Seconds the view takes to settle most of the way on a new level. */
@@ -19,16 +20,31 @@ export function canvasDpr(): number {
   return isTouch() ? Math.min(raw, 2) : raw;
 }
 
+/** Every zoom from the farthest to the closest that puts a whole number of screen pixels to a pixel of the art, and no other:
+ *  between them some pixels of the art come out wider than their neighbors. A limit that is none itself lets the next one in
+ *  be the farthest. */
 function levels(): number[] {
-  const perArtPixel = canvasDpr() * (isTouch() ? 0.85 : 1);
-  const out = [1];
-  for (let n = Math.floor(perArtPixel + 1e-6) + 1; n / perArtPixel <= MAX_ZOOM + 1e-6; n++) out.push(n / perArtPixel);
+  const perArtPixel = canvasDpr() * (isTouch() ? 0.85 : 1), farthest = isTouch() ? limits.farthestTouch : limits.farthest;
+  const first = Math.max(1, Math.ceil(farthest * perArtPixel - 1e-6));
+  const out = [first / perArtPixel];
+  for (let n = first + 1; n / perArtPixel <= limits.closest + 1e-6; n++) out.push(n / perArtPixel);
   return out;
 }
 
 /** The level nearest a zoom. */
 function nearestLevel(z: number): number {
-  return levels().reduce((best, l) => (Math.abs(l - z) < Math.abs(best - z) ? l : best), 1);
+  const all = levels();
+  return all.reduce((best, l) => (Math.abs(l - z) < Math.abs(best - z) ? l : best), all[0]!);
+}
+
+/** The zoom limits the server sends. The view goes to the nearest level they leave: at once as the game loads, else easing. */
+export function setZoomLimits(given: { farthest?: unknown; farthestTouch?: unknown; closest?: unknown } | null | undefined): void {
+  if (!given) return;
+  const of = (value: unknown, otherwise: number) => { const n = Number(value); return Number.isFinite(n) && n >= 1 ? n : otherwise; };
+  limits = { farthest: of(given.farthest, limits.farthest), farthestTouch: of(given.farthestTouch, limits.farthestTouch), closest: of(given.closest, limits.closest) };
+  target = nearestLevel(target);
+  if (!limitsKnown) shown = target;
+  limitsKnown = true;
 }
 
 function readStored(): number {
@@ -75,7 +91,8 @@ function screenSize(): { w: number; h: number } {
   };
 }
 
-/** The most of the world the screen can show, in world pixels: at the widest zoom (1, times the touch screens' 0.85).
+/** The most of the world the screen can show, in world pixels: at normal size (times the touch screens' 0.85), which the tile
+ *  editor and cutscenes show whatever the player's farthest zoom is.
  *  The server sends creatures out past it (VIEW_SIZE). */
 export function widestView(): { w: number; h: number } {
   const z = isTouch() ? 0.85 : 1;
@@ -210,7 +227,7 @@ export function installWorldZoom(): void {
     if (k !== "+" && k !== "=" && k !== "-" && k !== "_" && k !== "0") return;
     event.preventDefault();
     if (editing()) return;
-    if (k === "0") setZoom(1);
+    if (k === "0") setZoom(levels()[0]!);
     else step(k === "-" || k === "_" ? -1 : 1);
   });
 }

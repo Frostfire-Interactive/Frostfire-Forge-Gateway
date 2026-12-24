@@ -80,6 +80,7 @@ import weathereditor_html from "./public/weathereditor.html";
 import classeditor_html from "./public/classeditor.html";
 import dungeoneditor_html from "./public/dungeoneditor.html";
 import mailboxeditor_html from "./public/mailboxeditor.html";
+import worldmapeditor_html from "./public/worldmapeditor.html";
 import professioneditor_html from "./public/professioneditor.html";
 import achievementeditor_html from "./public/achievementeditor.html";
 import character_html from "./public/character.html";
@@ -338,6 +339,7 @@ const routes = {
   "/class-editor": classeditor_html,
   "/dungeon-editor": dungeoneditor_html,
   "/mailbox-editor": mailboxeditor_html,
+  "/world-map-editor": worldmapeditor_html,
   "/profession-editor": professioneditor_html,
   "/achievement-editor": achievementeditor_html,
   "/character": character_html,
@@ -671,6 +673,7 @@ Bun.serve({
       "/class-editor": routes["/class-editor"],
       "/dungeon-editor": routes["/dungeon-editor"],
       "/mailbox-editor": routes["/mailbox-editor"],
+      "/world-map-editor": routes["/world-map-editor"],
       "/profession-editor": routes["/profession-editor"],
       "/achievement-editor": routes["/achievement-editor"],
       "/character": routes["/character"],

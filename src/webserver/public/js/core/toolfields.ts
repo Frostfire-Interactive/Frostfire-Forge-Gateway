@@ -1,8 +1,8 @@
-import { el, icon, listed, num, openDialog, searchBox, segments, switchControl, thumb, type IconName } from "./toolkit.js";
+import { button, el, icon, listed, num, openDialog, searchBox, segments, switchControl, thumb, type IconName } from "./toolkit.js";
 
 export type FieldType =
   | "text" | "textarea" | "number" | "select" | "segmented" | "switch" | "checkbox" | "flags"
-  | "asset" | "sheet" | "list" | "money" | "readonly";
+  | "asset" | "sheet" | "list" | "money" | "readonly" | "color";
 
 export interface Option {
   value: string | number;
@@ -53,6 +53,11 @@ export interface Field {
   placeholder?: string;
   /** For "textarea": how many lines tall it starts. */
   rows?: number;
+  /** For "color": what is shown while it has none. With it the field can be empty, and `clearLabel` names the button that empties it. */
+  emptyColor?: string;
+  clearLabel?: string;
+  /** For "color": tell only of the color settled on, not of each one passed over in the picker. */
+  settled?: boolean;
   /** Draw the form again after this field changes (fields that reveal others). */
   rerender?: boolean;
   /** Take the whole row of the grid. */
@@ -290,6 +295,8 @@ export class FieldRenderer {
     if (field.type === "list") return this.listField(field, target, touch);
     if (field.type === "money") return this.moneyField(field, value, target, touch);
 
+    if (field.type === "color") return this.colorField(field, target, touch, id);
+
     if (field.type === "readonly") {
       return el("div", "tl-readonly", value === null || value === undefined || value === "" ? "None" : String(value));
     }
@@ -363,6 +370,64 @@ export class FieldRenderer {
     input.style.paddingRight = `calc(${field.unit.length}ch + 18px)`;
     box.append(input, el("span", "tl-affix-unit", field.unit));
     return box;
+  }
+
+  /** A color: a swatch that opens the system's picker, and its code, which can be typed or pasted. */
+  private colorField(field: Field, target: any, touch: () => void, id: string): HTMLElement {
+    const line = el("div", "tl-color"), swatch = el("span", "tl-color-swatch"), picker = el("input"), code = el("input", "tl-input tl-color-code");
+    const held = () => String(target[field.key] ?? "");
+    picker.type = "color";
+    picker.setAttribute("aria-label", `${field.label}, pick from a palette`);
+    swatch.appendChild(picker);
+    code.id = id;
+    code.type = "text";
+    code.maxLength = 7;
+    code.spellcheck = false;
+    code.autocomplete = "off";
+    code.placeholder = field.emptyColor ?? "#rrggbb";
+    const clear = field.emptyColor === undefined ? null : button(field.clearLabel ?? "Clear", () => {
+      show("");
+      store("");
+    }, { small: true, kind: "quiet", icon: "undo" });
+    const show = (color: string, typing = false) => {
+      picker.value = color || field.emptyColor || "#000000";
+      swatch.style.setProperty("--color", picker.value);
+      if (!typing) code.value = color;
+      if (clear) clear.hidden = !color;
+    };
+    const store = (color: string) => {
+      if (color === held()) return;
+      target[field.key] = color;
+      touch();
+    };
+    show(held());
+    picker.addEventListener("input", () => {
+      show(picker.value);
+      if (!field.settled) store(picker.value);
+    });
+    picker.addEventListener("change", () => store(picker.value));
+    const typed = (): string | null => {
+      const text = code.value.trim();
+      if (!text && field.emptyColor !== undefined) return "";
+      const hex = /^#?([0-9a-f]{6})$/i.exec(text);
+      return hex ? `#${hex[1]!.toLowerCase()}` : null;
+    };
+    code.addEventListener("input", () => {
+      const color = typed();
+      // Half a code changes nothing yet.
+      if (color === null) return;
+      show(color, true);
+      if (!field.settled) store(color);
+    });
+    // On leaving the box it holds what was kept.
+    code.addEventListener("change", () => {
+      const color = typed() ?? held();
+      show(color);
+      store(color);
+    });
+    line.append(swatch, code);
+    if (clear) line.appendChild(clear);
+    return line;
   }
 
   private offered(field: Field, value: unknown): AssetOption[] {

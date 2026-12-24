@@ -49,6 +49,8 @@ export interface ZoneStormLook {
 export interface ZoneStormFrame {
   /** Whether the weather is this storm. */
   wanted: boolean;
+  /** Whether it is the map's own weather, not one that comes with a tornado: on a map that has no zones, such as a dungeon, it blows everywhere. */
+  own: boolean;
   deltaMs: number;
   /** The weather's wind speed (mph), without gusts: how harsh it is. */
   baseWind: number;
@@ -88,6 +90,11 @@ export function inZone(zones: Zone[] | null | undefined, x: number, y: number): 
     if (inside) return true;
   }
   return false;
+}
+
+/** Whether a storm blows at a point (tiles) of `map`: in one of its `zones`, or on a map that has no zones at all, everywhere when it is the map's `own` weather. */
+export function stormAt(map: any, zones: "deserts" | "snowfields", own: boolean, x: number, y: number): boolean {
+  return own && map && !map.zones?.length && !map[zones]?.length ? true : inZone(map?.[zones], x, y);
 }
 
 export function makeCloudTexture(size: number, colour: (t: number) => [number, number, number]): HTMLCanvasElement {
@@ -251,7 +258,7 @@ export function makeZoneStorm(look: ZoneStormLook): (ctx: CanvasRenderingContext
     if (f.wanted && now - lookedAt >= LOOK_EVERY) {
       lookedAt = now;
       const map = (window as any).mapData;
-      inside = inZone(map?.[look.zones], f.focusX / (map?.tilewidth || 16), f.focusY / (map?.tileheight || 16));
+      inside = stormAt(map, look.zones, f.own, f.focusX / (map?.tilewidth || 16), f.focusY / (map?.tileheight || 16));
       arriving = fresh;
       fresh = false;
     }

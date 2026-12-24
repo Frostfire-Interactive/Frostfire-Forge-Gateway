@@ -1,17 +1,20 @@
-import { getIsLoaded, getMovementAllowed, getHandoffGap, getWalkAtSwitch, getGapReports, gapWalkStarted, noteGapFrame, finishGapWalk, gapFrameMs, handoffPace, cachedPlayerId, sendRequest } from "./socket.js";
+import { effectsOn, effectsOverGround, type EffectSource, type GroundEffect } from "./effectparticles.js";
+import { groundWithParticles } from "./bossareas.js";
+import { getIsLoaded, getMovementAllowed, getHandoffGap, getWalkAtSwitch, getGapReports, gapWalkStarted, noteGapFrame, finishGapWalk, gapFrameMs, handoffPace, cachedPlayerId, sendRequest, releaseCarried } from "./socket.js";
 import { setLiveWeather, setLiveWeatherType } from "./liveweather.ts";
 import { advanceSelf, applyEase, speedMultiplierOf, blockedAt, gapDirection, gapSampleTime, gapStepMs, releaseHeld, stepWalkMs } from "./handoffwalk.js";
 import { getIsKeyPressed, getStickDirection, pressedKeys, setIsMoving, getIsMoving } from "./input.js";
 import Cache from "./cache.ts";
-import { getParticleSprite, particleBrightness, particlePool, renderNpcInteractBadge, stepNpcWalk, tickNpcGossip } from "./npc.js";
-import { queueGlow } from "./glowqueue.js";
+import { renderNpcInteractBadge, stepNpcWalk, tickNpcGossip } from "./npc.js";
+import { drawSprite, particlePool, particleSprites } from "./particlesprites.js";
+import { queueSprite } from "./glowqueue.js";
 import { getNearestNpcId, canInteractWith } from "./quest.js";
-import { stepCreatures, drawCreature, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, FEET_FRACTION, targetArrowFor } from "./creature.js";
+import { stepCreatures, drawCreature, creatureEffects, drawMarkedGround, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, FEET_FRACTION, targetArrowFor } from "./creature.js";
 import { drawTargetArrow, TARGET_ARROWS, ARROW_GAP, spriteArtTop } from "./targetmarker.js";
 import { backToFront, PLAYER_FEET, type Standing } from "./depthorder.js";
+import { middleOf, raisedBy, sizeOf } from "./playersize.js";
 import { updateUnitFrames } from "./targetframe.js";
 import { dropDistantTarget } from "./creatureinput.js";
-import { updateSourceParticle } from "./sourceparticles.js";
 import { renderCreatureEditorOverlays, renderThreatPanel } from "./creaturedebug.js";
 import { renderGatherHint, renderGatherPreviewArea, standingGatherNodes } from "./gathering.js";
 import { renderFishing } from "./fishing.js";
@@ -19,9 +22,11 @@ import { renderFootprints } from "./footprints.js";
 import { drawStoneShadows, standingStones } from "./summonstones.js";
 import { drawStanding, renderDungeonPortalGround, setPortalWalkers, standingDungeonPortals, type PortalWalker } from "./portalfx.js";
 import { stopAfterMapLoad } from "./mapstop.js";
+import { carries, FOLLOW_MS, FOLLOW_OWN_MS, glide } from "./carry.js";
+import { ownDragPoint, stepPlayerDrag } from "./playerdrag.js";
 import { selfPrediction, selfStunned } from "./selfpredict.js";
 import { chestsOn } from "./chestblock.js";
-import { hotbarCover } from "./hotbarcover.js";
+import { cameraHeight, hotbarCover } from "./hotbarcover.js";
 import { heldThroughWarp, portalRects, steerWaitPose, steerWalkInPose, steerWalkOutPose, transit, type PortalRect } from "./portaltransit.js";
 import { renderBodyHint, renderCorpseLootHint, updateCreatureLootProximity } from "./creatureloot.js";
 let weatherType = null as string | null;
@@ -38,7 +43,6 @@ import { renderMapPass, setShadowMaxOffset } from './glmap/index.js';
 import {
   renderMapPass as renderMapPassMobile,
   setShadowMaxOffset as setShadowMaxOffsetMobile,
-  setMapVisible as setMapVisibleMobile,
 } from './glmap-mobile/index.js';
 import { MOBILE_RENDERER } from './renderpath.js';
 import { clearGameCanvas } from './gamecanvas.js';
@@ -63,8 +67,6 @@ import { animationManager } from "./animationStateManager.js";
 import { updateLayeredAnimation, changeLayeredAnimation, warmPoses, setGhostPose } from "./layeredAnimation.js";
 import { gapPose } from "./gappose.js";
 import { renderTime, pushSample, pushPredicted, getLateness, positionAt, needsPositionSample, seedSamples, type MoveSample } from "./movementsmoothing.js";
-const times = [] as number[];
-let lastFpsUpdate = 0;
 let lastDirection = "";
 let cameraX: number = 0, cameraY: number = 0, lastFrameTime: number = 0;
 let smoothMapX: number = 0, smoothMapY: number = 0;
@@ -79,8 +81,10 @@ const CHUNK_FADE_DURATION = 0.5; // Fade duration in seconds
 
 // Tileset lookup cache for fast tile->tileset resolution
 
-import { canvas, ctx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, fpsSlider, healthBar, staminaBar, collisionDebugCheckbox, chunkOutlineDebugCheckbox, collisionTilesDebugCheckbox, noPvpDebugCheckbox, wireframeDebugCheckbox, showGridCheckbox, astarDebugCheckbox, shadowsDebugCheckbox, loadedChunksText, clusterNodesDebugCheckbox } from "./ui.js";
-import { drawClusterNodes } from "./clusternodes.ts";
+import { countFrame } from "./fpscounter.js";
+import { canvas, ctx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, fpsSlider, healthBar, staminaBar } from "./ui.js";
+import { editorOverlays } from "./editoroverlays.js";
+import { shownAt } from "./particlelife.js";
 
 // Frame pacing: the measured display refresh interval (ms), from rAF deltas.
 let rafInterval = 1000 / 60;
@@ -129,6 +133,21 @@ function observeTransit(players: any[], now: number): void {
   for (const p of seen) {
     const walk = transit.walkOutOf(p.id);
     if (walk && now >= walk.at) steerWalkOutPose(p.ref, walk, now, changeLayeredAnimation);
+  }
+}
+
+/** Players an admin drags are drawn gliding after the hand, not at the server's points (carry.ts). Before the camera, which
+ *  keeps with the local player while they are the one dragged. */
+function glideCarried(players: any[], now: number): void {
+  for (const id of carries.lapsed(now)) releaseCarried(id, null);
+  stepPlayerDrag(now);
+  for (const p of players) {
+    if (p?.id == null || !p.position || !p.renderPosition) continue;
+    const held = carries.has(p.id);
+    if (held) p.canmove = false;
+    const own = ownDragPoint(p.id);
+    const at = held ? glide.follow(p.id, p.renderPosition, own ?? p.position, now, own ? FOLLOW_OWN_MS : FOLLOW_MS) : glide.settle(p.id, p.renderPosition, now);
+    if (at) { p.renderPosition.x = at.x; p.renderPosition.y = at.y; }
   }
 }
 
@@ -300,12 +319,15 @@ function deleteChunkTracking(chunkKey: string) {
 
 let bottomCover = 0, bottomCoverOf = "", bottomCoverAt = 0;
 function coveredBottom(): number {
-  const of = `${window.innerWidth}x${window.innerHeight}|${document.body.className}`;
+  const indoors = window.mapData?.interior === true;
+  const of = `${window.innerWidth}x${window.innerHeight}|${document.body.className}|${indoors}`;
   const now = performance.now();
   if (of === bottomCoverOf && now - bottomCoverAt < 1000) return bottomCover;
   bottomCoverOf = of;
   bottomCoverAt = now;
-  bottomCover = hotbarCover(document.getElementById("hotbar")?.getBoundingClientRect(), window.innerHeight);
+  // (in a house the thumb stick counts too: a corner of the room can lie under it)
+  bottomCover = Math.max(...(indoors ? ["hotbar", "virtual-joystick-container"] : ["hotbar"])
+    .map((id) => hotbarCover(document.getElementById(id)?.getBoundingClientRect(), window.innerHeight)));
   return bottomCover;
 }
 
@@ -373,10 +395,7 @@ function updateCamera(currentPlayer: any, deltaTime: number, focus?: { x: number
     const halfViewportHeight = viewHeight() / 2;
 
     cameraX = Math.max(halfViewportWidth, Math.min(mapWidth - halfViewportWidth, cameraX));
-    const cover = coveredBottom() / userZoom();
-    cameraY = mapHeight < halfViewportHeight * 2 - cover
-      ? mapHeight / 2 + cover / 2
-      : Math.max(halfViewportHeight, Math.min(mapHeight - halfViewportHeight + cover, cameraY));
+    cameraY = cameraHeight(cameraY, mapHeight, halfViewportHeight * 2, coveredBottom() / userZoom(), window.mapData.interior === true);
 
     smoothMapX = cameraX;
     smoothMapY = cameraY;
@@ -462,8 +481,8 @@ function getVisibleChunks(): Array<{x: number, y: number}> {
   return chunksAround(cameraX, cameraY);
 }
 
-// The chunks a view centred at (x, y) shows, with one chunk round them.
-function chunksAround(x: number, y: number): Array<{x: number, y: number}> {
+// The chunks a view centred at (x, y) shows, with one chunk (or `round` of them) round them.
+function chunksAround(x: number, y: number, round = 1): Array<{x: number, y: number}> {
   if (!window.mapData) return [];
 
   const chunkPixelSize = window.mapData.chunkSize * window.mapData.tilewidth;
@@ -475,7 +494,7 @@ function chunksAround(x: number, y: number): Array<{x: number, y: number}> {
   const cameraRight = x + viewportWidth / 2;
   const cameraBottom = y + viewportHeight / 2;
 
-  const padding = chunkPixelSize;
+  const padding = chunkPixelSize * round;
 
   const minCX = window.mapData.minChunkX ?? 0;
   const minCY = window.mapData.minChunkY ?? 0;
@@ -519,7 +538,7 @@ async function loadVisibleChunks() {
 
   const editorActiveForUnload = (window as any).tileEditor?.isActive;
   if (!editorActiveForUnload) for (const chunkKey of loadedChunksSet) {
-    if (!visibleKeys.has(chunkKey) && !landingKeys.has(chunkKey)) {
+    if (!visibleKeys.has(chunkKey) && !landingKeys.has(chunkKey) && !warpKeys.has(chunkKey)) {
 
       const chunkData = window.mapData.loadedChunks.get(chunkKey);
       if (chunkData) {
@@ -612,6 +631,37 @@ function prepareLanding(now: number): void {
   for (const key of landingKeys) chunkLoadTimes.set(key, -Infinity);
   landingKeys.clear();
   transit.landed(now);
+}
+
+// The ground round where an admin's click warp lands (clickwarp.ts), kept from being let go until the view is there.
+const warpKeys = new Set<string>();
+const WARP_KEPT_MS = 3000;
+let warpTurn = 0;
+
+/** Loads the ground a view at (x, y) shows, to be there whole at once (not faded in), and resolves once it is in, or after
+ *  `ms`. False: a newer warp was asked for, or the map changed, and this one is off. */
+export async function bringGround(x: number, y: number, ms: number): Promise<boolean> {
+  const map = window.mapData, turn = ++warpTurn;
+  if (!map) return true;
+  // (where the camera stops at the map's edges)
+  const within = (at: number, half: number, size: number) => (size < half * 2 ? size / 2 : Math.max(half, Math.min(size - half, at)));
+  const cx = within(x, viewWidth() / 2, map.width * map.tilewidth), cy = within(y, viewHeight() / 2, map.height * map.tileheight);
+  const round = chunksAround(cx, cy).filter((c) => !noChunk.has(`${c.x}-${c.y}`));
+  const seen = chunksAround(cx, cy, 0).map((c) => `${c.x}-${c.y}`);
+  warpKeys.clear();
+  for (const c of round) {
+    const key = `${c.x}-${c.y}`;
+    warpKeys.add(key);
+    if (!map.loadedChunks.has(key)) chunkLoadTimes.set(key, -Infinity);
+  }
+  requestChunks(round, cx, cy);
+  const start = performance.now();
+  while (performance.now() - start < ms && !seen.every((key) => map.loadedChunks.has(key) || noChunk.has(key))) {
+    await new Promise((resolve) => setTimeout(resolve, 16));
+    if (turn !== warpTurn || window.mapData !== map) return false;
+  }
+  setTimeout(() => { if (turn === warpTurn) warpKeys.clear(); }, WARP_KEPT_MS);
+  return true;
 }
 
 let chunkLoadThrottle = 0;
@@ -1458,6 +1508,18 @@ function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) 
   }
 }
 
+/** The ground spells lie on, with the particles each gives off. */
+function zonesWithParticles(): GroundEffect[] {
+  return Object.values(cache.activeGroundAoeZones as Record<string, any>).flatMap((zone) => {
+    if (!zone?.radius || !zone.particles?.length) return [];
+    zone.place ??= () => {
+      const out = Math.sqrt(Math.random()) * zone.radius, turn = Math.random() * Math.PI * 2;
+      return { x: Math.cos(turn) * out, y: Math.sin(turn) * out };
+    };
+    return [{ key: `zone:${zone.id}`, x: zone.x, y: zone.y, covers: Math.PI * zone.radius * zone.radius, place: zone.place, particles: zone.particles }];
+  });
+}
+
 let frameAsked = false;
 let animationFrameAt = 0;
 /** This long with no animation frame, and the browser has stopped giving them. */
@@ -1509,6 +1571,7 @@ function animationLoop() {
   rafsSinceRender = 0;
 
   lastFrameTime = now;
+  countFrame(now);
 
   const playersArray = Array.from(cache.players instanceof Map ? cache.players.values() : cache.players);
   const currentPlayer = playersArray.find(player => player.id === cachedPlayerId);
@@ -1600,6 +1663,7 @@ function animationLoop() {
 
   stepSelfPrediction(currentPlayer, deltaTime * 1000, now);
   smoothPlayerRenderPositions(playersArray, now);
+  glideCarried(playersArray, now);
 
   // Who is going into or coming out of a portal: drawn walking on into it, or out of it (portaltransit.ts). Seen before
   // the camera, which keeps with the local player along such a walk.
@@ -1712,7 +1776,7 @@ function animationLoop() {
   }
 
   const visibleNpcs = cache.npcs.filter(npc =>
-    isInView(npc.position.x, npc.position.y)
+    !(npc as any).away && isInView(npc.position.x, npc.position.y)
   );
 
   // Collect particles by zIndex before rendering
@@ -1740,51 +1804,24 @@ function animationLoop() {
     }
   }
 
+  const effectSources: EffectSource[] = [];
   for (const p of visiblePlayers) {
-    const effects = p.activeEffects?.filter((e: any) => e.endTime > Date.now()) || [];
-    const allParticles: any[] = [];
-    for (const effect of effects) {
-      if (Array.isArray(effect.particles)) {
-        for (const pd of effect.particles) allParticles.push(pd);
-      }
-    }
-    if (allParticles.length === 0) continue;
-
-    if (!(p as any)._fxWrapper) {
-      (p as any)._fxWrapper = {
-        position: { x: 0, y: 0 },
-        particleArrays: {} as Record<string, any[]>,
-        lastEmitTime: {} as Record<string, number>,
-        particles: [] as any[],
-        updateParticle: updateSourceParticle,
-      };
-    }
-    const wrap = (p as any)._fxWrapper;
-    wrap.position.x = p.renderPosition.x;
-    wrap.position.y = p.renderPosition.y;
-    wrap.particles = allParticles;
-
-    for (const particleDef of allParticles) {
-      const zIndex = particleDef.zIndex || 3;
-      if (!particlesByLayer.has(zIndex)) {
-        particlesByLayer.set(zIndex, []);
-      }
-      particlesByLayer.get(zIndex)!.push({
-        particle: particleDef,
-        source: wrap,
-        sourceType: 'effect',
-      });
-    }
+    const shown: any[] = [];
+    for (const effect of p.activeEffects ?? []) if (effect.endTime > Date.now() && Array.isArray(effect.particles)) shown.push(...effect.particles);
+    const source = effectsOn(p, p.renderPosition.x, p.renderPosition.y, shown);
+    if (source) effectSources.push(source);
+  }
+  effectSources.push(...creatureEffects(isInView), ...effectsOverGround([...zonesWithParticles(), ...groundWithParticles(now)]));
+  for (const source of effectSources) for (const particle of source.particles) {
+    const zIndex = particle.zIndex || 3;
+    if (!particlesByLayer.has(zIndex)) particlesByLayer.set(zIndex, []);
+    particlesByLayer.get(zIndex)!.push({ particle, source, sourceType: 'effect' });
   }
 
-  // Mobile: the map surfaces are page canvases, so hide them in wireframe mode.
-  if (MOBILE_RENDERER) setMapVisibleMobile(!wireframeDebugCheckbox.checked);
-  if (!wireframeDebugCheckbox.checked) {
-    if ((window as any).tileEditor?.isActive && window.mapData?.infinite) {
-      renderInfiniteZone();
-    }
-    renderMap('below');
+  if ((window as any).tileEditor?.isActive && window.mapData?.infinite) {
+    renderInfiniteZone();
   }
+  renderMap('below');
 
   const { x: offsetX, y: offsetY } = worldOffset(smoothMapX, smoothMapY);
   // the canvas's base transform (dpr, and on touch devices the 0.85 zoom: events.ts resizeGameCanvas), for the light map
@@ -1795,25 +1832,24 @@ function animationLoop() {
   ctx.imageSmoothingEnabled = false;
 
   // Render particles with zIndex < 3 (lower layers) before NPCs
-  if (!wireframeDebugCheckbox.checked) {
-    const lowerZIndices = Array.from(particlesByLayer.keys())
-      .filter(z => z < 3)
-      .sort((a, b) => a - b);
+  const lowerZIndices = Array.from(particlesByLayer.keys())
+    .filter(z => z < 3)
+    .sort((a, b) => a - b);
 
-    for (const zIdx of lowerZIndices) {
-      const particlesAtLayer = particlesByLayer.get(zIdx);
-      if (particlesAtLayer) {
-        for (const { particle, source } of particlesAtLayer) {
-          source.updateParticle(particle, source, ctx, deltaTime);
-        }
+  for (const zIdx of lowerZIndices) {
+    const particlesAtLayer = particlesByLayer.get(zIdx);
+    if (particlesAtLayer) {
+      for (const { particle, source } of particlesAtLayer) {
+        source.updateParticle(particle, source, ctx, deltaTime);
       }
     }
   }
 
   renderGroundAoeZones(ctx, deltaTime);
+  drawMarkedGround(ctx);
   renderDungeonPortalGround(ctx, performance.now(), isInView);
   // Reflections in the water (and any tile the map editor's Reflect tab marks), under everyone standing (reflection.ts)
-  if (!wireframeDebugCheckbox.checked && mapReflects(tilesetKey)) {
+  if (mapReflects(tilesetKey)) {
     const mirrored: Mirrored[] = [];
     for (const p of visiblePlayers) {
       // a ghost, or one hidden from sight, casts none
@@ -1848,389 +1884,337 @@ function animationLoop() {
 
   const npcEditor = (window as any).npcEditor;
 
-  if (wireframeDebugCheckbox.checked) {
-
-    ctx.strokeStyle = 'rgba(0, 255, 255, 0.8)';
-    ctx.fillStyle = 'rgba(0, 255, 255, 0.2)';
-    ctx.lineWidth = 2;
-
-    for (const p of visiblePlayers) {
-      const width = 24;
-      const height = 40;
-      const x = p.position.x - width / 2;
-      const y = p.position.y - height / 2;
-
-      ctx.fillRect(x, y, width, height);
-      ctx.strokeRect(x, y, width, height);
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 1)';
-      ctx.font = '12px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(p.username || 'Player', p.position.x, y - 5);
-      ctx.fillStyle = 'rgba(0, 255, 255, 0.2)';
+  if (ghostCanvas && ghostCtx) {
+    if (ghostCanvas.width !== canvas.width || ghostCanvas.height !== canvas.height) {
+      ghostCanvas.width = canvas.width;
+      ghostCanvas.height = canvas.height;
+      ghostCanvas.style.width = canvas.style.width;
+      ghostCanvas.style.height = canvas.style.height;
     }
-
-    ctx.strokeStyle = 'rgba(255, 165, 0, 0.8)';
-    ctx.fillStyle = 'rgba(255, 165, 0, 0.2)';
-
-    for (const npc of visibleNpcs) {
-      const width = 32;
-      const height = 48;
-      const x = npc.position.x - width / 2;
-      const y = npc.position.y - height / 2;
-
-      ctx.fillRect(x, y, width, height);
-      ctx.strokeRect(x, y, width, height);
-
-      ctx.fillStyle = 'rgba(255, 255, 255, 1)';
-      ctx.font = '12px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(npc.name || 'NPC', npc.position.x, y - 5);
-      ctx.fillStyle = 'rgba(255, 165, 0, 0.2)';
-    }
-  } else {
-
-    if (ghostCanvas && ghostCtx) {
-      if (ghostCanvas.width !== canvas.width || ghostCanvas.height !== canvas.height) {
-        ghostCanvas.width = canvas.width;
-        ghostCanvas.height = canvas.height;
-        ghostCanvas.style.width = canvas.style.width;
-        ghostCanvas.style.height = canvas.style.height;
-      }
-      ghostCtx.setTransform(1, 0, 0, 1, 0, 0);
-      ghostCtx.clearRect(0, 0, ghostCanvas.width, ghostCanvas.height);
-      ghostCtx.setTransform(ctx.getTransform());
-      ghostCtx.imageSmoothingEnabled = false;
-    }
-
-    // Chests lie on the ground, under everyone standing.
-    (window as any).renderLootChests?.(ctx, cameraX, cameraY, cachedPlayerId);
-
-    const targetedCreature = parseCreatureTarget(cache.targetId);
-    const standing: Standing[] = [];
-    // Those walking through a portal whose feet are past its plane: drawn in its opening, on its picture (portalfx.ts).
-    const through: PortalWalker[] = [];
-    const scene = ctx;
-    for (const npc of visibleNpcs) {
-      standing.push({
-        feet: spriteOccluder((npc as any).layeredAnimation, (npc as any).staticImage, npc.position.x, npc.position.y, 1)[4],
-        x: npc.position.x,
-        draw: (into = scene) => npc.show(into),
-      });
-    }
-    // A ghost's Spirit Healer: seen by that ghost only, drawn with the ghosts (out of the grey world).
-    const healer = isSelfGhost() ? spiritHealerHere() : null;
-    if (healer && isInView(healer.x, healer.y)) {
-      standing.push({
-        feet: healer.y + PLAYER_FEET,
-        x: healer.x,
-        draw: (into = scene) => drawSpiritHealer(ghostCtx ?? into),
-      });
-    }
-    for (const p of visiblePlayers) {
-      // Ghosts keep to their idle poses, whatever they do (layeredAnimation.ts).
-      setGhostPose(p.layeredAnimation, !!p.isGhost);
-      const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
-      // On a walk out of a portal they are drawn along it, and not at all until past its plane; gone into one, not here.
-      const at = transit.drawnAt(String(p.id), transitNow, p.renderPosition);
-      if (!at) continue;
-      const out = transit.walkOutOf(String(p.id));
-      if (out && at.y + PLAYER_FEET < out.foot) {
-        through.push({ portal: out.portal, anim: p.layeredAnimation, x: at.x, y: at.y });
-        continue;
-      }
-      const walked = at !== p.renderPosition;
-      standing.push({
-        feet: at.y + PLAYER_FEET,
-        own: p.id === cachedPlayerId,
-        x: at.x,
-        draw: (into = scene) => walked ? showAt(p, at.x, at.y, ghost ?? into, currentPlayer) : p.show(ghost ?? into, currentPlayer),
-      });
-    }
-    // Those walking on into a portal, each where that walk is now, in front of its arch until they pass its plane,
-    // then in its opening, walking up into it. One who has left the world is still animated here.
-    for (const gone of transit.walkersAt(transitNow)) {
-      const p = gone.ref;
-      if (!p?.show || !isInView(gone.x, gone.y)) continue;
-      setGhostPose(p.layeredAnimation, !!p.isGhost);
-      steerWalkInPose(p, gone.walk, changeLayeredAnimation);
-      // The walk out's poses are built while the walk in goes on, to be drawn from its first step (layerswitch.ts).
-      warmPoses(p.layeredAnimation, ["walk_down", "idle_down"]);
-      if (p.layeredAnimation && !playersArray.includes(p)) updateLayeredAnimation(p.layeredAnimation, deltaTime);
-      if (gone.y + PLAYER_FEET < gone.foot) {
-        through.push({ portal: gone.portal, anim: p.layeredAnimation, x: gone.x, y: gone.y });
-        continue;
-      }
-      const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
-      standing.push({
-        feet: gone.y + PLAYER_FEET,
-        own: p.id === cachedPlayerId,
-        x: gone.x,
-        draw: (into = scene) => showAt(p, gone.x, gone.y, ghost ?? into, currentPlayer),
-      });
-    }
-    // The local player between their walk in and their walk out, standing on the portal's plane, never gone.
-    const waiting = transit.waitingAt(transitNow);
-    if (waiting?.ref?.show && isInView(waiting.x, waiting.y)) {
-      const p = waiting.ref;
-      setGhostPose(p.layeredAnimation, !!p.isGhost);
-      steerWaitPose(p, waiting.key, waiting.pose, changeLayeredAnimation);
-      if (p.layeredAnimation && !playersArray.includes(p)) updateLayeredAnimation(p.layeredAnimation, deltaTime);
-      const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
-      standing.push({
-        feet: waiting.y + PLAYER_FEET,
-        own: true,
-        x: waiting.x,
-        draw: (into = scene) => showAt(p, waiting.x, waiting.y, ghost ?? into, currentPlayer),
-      });
-    }
-    for (const c of stepCreatures(isInView)) {
-      if (cutsceneHidesCreatures()) continue;
-      if (c.state === "dead") drawCreature(scene, c, c.id === targetedCreature);
-      else standing.push({ feet: creatureFeetY(c), x: c.renderX, draw: (into = scene) => drawCreature(into, c, c.id === targetedCreature) });
-    }
-    // Mailboxes stand among them, at their foot.
-    for (const box of (window as any).mailboxesHere?.(String(window.mapData?.name ?? "")) ?? []) {
-      standing.push({ feet: box.y, draw: (into = scene) => (window as any).drawMailbox?.(into, box) });
-    }
-    // Crafting stations stand among them too, at their foot.
-    for (const spot of (window as any).craftStationsHere?.(String(window.mapData?.name ?? "")) ?? []) {
-      standing.push({ feet: spot.y, draw: (into = scene) => (window as any).drawCraftStation?.(into, spot) });
-    }
-    // Summoning stones stand among them, at their foot; the shadows they cast lie on the ground, under everyone standing.
-    drawStoneShadows(scene);
-    for (const stone of standingStones()) standing.push({ feet: stone.feet, prop: true, draw: (into = scene) => stone.draw(into) });
-    // Gathering nodes stand among them too, with the profession editor's preview spots.
-    for (const node of standingGatherNodes()) standing.push({ feet: node.feet, draw: (into = scene) => node.draw(into) });
-    // Dungeon portals stand among them, at their foot.
-    setPortalWalkers(through, transit.travellers());
-    for (const portal of standingDungeonPortals(scene, performance.now(), isInView)) standing.push(portal);
-    stepTornadoes(deltaTime, smoothMapX, smoothMapY);
-    if (!MOBILE_RENDERER && aboveCtx) {
-      for (const twister of standingTornadoes()) standing.push({ feet: twister.feet, draw: (into = scene) => twister.draw(into) });
-    }
-    for (const character of backToFront(standing)) drawStanding(scene, character);
-
-    drawFloatingTexts(ctx, (playerId) => {
-      const p = playersArray.find((pl: any) => pl.id === playerId);
-      return p ? { x: p.renderPosition?.x ?? p.position.x, y: (p.renderPosition?.y ?? p.position.y) - 10 } : null;
-    });
-
-    renderCreatureEditorOverlays(ctx, String(window.mapData?.name ?? "").replace(".json", ""));
-    renderGatherPreviewArea(ctx);
-
-    renderLoot(ctx, cameraX, cameraY, canvas.width, canvas.height, cachedPlayerId);
-
-    const now = performance.now();
-    for (let i = cache.projectiles.length - 1; i >= 0; i--) {
-      const projectile = cache.projectiles[i];
-      const elapsed = now - projectile.startTime;
-      const progress = Math.min(elapsed / projectile.duration, 1);
-
-      let endX: number;
-      let endY: number;
-
-      if ((projectile as any).isThrown) {
-        endX = projectile.targetPos ? projectile.targetPos.x : projectile.currentX;
-        endY = projectile.targetPos ? projectile.targetPos.y : projectile.currentY;
-      } else {
-        // Target is a player or a creature; follow whichever is still there.
-        const creaturePos = creaturePositionFor(projectile.targetPlayerId);
-        const targetPlayer = creaturePos ? null : playersArray.find(p => p.id === projectile.targetPlayerId);
-        const end = creaturePos ?? targetPlayer?.position;
-        if (!end) {
-          cache.projectiles.splice(i, 1);
-          continue;
-        }
-        endX = end.x;
-        endY = end.y;
-      }
-
-      projectile.currentX = projectile.startX + (endX - projectile.startX) * progress;
-      projectile.currentY = projectile.startY + (endY - projectile.startY) * progress;
-
-      let arcHeight = 0;
-      let shadowX = projectile.currentX;
-      let shadowY = projectile.currentY;
-      if ((projectile as any).isThrown) {
-        arcHeight = 80 * 4 * progress * (1 - progress);
-        shadowX = projectile.startX + (endX - projectile.startX) * progress;
-        shadowY = projectile.startY + (endY - projectile.startY) * progress;
-        projectile.currentY = shadowY - arcHeight;
-      }
-
-      // --- Render shadow for thrown projectiles ---
-      if ((projectile as any).isThrown && arcHeight > 0) {
-        ctx.save();
-        const shadowScale = 1 - (arcHeight / 80) * 0.5;
-        const shadowAlpha = 0.1 + (arcHeight / 80) * 0.25;
-        ctx.globalAlpha = shadowAlpha;
-        ctx.beginPath();
-        ctx.ellipse(shadowX, shadowY, 8 * shadowScale, 4 * shadowScale, 0, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        ctx.restore();
-      }
-
-      // --- Emit and update projectile trail particles ---
-      const particles = projectile.particles as any[] | undefined;
-      if (particles && particles.length > 0) {
-        if (!projectile.particleArrays) projectile.particleArrays = {};
-        const dtSec = Math.min(deltaTime, 0.1);
-
-        if (!(projectile as any)._lastSpawnX) {
-          (projectile as any)._lastSpawnX = projectile.startX;
-          (projectile as any)._lastSpawnY = projectile.startY;
-        }
-        const lastSpawnX = (projectile as any)._lastSpawnX;
-        const lastSpawnY = (projectile as any)._lastSpawnY;
-        const dsx = projectile.currentX - lastSpawnX;
-        const dsy = projectile.currentY - lastSpawnY;
-        (projectile as any)._lastSpawnX = projectile.currentX;
-        (projectile as any)._lastSpawnY = projectile.currentY;
-
-        for (const particleDef of particles) {
-          const name = particleDef.name || '';
-          const amount = Math.max(Number(particleDef.amount) || 1, 1);
-          const staggerTime = Math.max(Number(particleDef.staggertime) || 0, 0);
-
-          for (let a = 0; a < amount; a++) {
-            const t = amount > 1 ? a / (amount - 1) : 0.5;
-            const spawnWX = lastSpawnX + dsx * t;
-            const spawnWY = lastSpawnY + dsy * t;
-
-            const p = particlePool.acquire();
-            const life = (Number(particleDef.lifetime) || 1000) + staggerTime * a;
-            p.currentLife = life;
-            p.lifetime = life;
-            p.size = Number(particleDef.size) || 5;
-            p.color = particleDef.color || '#ffffff';
-            p.opacity = Number(particleDef.opacity) || 1;
-            p.gravity = particleDef.gravity ? { x: Number(particleDef.gravity.x || 0), y: Number(particleDef.gravity.y || 0) } : { x: 0, y: 0 };
-            p.velocity = particleDef.velocity ? { x: Number(particleDef.velocity.x || 0), y: Number(particleDef.velocity.y || 0) } : { x: 0, y: 0 };
-            // Spread applies around the spawn point
-            const spreadX = (Math.random() - 0.5) * (Number(particleDef.spread?.x) || 0);
-            const spreadY = (Math.random() - 0.5) * (Number(particleDef.spread?.y) || 0);
-            p.worldX = spawnWX + spreadX;
-            p.worldY = spawnWY + spreadY;
-            p.glow_intensity = Number(particleDef.glow_intensity) || 0;
-
-            if (!(projectile.particleArrays as Record<string, any[]>)[name]) {
-              (projectile.particleArrays as Record<string, any[]>)[name] = [];
-            }
-            (projectile.particleArrays as Record<string, any[]>)[name].push(p);
-          }
-        }
-
-        // Update and render existing particles (absolute world positions, trail)
-        for (const name of Object.keys(projectile.particleArrays)) {
-          const arr = (projectile.particleArrays as Record<string, any[]>)[name];
-          const particleDef = particles.find((d: any) => d.name === name);
-          if (!particleDef) continue;
-
-          const gravX = Number(particleDef.gravity?.x || 0);
-          const gravY = Number(particleDef.gravity?.y || 0);
-  const baseColor = particleDef.color || 'white';
-          const baseOpacity = Number(particleDef.opacity) || 1;
-          const glowIntensity = Number(particleDef.glow_intensity) || 0;
-          const particleSprite = getParticleSprite(baseColor, (Number(particleDef.size) || 5) / 2, glowIntensity, Number(particleDef.glow_radius) || 0, particleBrightness(particleDef), particleDef.image, particleDef.blend);
-          // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
-          let glowMatrix: DOMMatrix | null = null;
-
-          ctx.save();
-          ctx.globalCompositeOperation = particleSprite.blend; // the dot adds its light (Blend Light); Blend Normal and an image are laid over
-          ctx.shadowColor = 'transparent';
-          ctx.shadowBlur = 0;
-
-          for (let k = arr.length - 1; k >= 0; k--) {
-            const pp = arr[k];
-            pp.currentLife -= dtSec * 1000;
-            if (pp.currentLife <= 0) {
-              particlePool.release(pp);
-              arr.splice(k, 1);
-              continue;
-            }
-
-            // Apply gravity to velocity (wind/time-of-day intentionally skipped)
-            pp.velocity.y += gravY * dtSec;
-            pp.velocity.x += gravX * dtSec;
-
-            // Move the absolute world position
-            pp.worldX += pp.velocity.x * dtSec;
-            pp.worldY += pp.velocity.y * dtSec;
-
-            const lifeElapsed = pp.lifetime - pp.currentLife;
-            const fadeInDur = pp.lifetime * 0.4;
-            const fadeOutDur = pp.lifetime * 0.4;
-            let alpha;
-            if (lifeElapsed < fadeInDur) {
-              alpha = (lifeElapsed / fadeInDur) * baseOpacity;
-            } else if (pp.currentLife < fadeOutDur) {
-              alpha = (pp.currentLife / fadeOutDur) * baseOpacity;
-            } else {
-              alpha = baseOpacity;
-            }
-
-            ctx.globalAlpha = alpha;
-            const cx = pp.worldX * 1;
-            const cy = pp.worldY * 1;
-            ctx.drawImage(
-              particleSprite.canvas,
-              cx - particleSprite.half,
-              cy - particleSprite.half,
-              particleSprite.half * 2,
-              particleSprite.half * 2
-            );
-            if (glowIntensity > 0) queueGlow(glowMatrix ??= ctx.getTransform(), particleSprite.canvas, cx - particleSprite.half, cy - particleSprite.half, particleSprite.half * 2, particleSprite.half * 2, alpha);
-          }
-
-          ctx.restore();
-        }
-      }
-
-      if (isInView(projectile.currentX, projectile.currentY)) {
-        ctx.save();
-
-        const icon = cache.projectileIcons.get(projectile.spell);
-
-        if (icon && icon.complete && icon.naturalWidth > 0) {
-          const dx = endX - projectile.currentX;
-          const dy = endY - projectile.currentY;
-          const angle = Math.atan2(dy, dx) + Math.PI / 2;
-
-          let iconSize = 24;
-          ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
-          ctx.shadowBlur = 8;
-
-          ctx.translate(projectile.currentX, projectile.currentY);
-
-          if ((projectile as any).isThrown) {
-            const heightScale = 1 - (arcHeight / 80) * 0.3;
-            iconSize = Math.max(16, 24 * heightScale);
-            ctx.scale(heightScale, heightScale);
-            const tumble = progress * Math.PI * 2;
-            ctx.rotate(tumble);
-          } else {
-            ctx.rotate(angle);
-          }
-
-          ctx.drawImage(
-            icon,
-            -iconSize / 2,
-            -iconSize / 2,
-            iconSize,
-            iconSize
-          );
+    ghostCtx.setTransform(1, 0, 0, 1, 0, 0);
+    ghostCtx.clearRect(0, 0, ghostCanvas.width, ghostCanvas.height);
+    ghostCtx.setTransform(ctx.getTransform());
+    ghostCtx.imageSmoothingEnabled = false;
   }
 
-  ctx.restore();
+  // Chests lie on the ground, under everyone standing.
+  (window as any).renderLootChests?.(ctx, cameraX, cameraY, cachedPlayerId);
+
+  const targetedCreature = parseCreatureTarget(cache.targetId);
+  const standing: Standing[] = [];
+  // Those walking through a portal whose feet are past its plane: drawn in its opening, on its picture (portalfx.ts).
+  const through: PortalWalker[] = [];
+  const scene = ctx;
+  for (const npc of visibleNpcs) {
+    standing.push({
+      feet: spriteOccluder((npc as any).layeredAnimation, (npc as any).staticImage, npc.position.x, npc.position.y, 1)[4],
+      x: npc.position.x,
+      draw: (into = scene) => npc.show(into),
+    });
+  }
+  // A ghost's Spirit Healer: seen by that ghost only, drawn with the ghosts (out of the grey world).
+  const healer = isSelfGhost() ? spiritHealerHere() : null;
+  if (healer && isInView(healer.x, healer.y)) {
+    standing.push({
+      feet: healer.y + PLAYER_FEET,
+      x: healer.x,
+      draw: (into = scene) => drawSpiritHealer(ghostCtx ?? into),
+    });
+  }
+  for (const p of visiblePlayers) {
+    // Ghosts keep to their idle poses, whatever they do (layeredAnimation.ts).
+    setGhostPose(p.layeredAnimation, !!p.isGhost);
+    const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
+    // On a walk out of a portal they are drawn along it, and not at all until past its plane; gone into one, not here.
+    const at = transit.drawnAt(String(p.id), transitNow, p.renderPosition);
+    if (!at) continue;
+    const out = transit.walkOutOf(String(p.id));
+    if (out && at.y + PLAYER_FEET < out.foot) {
+      through.push({ portal: out.portal, anim: p.layeredAnimation, x: at.x, y: at.y });
+      continue;
+    }
+    const walked = at !== p.renderPosition;
+    standing.push({
+      feet: at.y + PLAYER_FEET,
+      own: p.id === cachedPlayerId,
+      x: at.x,
+      draw: (into = scene) => walked ? showAt(p, at.x, at.y, ghost ?? into, currentPlayer) : p.show(ghost ?? into, currentPlayer),
+    });
+  }
+  // Those walking on into a portal, each where that walk is now, in front of its arch until they pass its plane,
+  // then in its opening, walking up into it. One who has left the world is still animated here.
+  for (const gone of transit.walkersAt(transitNow)) {
+    const p = gone.ref;
+    if (!p?.show || !isInView(gone.x, gone.y)) continue;
+    setGhostPose(p.layeredAnimation, !!p.isGhost);
+    steerWalkInPose(p, gone.walk, changeLayeredAnimation);
+    // The walk out's poses are built while the walk in goes on, to be drawn from its first step (layerswitch.ts).
+    warmPoses(p.layeredAnimation, ["walk_down", "idle_down"]);
+    if (p.layeredAnimation && !playersArray.includes(p)) updateLayeredAnimation(p.layeredAnimation, deltaTime);
+    if (gone.y + PLAYER_FEET < gone.foot) {
+      through.push({ portal: gone.portal, anim: p.layeredAnimation, x: gone.x, y: gone.y });
+      continue;
+    }
+    const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
+    standing.push({
+      feet: gone.y + PLAYER_FEET,
+      own: p.id === cachedPlayerId,
+      x: gone.x,
+      draw: (into = scene) => showAt(p, gone.x, gone.y, ghost ?? into, currentPlayer),
+    });
+  }
+  // The local player between their walk in and their walk out, standing on the portal's plane, never gone.
+  const waiting = transit.waitingAt(transitNow);
+  if (waiting?.ref?.show && isInView(waiting.x, waiting.y)) {
+    const p = waiting.ref;
+    setGhostPose(p.layeredAnimation, !!p.isGhost);
+    steerWaitPose(p, waiting.key, waiting.pose, changeLayeredAnimation);
+    if (p.layeredAnimation && !playersArray.includes(p)) updateLayeredAnimation(p.layeredAnimation, deltaTime);
+    const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
+    standing.push({
+      feet: waiting.y + PLAYER_FEET,
+      own: true,
+      x: waiting.x,
+      draw: (into = scene) => showAt(p, waiting.x, waiting.y, ghost ?? into, currentPlayer),
+    });
+  }
+  for (const c of stepCreatures(isInView)) {
+    if (cutsceneHidesCreatures()) continue;
+    if (c.state === "dead") drawCreature(scene, c, c.id === targetedCreature);
+    else standing.push({ feet: creatureFeetY(c), x: c.renderX, draw: (into = scene) => drawCreature(into, c, c.id === targetedCreature) });
+  }
+  // Mailboxes stand among them, at their foot.
+  for (const box of (window as any).mailboxesHere?.(String(window.mapData?.name ?? "")) ?? []) {
+    standing.push({ feet: box.y, draw: (into = scene) => (window as any).drawMailbox?.(into, box) });
+  }
+  // Crafting stations stand among them too, at their foot.
+  for (const spot of (window as any).craftStationsHere?.(String(window.mapData?.name ?? "")) ?? []) {
+    standing.push({ feet: spot.y, draw: (into = scene) => (window as any).drawCraftStation?.(into, spot) });
+  }
+  // Summoning stones stand among them, at their foot; the shadows they cast lie on the ground, under everyone standing.
+  drawStoneShadows(scene);
+  for (const stone of standingStones()) standing.push({ feet: stone.feet, prop: true, draw: (into = scene) => stone.draw(into) });
+  // Gathering nodes stand among them too, with the profession editor's preview spots.
+  for (const node of standingGatherNodes()) standing.push({ feet: node.feet, draw: (into = scene) => node.draw(into) });
+  // Dungeon portals stand among them, at their foot.
+  setPortalWalkers(through, transit.travellers());
+  for (const portal of standingDungeonPortals(scene, performance.now(), isInView)) standing.push(portal);
+  stepTornadoes(deltaTime, smoothMapX, smoothMapY);
+  if (!MOBILE_RENDERER && aboveCtx) {
+    for (const twister of standingTornadoes()) standing.push({ feet: twister.feet, draw: (into = scene) => twister.draw(into) });
+  }
+  for (const character of backToFront(standing)) drawStanding(scene, character);
+
+  drawFloatingTexts(ctx, (playerId) => {
+    const p = playersArray.find((pl: any) => pl.id === playerId);
+    return p ? { x: p.renderPosition?.x ?? p.position.x, y: (p.renderPosition?.y ?? p.position.y) - 10 } : null;
+  });
+
+  renderCreatureEditorOverlays(ctx, String(window.mapData?.name ?? "").replace(".json", ""));
+  renderGatherPreviewArea(ctx);
+
+  renderLoot(ctx, cameraX, cameraY, canvas.width, canvas.height, cachedPlayerId);
+
+  for (let i = cache.projectiles.length - 1; i >= 0; i--) {
+    const projectile = cache.projectiles[i];
+    const elapsed = now - projectile.startTime;
+    const progress = Math.min(elapsed / projectile.duration, 1);
+
+    let endX: number;
+    let endY: number;
+
+    if ((projectile as any).isThrown) {
+      endX = projectile.targetPos ? projectile.targetPos.x : projectile.currentX;
+      endY = projectile.targetPos ? projectile.targetPos.y : projectile.currentY;
+    } else {
+      // Target is a player or a creature; follow whichever is still there.
+      const creaturePos = creaturePositionFor(projectile.targetPlayerId);
+      const targetPlayer = creaturePos ? null : playersArray.find(p => p.id === projectile.targetPlayerId);
+      const end = creaturePos ?? targetPlayer?.position;
+      // Gone while it flew: it ends where it is, and what it left fades.
+      if (!end) (projectile as any).arrived = true;
+      endX = end?.x ?? projectile.currentX;
+      endY = end?.y ?? projectile.currentY;
+    }
+    const arrived = !!(projectile as any).arrived;
+
+    if (!arrived) {
+      projectile.currentX = projectile.startX + (endX - projectile.startX) * progress;
+      projectile.currentY = projectile.startY + (endY - projectile.startY) * progress;
+    }
+
+    let arcHeight = 0;
+    let shadowX = projectile.currentX;
+    let shadowY = projectile.currentY;
+    if (!arrived && (projectile as any).isThrown) {
+      arcHeight = 80 * 4 * progress * (1 - progress);
+      shadowX = projectile.startX + (endX - projectile.startX) * progress;
+      shadowY = projectile.startY + (endY - projectile.startY) * progress;
+      projectile.currentY = shadowY - arcHeight;
+    }
+
+    // --- Render shadow for thrown projectiles ---
+    if ((projectile as any).isThrown && arcHeight > 0) {
+      ctx.save();
+      const shadowScale = 1 - (arcHeight / 80) * 0.5;
+      const shadowAlpha = 0.1 + (arcHeight / 80) * 0.25;
+      ctx.globalAlpha = shadowAlpha;
+      ctx.beginPath();
+      ctx.ellipse(shadowX, shadowY, 8 * shadowScale, 4 * shadowScale, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+
+    // --- Emit and update projectile trail particles ---
+    const particles = projectile.particles as any[] | undefined;
+    if (particles && particles.length > 0) {
+      if (!projectile.particleArrays) projectile.particleArrays = {};
+      const dtSec = Math.min(deltaTime, 0.1);
+
+      if (!(projectile as any)._lastSpawnX) {
+        (projectile as any)._lastSpawnX = projectile.startX;
+        (projectile as any)._lastSpawnY = projectile.startY;
+      }
+      const lastSpawnX = (projectile as any)._lastSpawnX;
+      const lastSpawnY = (projectile as any)._lastSpawnY;
+      const dsx = projectile.currentX - lastSpawnX;
+      const dsy = projectile.currentY - lastSpawnY;
+      // Each definition's amount is what it leaves in a 60th of a second, at any frame rate. It arrives with one more.
+      const due = ((projectile as any)._due ?? 1) + dtSec * 60;
+      const steps = arrived ? 0 : Math.floor(due);
+      (projectile as any)._due = due - steps;
+      if (steps > 0) {
+        (projectile as any)._lastSpawnX = projectile.currentX;
+        (projectile as any)._lastSpawnY = projectile.currentY;
       }
 
-      if (progress >= 1) {
-        cache.projectiles.splice(i, 1);
+      for (const particleDef of steps > 0 ? particles : []) {
+        const name = particleDef.name || '';
+        const each = Math.max(Number(particleDef.amount) || 1, 1);
+        const amount = each * steps;
+        const staggerTime = Math.max(Number(particleDef.staggertime) || 0, 0);
+
+        for (let a = 0; a < amount; a++) {
+          const t = amount > 1 ? a / (amount - 1) : 0.5;
+          const spawnWX = lastSpawnX + dsx * t;
+          const spawnWY = lastSpawnY + dsy * t;
+
+          const p = particlePool.acquire();
+          const life = (Number(particleDef.lifetime) || 1000) + staggerTime * (a % each);
+          p.currentLife = life;
+          p.lifetime = life;
+          p.size = Number(particleDef.size) || 5;
+          p.color = particleDef.color || '#ffffff';
+          p.opacity = Number(particleDef.opacity) || 1;
+          p.gravity = particleDef.gravity ? { x: Number(particleDef.gravity.x || 0), y: Number(particleDef.gravity.y || 0) } : { x: 0, y: 0 };
+          p.velocity = particleDef.velocity ? { x: Number(particleDef.velocity.x || 0), y: Number(particleDef.velocity.y || 0) } : { x: 0, y: 0 };
+          // Spread applies around the spawn point
+          const spreadX = (Math.random() - 0.5) * (Number(particleDef.spread?.x) || 0);
+          const spreadY = (Math.random() - 0.5) * (Number(particleDef.spread?.y) || 0);
+          p.worldX = spawnWX + spreadX;
+          p.worldY = spawnWY + spreadY;
+          p.glow_intensity = Number(particleDef.glow_intensity) || 0;
+
+          if (!(projectile.particleArrays as Record<string, any[]>)[name]) {
+            (projectile.particleArrays as Record<string, any[]>)[name] = [];
+          }
+          (projectile.particleArrays as Record<string, any[]>)[name].push(p);
+        }
+      }
+
+      // Update and render existing particles (absolute world positions, trail)
+      for (const name of Object.keys(projectile.particleArrays)) {
+        const arr = (projectile.particleArrays as Record<string, any[]>)[name];
+        const particleDef = particles.find((d: any) => d.name === name);
+        if (!particleDef) continue;
+
+        const gravX = Number(particleDef.gravity?.x || 0);
+        const gravY = Number(particleDef.gravity?.y || 0);
+        const baseOpacity = Number(particleDef.opacity) || 1;
+        const glowIntensity = Number(particleDef.glow_intensity) || 0;
+        const spriteOf = particleSprites(particleDef);
+        // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
+        let glowMatrix: DOMMatrix | null = null;
+
+        ctx.save();
+        ctx.globalCompositeOperation = spriteOf().blend; // the dot adds its light (Blend Light); Blend Normal and an image are laid over
+        ctx.shadowColor = 'transparent';
+        ctx.shadowBlur = 0;
+
+        for (let k = arr.length - 1; k >= 0; k--) {
+          const pp = arr[k];
+          pp.currentLife -= dtSec * 1000;
+          if (pp.currentLife <= 0) {
+            particlePool.release(pp);
+            arr.splice(k, 1);
+            continue;
+          }
+
+          // Apply gravity to velocity (wind/time-of-day intentionally skipped)
+          pp.velocity.y += gravY * dtSec;
+          pp.velocity.x += gravX * dtSec;
+
+          // Move the absolute world position
+          pp.worldX += pp.velocity.x * dtSec;
+          pp.worldY += pp.velocity.y * dtSec;
+
+          const alpha = shownAt(pp.lifetime, pp.currentLife, particleDef.fade_in) * baseOpacity;
+
+          ctx.globalAlpha = alpha;
+          const particleSprite = spriteOf(pp);
+          const cx = pp.worldX * 1;
+          const cy = pp.worldY * 1;
+          if (alpha > 0.003) drawSprite(ctx, particleSprite, cx, cy);
+          if (glowIntensity > 0) queueSprite(glowMatrix ??= ctx.getTransform(), particleSprite, cx, cy, alpha);
+        }
+
+        ctx.restore();
       }
     }
+
+    if (!arrived && isInView(projectile.currentX, projectile.currentY)) {
+      ctx.save();
+
+      const icon = cache.projectileIcons.get(projectile.spell);
+
+      if (icon && icon.complete && icon.naturalWidth > 0) {
+        const dx = endX - projectile.currentX;
+        const dy = endY - projectile.currentY;
+        const angle = Math.atan2(dy, dx) + Math.PI / 2;
+
+        let iconSize = 24;
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+        ctx.shadowBlur = 8;
+
+        ctx.translate(projectile.currentX, projectile.currentY);
+
+        if ((projectile as any).isThrown) {
+          const heightScale = 1 - (arcHeight / 80) * 0.3;
+          iconSize = Math.max(16, 24 * heightScale);
+          ctx.scale(heightScale, heightScale);
+          const tumble = progress * Math.PI * 2;
+          ctx.rotate(tumble);
+        } else {
+          ctx.rotate(angle);
+        }
+
+        ctx.drawImage(
+          icon,
+          -iconSize / 2,
+          -iconSize / 2,
+          iconSize,
+          iconSize
+        );
+
+      }
+      ctx.restore();
+    }
+
+    // It has hit: it is no longer drawn, and goes once what it left has faded.
+    if (progress >= 1) (projectile as any).arrived = true;
+    if ((projectile as any).arrived && !Object.values(projectile.particleArrays ?? {}).some((left) => (left as any[]).length > 0)) cache.projectiles.splice(i, 1);
 
   }
 
@@ -2279,192 +2263,104 @@ function animationLoop() {
   /** Where debug drawing goes: the debug layer, over the whole world (USER REQUEST 2026-10-16). */
   const dbg = debugLayerCtx || ctx;
 
-  if (!wireframeDebugCheckbox.checked) {
-    if (aboveCtx) {
-      renderMap('above', aboveCtx);
-    } else {
-      renderMap('above');
-    }
-    {
-      const coverCtx = aboveCtx || ctx;
-      const at = worldOffset(smoothMapX, smoothMapY);
-      coverCtx.save();
-      coverCtx.translate(at.x, at.y);
-      drawTornadoesOverCovers(coverCtx, !MOBILE_RENDERER && !!aboveCtx);
-      coverCtx.restore();
-    }
-
-    // Render upper particles (zIndex >= 3) after upper map layers
-    const upperCtx = aboveCtx || ctx;
-    upperCtx.save();
-    const upperOffsetX = worldOffset(smoothMapX, smoothMapY).x;
-    const upperOffsetY = worldOffset(smoothMapX, smoothMapY).y;
-    upperCtx.translate(upperOffsetX, upperOffsetY);
-
-    // Get all zIndex values >= 3 and sort them
-    const upperZIndices = Array.from(particlesByLayer.keys())
-      .filter(z => z >= 3)
-      .sort((a, b) => a - b);
-
-    for (const zIdx of upperZIndices) {
-      const particlesAtLayer = particlesByLayer.get(zIdx);
-      if (particlesAtLayer) {
-        for (const { particle, source } of particlesAtLayer) {
-          source.updateParticle(particle, source, upperCtx, deltaTime);
-        }
-
+  if (aboveCtx) {
+    renderMap('above', aboveCtx);
+  } else {
+    renderMap('above');
   }
+  {
+    const coverCtx = aboveCtx || ctx;
+    const at = worldOffset(smoothMapX, smoothMapY);
+    coverCtx.save();
+    coverCtx.translate(at.x, at.y);
+    drawTornadoesOverCovers(coverCtx, !MOBILE_RENDERER && !!aboveCtx);
+    coverCtx.restore();
+  }
+
+  // Render upper particles (zIndex >= 3) after upper map layers
+  const upperCtx = aboveCtx || ctx;
+  upperCtx.save();
+  const upperOffsetX = worldOffset(smoothMapX, smoothMapY).x;
+  const upperOffsetY = worldOffset(smoothMapX, smoothMapY).y;
+  upperCtx.translate(upperOffsetX, upperOffsetY);
+
+  // Get all zIndex values >= 3 and sort them
+  const upperZIndices = Array.from(particlesByLayer.keys())
+    .filter(z => z >= 3)
+    .sort((a, b) => a - b);
+
+  for (const zIdx of upperZIndices) {
+    const particlesAtLayer = particlesByLayer.get(zIdx);
+    if (particlesAtLayer) {
+      for (const { particle, source } of particlesAtLayer) {
+        source.updateParticle(particle, source, upperCtx, deltaTime);
+      }
+    }
   }
 
   upperCtx.restore();
-    // Render graveyards and warps on top of all tile layers when tile editor is active
-    const tileEditor = (window as any).tileEditor;
-    if (tileEditor?.isActive) {
-      dbg.save();
-      const graveyardWarpOffsetX = worldOffset(smoothMapX, smoothMapY).x;
-      const graveyardWarpOffsetY = worldOffset(smoothMapX, smoothMapY).y;
-      dbg.translate(graveyardWarpOffsetX, graveyardWarpOffsetY);
-      renderGraveyardsAndWarps(dbg, graveyardWarpOffsetX, graveyardWarpOffsetY);
-      dbg.restore();
-    }
 
-    // Draw outline for hidden NPCs when NPC editor is active (z-index 15 - after upper particles)
-    if (npcEditor?.isActive) {
-      dbg.save();
-      const npcOutlineOffsetX = worldOffset(smoothMapX, smoothMapY).x;
-      const npcOutlineOffsetY = worldOffset(smoothMapX, smoothMapY).y;
-      dbg.translate(npcOutlineOffsetX, npcOutlineOffsetY);
+  // Render graveyards and warps on top of all tile layers when tile editor is active
+  const tileEditor = (window as any).tileEditor;
+  if (tileEditor?.isActive) {
+    dbg.save();
+    const graveyardWarpOffsetX = worldOffset(smoothMapX, smoothMapY).x;
+    const graveyardWarpOffsetY = worldOffset(smoothMapX, smoothMapY).y;
+    dbg.translate(graveyardWarpOffsetX, graveyardWarpOffsetY);
+    renderGraveyardsAndWarps(dbg, graveyardWarpOffsetX, graveyardWarpOffsetY);
+    dbg.restore();
+  }
 
-      drawSoundRanges(dbg);
+  // Draw outline for hidden NPCs when NPC editor is active (z-index 15 - after upper particles)
+  if (npcEditor?.isActive) {
+    dbg.save();
+    const npcOutlineOffsetX = worldOffset(smoothMapX, smoothMapY).x;
+    const npcOutlineOffsetY = worldOffset(smoothMapX, smoothMapY).y;
+    dbg.translate(npcOutlineOffsetX, npcOutlineOffsetY);
 
-      for (const npc of visibleNpcs) {
-        if (npc.hidden) {
-          dbg.strokeStyle = 'rgba(255, 80, 80, 0.7)';
-          dbg.fillStyle = 'rgba(255, 80, 80, 0.1)';
-          dbg.lineWidth = 1.5;
-          dbg.setLineDash([]);
-          // Draw centered square (16x16) - NPC visual center is at position + (16, 24)
-          const squareSize = 16;
-          const centerX = npc.position.x + 16;
-          const centerY = npc.position.y + 24;
-          dbg.fillRect(centerX - squareSize / 2, centerY - squareSize / 2, squareSize, squareSize);
-          dbg.strokeRect(centerX - squareSize / 2, centerY - squareSize / 2, squareSize, squareSize);
+    drawSoundRanges(dbg);
 
-          // Draw NPC ID above the square
-          dbg.font = 'bold 13px monospace';
-          dbg.textAlign = 'center';
-          dbg.shadowColor = 'rgba(0, 0, 0, 0.8)';
-          dbg.shadowBlur = 4;
-          dbg.shadowOffsetX = 0;
-          dbg.shadowOffsetY = 0;
-          dbg.fillStyle = 'rgba(255, 100, 100, 1)';
-          dbg.fillText(`#${npc.id}`, centerX, centerY - squareSize / 2 - 5);
-          dbg.shadowColor = 'transparent';
-        }
-      }
-      dbg.restore();
-    }
-  } else {
+    for (const npc of visibleNpcs) {
+      if (npc.hidden) {
+        dbg.strokeStyle = 'rgba(255, 80, 80, 0.7)';
+        dbg.fillStyle = 'rgba(255, 80, 80, 0.1)';
+        dbg.lineWidth = 1.5;
+        dbg.setLineDash([]);
+        // Draw centered square (16x16) - NPC visual center is at position + (16, 24)
+        const squareSize = 16;
+        const centerX = npc.position.x + 16;
+        const centerY = npc.position.y + 24;
+        dbg.fillRect(centerX - squareSize / 2, centerY - squareSize / 2, squareSize, squareSize);
+        dbg.strokeRect(centerX - squareSize / 2, centerY - squareSize / 2, squareSize, squareSize);
 
-    ctx.save();
-    const { x: offsetX, y: offsetY } = worldOffset(smoothMapX, smoothMapY);
-    ctx.translate(offsetX, offsetY);
-
-    if (window.mapData) {
-      const visibleChunks = getVisibleChunksCached();
-      ctx.strokeStyle = 'rgba(128, 128, 128, 0.5)';
-      ctx.lineWidth = 1;
-
-      for (const chunk of visibleChunks) {
-        const chunkPixelSize = window.mapData.chunkSize * window.mapData.tilewidth;
-        const chunkWorldX = chunk.x * chunkPixelSize;
-        const chunkWorldY = chunk.y * chunkPixelSize;
-
-        for (let i = 0; i <= window.mapData.chunkSize; i++) {
-
-          const lineX = chunkWorldX + (i * window.mapData.tilewidth);
-          ctx.beginPath();
-          ctx.moveTo(lineX, chunkWorldY);
-          ctx.lineTo(lineX, chunkWorldY + chunkPixelSize);
-          ctx.stroke();
-
-          const lineY = chunkWorldY + (i * window.mapData.tileheight);
-          ctx.beginPath();
-          ctx.moveTo(chunkWorldX, lineY);
-          ctx.lineTo(chunkWorldX + chunkPixelSize, lineY);
-          ctx.stroke();
-        }
+        // Draw NPC ID above the square
+        dbg.font = 'bold 13px monospace';
+        dbg.textAlign = 'center';
+        dbg.shadowColor = 'rgba(0, 0, 0, 0.8)';
+        dbg.shadowBlur = 4;
+        dbg.shadowOffsetX = 0;
+        dbg.shadowOffsetY = 0;
+        dbg.fillStyle = 'rgba(255, 100, 100, 1)';
+        dbg.fillText(`#${npc.id}`, centerX, centerY - squareSize / 2 - 5);
+        dbg.shadowColor = 'transparent';
       }
     }
-
-    ctx.restore();
+    dbg.restore();
   }
 
   dbg.save();
   dbg.translate(offsetX, offsetY);
   dbg.imageSmoothingEnabled = false;
 
-  if (collisionDebugCheckbox.checked && (window as any).collisionTiles && window.mapData) {
-    const collisionTiles = (window as any).collisionTiles as Array<{ x: number; y: number; time: number }>;
-    const currentTime = Date.now();
-    const maxAge = 3000;
-
-    (window as any).collisionTiles = collisionTiles.filter(tile => currentTime - tile.time < maxAge);
-
-    dbg.fillStyle = 'rgba(0, 100, 255, 0.5)';
-    dbg.strokeStyle = 'rgba(0, 150, 255, 0.8)';
-    dbg.lineWidth = 2;
-
-    for (const tile of (window as any).collisionTiles) {
-      const tileWorldX = tile.x * window.mapData.tilewidth;
-      const tileWorldY = tile.y * window.mapData.tileheight;
-
-      if (isInView(tileWorldX, tileWorldY)) {
-        dbg.fillRect(tileWorldX, tileWorldY, window.mapData.tilewidth, window.mapData.tileheight);
-        dbg.strokeRect(tileWorldX, tileWorldY, window.mapData.tilewidth, window.mapData.tileheight);
-      }
-    }
-  }
-
-  if (chunkOutlineDebugCheckbox.checked && window.mapData) {
-    const visibleChunks = getVisibleChunksCached();
-
-    dbg.strokeStyle = 'rgba(0, 255, 0, 0.8)';
-    dbg.lineWidth = 3;
-
-    for (const chunk of visibleChunks) {
-      const chunkPixelSize = window.mapData.chunkSize * window.mapData.tilewidth;
-      const chunkWorldX = chunk.x * chunkPixelSize;
-      const chunkWorldY = chunk.y * chunkPixelSize;
-
-      dbg.strokeRect(chunkWorldX, chunkWorldY, chunkPixelSize, chunkPixelSize);
-    }
-  }
-
-  if (clusterNodesDebugCheckbox.checked && window.mapData) {
-    // Which node owns which block of the map (any logged-in player, cluster mode): the world in view, as the zoom shows it.
-    const zoom = worldZoom();
-    const halfW = window.innerWidth / zoom / 2;
-    const halfH = window.innerHeight / zoom / 2;
-    drawClusterNodes(
-      dbg,
-      { left: smoothMapX - halfW, top: smoothMapY - halfH, right: smoothMapX + halfW, bottom: smoothMapY + halfH },
-      zoom,
-      String(window.mapData.name ?? ""),
-      window.mapData.width * window.mapData.tilewidth,
-      window.mapData.height * window.mapData.tileheight,
-    );
-  }
-
-  if (collisionTilesDebugCheckbox.checked && window.mapData) {
+  if (editorOverlays.collision && window.mapData) {
     drawMarkedTiles(dbg, (name) => name.includes('collision'), 'rgba(255, 0, 0, 0.2)', 'rgba(255, 0, 0, 0.6)');
   }
 
-  if (noPvpDebugCheckbox.checked && window.mapData) {
+  if (editorOverlays.noPvp && window.mapData) {
     drawMarkedTiles(dbg, (name) => name.includes('nopvp') || name.includes('no-pvp'), 'rgba(0, 255, 0, 0.2)', 'rgba(0, 255, 0, 0.6)');
   }
 
-  if (shadowsDebugCheckbox && shadowsDebugCheckbox.checked && window.mapData) {
+  if (editorOverlays.shadows && window.mapData) {
     const shadowLayerNames = window.mapData.shadowLayerNames;
     if (!shadowLayerNames || shadowLayerNames.length === 0) { dbg.restore(); return; }
 
@@ -2604,79 +2500,7 @@ function animationLoop() {
     }
   }
 
-  if (astarDebugCheckbox && astarDebugCheckbox.checked) {
-    // Request data every frame to keep it fresh
-    sendRequest({ type: "GET_DEBUG_ASTAR", data: null });
-
-    const debugData = (window as any).astarDebugData;
-
-    if (!debugData || !debugData.nodes) {
-      // No data yet
-    } else {
-      const nodes = debugData.nodes || [];
-
-      if (nodes.length === 0) {
-        // No nodes to display
-      } else {
-      // Find min/max f-score for color gradient
-      let minF = Infinity;
-      let maxF = -Infinity;
-
-      for (const node of nodes) {
-        if (node.f < minF) minF = node.f;
-        if (node.f > maxF) maxF = node.f;
-      }
-
-      // Draw tiles based on f-score
-      for (const node of nodes) {
-        // Skip if node is not in view
-        if (!isInView(node.x * 32, node.y * 32)) continue;
-
-        // Calculate color based on f-score (blue = low/good, red = high/bad)
-        const fNormalized = maxF === minF ? 0.5 : (node.f - minF) / (maxF - minF);
-        const r = Math.round(fNormalized * 255);
-        const g = 0;
-        const b = Math.round((1 - fNormalized) * 255);
-
-        // Draw tile with gradient color
-        dbg.fillStyle = `rgba(${r}, ${g}, ${b}, 0.5)`;
-        dbg.fillRect(node.x * 32, node.y * 32, 32, 32);
-
-        // Draw border
-        dbg.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.8)`;
-        dbg.lineWidth = 1;
-        dbg.strokeRect(node.x * 32, node.y * 32, 32, 32);
-
-        // Optional: Draw f-score text for small number of nodes
-        if (nodes.length < 50) {
-          dbg.fillStyle = 'rgba(255, 255, 255, 0.8)';
-          dbg.font = '10px Arial';
-          dbg.textAlign = 'center';
-          dbg.textBaseline = 'middle';
-          const text = `${Math.round(node.f)}`;
-          dbg.fillText(text, node.x * 32 + 16, node.y * 32 + 16);
-        }
-      }
-
-      // Draw legend
-      dbg.fillStyle = 'rgba(0, 0, 0, 0.8)';
-      dbg.fillRect(10, 10, 200, 60);
-      dbg.strokeStyle = 'rgba(255, 255, 255, 0.8)';
-      dbg.lineWidth = 2;
-      dbg.strokeRect(10, 10, 200, 60);
-
-      dbg.fillStyle = 'rgba(255, 255, 255, 0.8)';
-      dbg.font = '12px Arial';
-      dbg.textAlign = 'left';
-      dbg.textBaseline = 'top';
-      dbg.fillText('A* Debug:', 20, 20);
-      dbg.fillText(`Nodes: ${nodes.length}`, 20, 35);
-      dbg.fillText(`Blue=Low, Red=High`, 20, 50);
-      }
-    }
-  }
-
-  if (showGridCheckbox.checked && window.mapData) {
+  if (editorOverlays.grid && window.mapData) {
     const visibleChunks = getVisibleChunksCached();
 
     dbg.strokeStyle = 'rgba(255, 255, 255, 0.3)';
@@ -2714,148 +2538,130 @@ function animationLoop() {
     ctx.restore();
   }
 
-  if (!wireframeDebugCheckbox.checked) {
-    ctx.save();
-    const { x: offsetX, y: offsetY } = worldOffset(smoothMapX, smoothMapY);
-    ctx.translate(offsetX, offsetY);
-    ctx.imageSmoothingEnabled = false;
+  ctx.save();
+  ctx.translate(offsetX, offsetY);
+  ctx.imageSmoothingEnabled = false;
 
-    const bubbleCtx = aboveCtx ?? ctx;
-    if (bubbleCtx !== ctx) {
-      bubbleCtx.save();
-      bubbleCtx.translate(offsetX, offsetY);
-      bubbleCtx.imageSmoothingEnabled = false;
-    }
-    for (const npc of visibleNpcs) {
-      npc.dialogue(bubbleCtx);
-    }
-    for (const p of visiblePlayers) {
-      p.showChat(bubbleCtx, currentPlayer);
-    }
-    if (bubbleCtx !== ctx) bubbleCtx.restore();
+  const bubbleCtx = aboveCtx ?? ctx;
+  if (bubbleCtx !== ctx) {
+    bubbleCtx.save();
+    bubbleCtx.translate(offsetX, offsetY);
+    bubbleCtx.imageSmoothingEnabled = false;
+  }
+  for (const npc of visibleNpcs) {
+    npc.dialogue(bubbleCtx);
+  }
+  for (const p of visiblePlayers) {
+    p.showChat(bubbleCtx, currentPlayer);
+  }
+  if (bubbleCtx !== ctx) bubbleCtx.restore();
 
-    const typingShown = new Set<HTMLImageElement>();
-    for (const p of visiblePlayers) {
-      if (p.typing) {
-        if (!p._typingEl) {
-          p._typingEl = document.createElement("img");
-          p._typingEl.src = "data:image/gif;base64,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";
-          p._typingEl.style.position = "absolute";
-          p._typingEl.style.pointerEvents = "none";
-          p._typingEl.style.imageRendering = "pixelated";
-          document.body.appendChild(p._typingEl);
-          typingBubbles.set(p._typingEl, p);
-        }
-        // The GIF is a page element, not drawn on the canvas, so the world zoom does not reach it: size it here.
-        const at = worldToScreen(p.renderPosition.x - 5, p.renderPosition.y - 58);
-        const size = TYPING_BUBBLE_SIZE * worldZoom();
-        p._typingEl.style.left = at.x + "px";
-        p._typingEl.style.top = at.y + "px";
-        p._typingEl.style.width = size + "px";
-        p._typingEl.style.height = size + "px";
-        p._typingEl.style.display = "block";
-        typingShown.add(p._typingEl);
+  const typingShown = new Set<HTMLImageElement>();
+  for (const p of visiblePlayers) {
+    if (p.typing) {
+      if (!p._typingEl) {
+        p._typingEl = document.createElement("img");
+        p._typingEl.src = "data:image/gif;base64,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";
+        p._typingEl.style.position = "absolute";
+        p._typingEl.style.pointerEvents = "none";
+        p._typingEl.style.imageRendering = "pixelated";
+        document.body.appendChild(p._typingEl);
+        typingBubbles.set(p._typingEl, p);
       }
+      // The GIF is a page element, not drawn on the canvas, so the world zoom does not reach it: size it here.
+      const at = worldToScreen(p.renderPosition.x - 5, p.renderPosition.y - raisedBy(p) - 58);
+      const size = TYPING_BUBBLE_SIZE * worldZoom();
+      p._typingEl.style.left = at.x + "px";
+      p._typingEl.style.top = at.y + "px";
+      p._typingEl.style.width = size + "px";
+      p._typingEl.style.height = size + "px";
+      p._typingEl.style.display = "block";
+      typingShown.add(p._typingEl);
     }
-    for (const [el, owner] of typingBubbles) {
-      if (typingShown.has(el)) continue;
-      el.remove();
-      typingBubbles.delete(el);
-      if (owner._typingEl === el) owner._typingEl = null;
-    }
-
-    for (const p of visiblePlayers) {
-      p.showDamageNumbers(ctx);
-    }
-
-    // Buff/debuff icons and the stun stars stand over the top tile layers too, the same way as the chat bubbles above.
-    if (bubbleCtx !== ctx) {
-      bubbleCtx.save();
-      bubbleCtx.translate(offsetX, offsetY);
-      bubbleCtx.imageSmoothingEnabled = false;
-    }
-    for (const p of visiblePlayers) {
-      if (!p.targeted || !p.renderPosition) continue;
-      const artTop = spriteArtTop(p.layeredAnimation ?? null, null, p.renderPosition.y) ?? p.renderPosition.y - 28;
-      let tipY = artTop - ARROW_GAP;
-      if (p.castingSpell) tipY = Math.min(tipY, p.renderPosition.y - 40);
-      drawTargetArrow(bubbleCtx, p.renderPosition.x, tipY, TARGET_ARROWS.player);
-    }
-    const targetCreatureId = parseCreatureTarget(cache.targetId);
-    const targetCreature = targetCreatureId === null ? undefined : creatures.get(targetCreatureId);
-    const creatureArrow = targetCreature ? targetArrowFor(targetCreature) : null;
-    if (creatureArrow) {
-      bubbleCtx.save();
-      bubbleCtx.globalAlpha = creatureArrow.alpha;
-      drawTargetArrow(bubbleCtx, creatureArrow.x, creatureArrow.tipY, creatureArrow.palette);
-      bubbleCtx.restore();
-    }
-    for (const p of visiblePlayers) {
-      if (p.showDebuffs) {
-        p.showDebuffs(bubbleCtx);
-      }
-      // Render stunned indicator above stunned players
-      if (Array.isArray(p.activeEffects)) {
-        const isStunned = p.activeEffects.some((e: any) => e.id?.startsWith && e.id.startsWith("stun:") && e.endTime > Date.now());
-        if (isStunned) {
-          const now = performance.now();
-          const sx = p.renderPosition?.x ?? p.position.x;
-          const frameH = 64;
-          const sy = (p.renderPosition?.y ?? p.position.y) - frameH / 2 + 4;
-          bubbleCtx.save();
-          for (let i = 0; i < 3; i++) {
-            const angle = (now * 0.002 + i * Math.PI * 2 / 3) % (Math.PI * 2);
-            const radius = 10;
-            const sx2 = sx + Math.cos(angle) * radius;
-            const sy2 = sy + Math.sin(angle) * radius * 0.6;
-            const starSize = 3 + Math.sin(now * 0.005 + i) * 1;
-            bubbleCtx.fillStyle = '#ffd700';
-            bubbleCtx.beginPath();
-            bubbleCtx.arc(sx2, sy2, starSize, 0, Math.PI * 2);
-            bubbleCtx.fill();
-            bubbleCtx.strokeStyle = '#ff8c00';
-            bubbleCtx.lineWidth = 1;
-            bubbleCtx.stroke();
-          }
-          bubbleCtx.restore();
-        }
-      }
-    }
-    if (bubbleCtx !== ctx) bubbleCtx.restore();
-
-    const barCtx = castbarCtx ?? ctx;
-    if (barCtx !== ctx) {
-      barCtx.save();
-      barCtx.translate(offsetX, offsetY);
-    }
-    for (const p of visiblePlayers) {
-      if (p.id !== cachedPlayerId) {
-        p.showCastbar(barCtx);
-      }
-    }
-    if (barCtx !== ctx) barCtx.restore();
-
-    ctx.restore();
+  }
+  for (const [el, owner] of typingBubbles) {
+    if (typingShown.has(el)) continue;
+    el.remove();
+    typingBubbles.delete(el);
+    if (owner._typingEl === el) owner._typingEl = null;
   }
 
-  if (window.mapData && window.mapData.loadedChunks) {
-    // Written only when the count changes: this runs every frame.
-    const loadedChunks = String(window.mapData.loadedChunks.size);
-    if (loadedChunksText.textContent !== loadedChunks) loadedChunksText.textContent = loadedChunks;
+  for (const p of visiblePlayers) {
+    p.showDamageNumbers(ctx);
   }
+
+  // Buff/debuff icons and the stun stars stand over the top tile layers too, the same way as the chat bubbles above.
+  if (bubbleCtx !== ctx) {
+    bubbleCtx.save();
+    bubbleCtx.translate(offsetX, offsetY);
+    bubbleCtx.imageSmoothingEnabled = false;
+  }
+  for (const p of visiblePlayers) {
+    if (!p.targeted || !p.renderPosition) continue;
+    const raised = raisedBy(p);
+    const artTop = spriteArtTop(p.layeredAnimation ?? null, null, middleOf(p, p.renderPosition.y), sizeOf(p)) ?? p.renderPosition.y - raised - 28;
+    let tipY = artTop - ARROW_GAP;
+    if (p.castingSpell) tipY = Math.min(tipY, p.renderPosition.y - raised - 40);
+    drawTargetArrow(bubbleCtx, p.renderPosition.x, tipY, TARGET_ARROWS.player);
+  }
+  const targetCreatureId = parseCreatureTarget(cache.targetId);
+  const targetCreature = targetCreatureId === null ? undefined : creatures.get(targetCreatureId);
+  const creatureArrow = targetCreature ? targetArrowFor(targetCreature) : null;
+  if (creatureArrow) {
+    bubbleCtx.save();
+    bubbleCtx.globalAlpha = creatureArrow.alpha;
+    drawTargetArrow(bubbleCtx, creatureArrow.x, creatureArrow.tipY, creatureArrow.palette);
+    bubbleCtx.restore();
+  }
+  for (const p of visiblePlayers) {
+    if (p.showDebuffs) {
+      p.showDebuffs(bubbleCtx);
+    }
+    // Render stunned indicator above stunned players
+    if (Array.isArray(p.activeEffects)) {
+      const isStunned = p.activeEffects.some((e: any) => e.id?.startsWith && e.id.startsWith("stun:") && e.endTime > Date.now());
+      if (isStunned) {
+        const now = performance.now();
+        const sx = p.renderPosition?.x ?? p.position.x;
+        const frameH = 64;
+        const sy = (p.renderPosition?.y ?? p.position.y) - frameH / 2 + 4;
+        bubbleCtx.save();
+        for (let i = 0; i < 3; i++) {
+          const angle = (now * 0.002 + i * Math.PI * 2 / 3) % (Math.PI * 2);
+          const radius = 10;
+          const sx2 = sx + Math.cos(angle) * radius;
+          const sy2 = sy + Math.sin(angle) * radius * 0.6;
+          const starSize = 3 + Math.sin(now * 0.005 + i) * 1;
+          bubbleCtx.fillStyle = '#ffd700';
+          bubbleCtx.beginPath();
+          bubbleCtx.arc(sx2, sy2, starSize, 0, Math.PI * 2);
+          bubbleCtx.fill();
+          bubbleCtx.strokeStyle = '#ff8c00';
+          bubbleCtx.lineWidth = 1;
+          bubbleCtx.stroke();
+        }
+        bubbleCtx.restore();
+      }
+    }
+  }
+  if (bubbleCtx !== ctx) bubbleCtx.restore();
+
+  const barCtx = castbarCtx ?? ctx;
+  if (barCtx !== ctx) {
+    barCtx.save();
+    barCtx.translate(offsetX, offsetY);
+  }
+  for (const p of visiblePlayers) {
+    if (p.id !== cachedPlayerId) {
+      p.showCastbar(barCtx);
+    }
+  }
+  if (barCtx !== ctx) barCtx.restore();
+
+  ctx.restore();
 
   // Additive light map: glowing emitters brighten the darkened night scene.
   renderLightMap(canvas, baseTransform, offsetX, offsetY);
-
-  if (times.length > 60) times.shift();
-  times.push(now);
-
-  if (now - lastFpsUpdate >= 1000 && times.length >= 2) {
-    lastFpsUpdate = now;
-    const fps = Math.round((times.length - 1) / ((times[times.length - 1] - times[0]) / 1000));
-    const fpsEl = document.getElementById("fps-counter");
-    if (fpsEl) fpsEl.textContent = `${fps} FPS`;
-  }
 
   if (!(window as any).__firstFrameRendered && window.mapData) {
     (window as any).__firstFrameRendered = true;
