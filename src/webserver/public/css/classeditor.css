@@ -1,0 +1,251 @@
+/* The class editor's own part: its compact forms, and a subclass's talent tree, drawn as players see it and changed by hand
+   (js/core/talenteditor.ts). Everything else is css/tools.css. The page and the shapes are those of the Specialization window in
+   css/game.css. */
+@font-face {
+  font-family: 'Comic Relief';
+  src: url('../fonts/ComicRelief-Regular.ttf') format('truetype');
+}
+/* The forms, close together: hints on hover, and a list as short rows side by side. */
+.ce-compact { gap: var(--s-2); }
+.ce-compact .tl-card-head { padding: 9px 12px 0; }
+.ce-compact .tl-card-head:last-child { padding-bottom: 9px; }
+.ce-compact .tl-card-words { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.ce-compact .tl-card-title { font-size: var(--t-base); }
+.ce-compact .tl-card-lead { margin: 0; }
+.ce-compact .tl-card-body { padding: 8px 12px 10px; }
+.ce-compact .tl-fields { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 8px 12px; }
+.ce-compact .tl-field { gap: 3px; }
+.ce-compact textarea.tl-input { min-height: 54px; }
+.ce-compact .tl-field .tl-field-hint { display: none; }
+.ce-compact .tl-fields > .tl-field-toggle { padding-top: 0; }
+.ce-compact .tl-row { padding: 5px 0; }
+.ce-entries { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 6px 16px; }
+.ce-entry { display: grid; grid-template-columns: minmax(0, 1fr) 58px auto; align-items: center; gap: 6px; }
+.ce-entry .tl-field-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ce-entry > .tl-field-error { grid-column: 1 / -1; margin: 0; }
+.tl-work.ce-talents { max-width: none; }
+@media (min-width: 1100px) {
+  .tl-work.ce-talents { grid-template-columns: minmax(0, 1fr) 340px; }
+  .tl-work.ce-talents > .tl-work-aside { position: sticky; top: 0; max-height: calc(100vh - 150px); padding-right: 4px; overflow: auto; }
+}
+
+/* Over the tree: the shapes to drag onto it, undo, and trying it out. */
+.ce-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-2); }
+.ce-bar-end { display: flex; align-items: center; gap: var(--s-1); margin-left: auto; }
+.ce-palette { display: flex; flex-wrap: wrap; gap: 6px; }
+.ce-piece {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 11px 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: grab;
+  touch-action: none;
+}
+.ce-piece:hover:not(:disabled) { border-color: var(--accent); }
+.ce-piece:disabled { opacity: 0.4; cursor: default; }
+.ce-piece-shape { width: 20px; height: 20px; border: 3px solid #e08900; background: #3d2b12; }
+.ce-piece-shape.is-passive { border-radius: 50%; }
+.ce-piece-shape.is-spell { border-radius: 4px; }
+.ce-piece-shape.is-choice { width: 28px; border-radius: 9px; background: linear-gradient(90deg, #3d2b12 46%, #e08900 46% 54%, #3d2b12 54%); }
+.ce-piece-shape.is-gate { width: 26px; height: 0; border: 0; border-top: 3px dashed #c4685a; background: none; }
+.ce-ghost { position: fixed; z-index: 50; pointer-events: none; transform: translate(-50%, -50%) scale(1.8); }
+.ce-dragging, .ce-dragging * { cursor: grabbing !important; user-select: none; }
+
+/* The page of the book. */
+.ce-paper {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 6px 0;
+  overflow: auto hidden;
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 22px;
+  border-image: url("../img/ui/ui-book.png") 22 fill stretch;
+  background: linear-gradient(#c3997c, #c3997c) center / calc(100% - 18px) calc(100% - 18px) no-repeat border-box;
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+}
+.ce-board { position: relative; background: radial-gradient(circle, rgba(61, 43, 18, 0.28) 1.6px, transparent 2px) 0 0 / 56px 56px; cursor: copy; }
+.ce-board.is-trying { background: none; cursor: default; }
+.ce-spot {
+  position: absolute;
+  top: 5px;
+  left: 5px;
+  display: grid;
+  width: 46px;
+  height: 46px;
+  box-sizing: border-box;
+  place-items: center;
+  border: 2px dashed rgba(61, 43, 18, 0.55);
+  border-radius: 12px;
+  background: rgba(255, 241, 218, 0.35);
+  color: #5a4220;
+  pointer-events: none;
+}
+.ce-spot[hidden] { display: none; }
+.ce-spot.is-swap { border: 3px solid #5f9a35; }
+.ce-spot.is-swap svg, .ce-spot.is-taken svg, .ce-spot.is-gate svg { display: none; }
+.ce-spot.is-taken { border-color: #a0473a; background: rgba(160, 71, 58, 0.2); }
+.ce-spot.is-gate { top: -2px; height: 0; border-width: 3px 0 0; border-color: #a0473a; border-radius: 0; }
+.ce-lines { position: absolute; inset: 0; }
+.ce-lines line { stroke: rgba(61, 43, 18, 0.42); stroke-width: 3; pointer-events: none; }
+.ce-lines line.is-picked, .ce-lines line.is-gone { stroke: #a85a00; }
+.ce-lines line.is-lit { stroke: #4f7d2c; }
+.ce-lines line.is-pulled { stroke: #5f9a35; stroke-width: 4; stroke-dasharray: 7 5; }
+.ce-lines line.is-wide { stroke: transparent; stroke-width: 15; pointer-events: stroke; cursor: pointer; }
+.ce-lines line.is-wide:hover { stroke: rgba(160, 71, 58, 0.55); stroke-width: 7; }
+
+/* A gate: the whole width of it can be dragged. */
+.ce-gate { position: absolute; z-index: 1; right: 0; left: 0; height: 0; border-top: 3px dashed rgba(160, 71, 58, 0.75); cursor: ns-resize; touch-action: none; }
+.ce-gate-grip { position: absolute; top: -9px; right: 0; left: 0; height: 15px; }
+.ce-gate:hover { border-top-style: solid; }
+.ce-gate.is-dragged { border-top: 4px solid #a0473a; }
+.ce-gate.is-open { border-top-color: rgba(139, 112, 48, 0.35); }
+.ce-gate-pill {
+  position: absolute;
+  top: -12px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 21px;
+  padding: 0 6px 0 3px;
+  border-radius: 11px;
+  background: #a0473a;
+  color: #fff1da;
+  font-size: 11px;
+  font-weight: 700;
+}
+.ce-gate-pill input { width: 28px; height: 17px; padding: 0 2px; border: 0; border-radius: 5px; background: rgba(0, 0, 0, 0.28); color: #fff1da; font: inherit; text-align: center; appearance: textfield; }
+.ce-gate-pill input::-webkit-inner-spin-button { display: none; }
+.ce-gate-pill .tl-icon-btn { display: none; width: 17px; height: 17px; color: #fff1da; }
+.ce-gate:is(:hover, :focus-within) { z-index: 5; }
+.ce-gate:is(:hover, :focus-within) .tl-icon-btn { display: inline-grid; }
+@media (hover: none) { .ce-gate-pill .tl-icon-btn { display: inline-grid; } }
+.ce-gate.is-wrong .ce-gate-pill { outline: 2px solid #fff1da; }
+
+/* A talent. */
+.ce-node { --edge: #8b7030; position: absolute; z-index: 2; width: 42px; height: 42px; transform: translate(-50%, -50%); }
+.ce-node.is-choice { width: 56px; }
+.ce-node-face {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  gap: 2px;
+  box-sizing: border-box;
+  padding: 0;
+  overflow: hidden;
+  border: 3px solid var(--edge);
+  border-radius: 6px;
+  background: var(--edge);
+  cursor: grab;
+  touch-action: none;
+}
+.ce-node.is-passive .ce-node-face { border-radius: 50%; }
+.ce-node.is-choice .ce-node-face { border-radius: 14px; }
+.ce-node-half { display: grid; flex: 1 1 0; min-width: 0; place-items: center; overflow: hidden; background: #3d2b12; color: #ecd6a4; pointer-events: auto; }
+.ce-node-half img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; pointer-events: none; }
+.ce-node:hover { z-index: 3; }
+.ce-node:hover .ce-node-face { filter: brightness(1.12); }
+.ce-node.is-picked { --edge: #e08900; z-index: 4; }
+.ce-node.is-picked .ce-node-face { box-shadow: 0 0 0 3px rgba(255, 185, 70, 0.55); }
+.ce-node.is-dragged { z-index: 6; opacity: 0.85; }
+.ce-node.is-dragged .ce-knob { display: none; }
+.ce-node.is-wrong { --edge: #c0392b; }
+.ce-node.is-open { --edge: #5f9a35; }
+.ce-node.is-taken { --edge: #e08900; }
+.ce-node.is-closed img, .ce-node-half.is-other img { filter: grayscale(1) brightness(0.75); }
+.ce-board.is-trying .ce-node-face { cursor: pointer; }
+.ce-rank { position: absolute; right: -6px; bottom: -4px; min-width: 8px; padding: 0 4px; border-radius: 5px; background: #2a1c10; color: #ffb946; font-size: 11px; font-weight: 700; line-height: 15px; text-align: center; pointer-events: none; }
+/* Pulled to another talent, it makes a line. */
+.ce-knob { position: absolute; bottom: -8px; left: 50%; width: 13px; height: 13px; box-sizing: border-box; border: 2px solid #fff1da; border-radius: 50%; background: #5f9a35; opacity: 0; transform: translateX(-50%); cursor: crosshair; touch-action: none; transition: opacity 0.1s; }
+.ce-knob::after { content: ""; position: absolute; inset: -7px; }
+.ce-node:hover .ce-knob, .ce-node.is-picked .ce-knob { opacity: 1; }
+.ce-knob:hover { transform: translateX(-50%) scale(1.35); }
+@media (hover: none) { .ce-knob { opacity: 1; } }
+/* Beside the tree: what is picked. */
+.ce-node-tools { display: flex; align-items: center; gap: 4px; }
+.ce-node-ranks { display: flex; align-items: center; gap: 4px; margin-right: auto; color: var(--text-strong); font-weight: 600; }
+.ce-node-ranks span { min-width: 58px; text-align: center; }
+.ce-picked { gap: var(--s-3); padding: 14px; }
+.ce-picked h3, .ce-effects-title { margin: 0; color: var(--text-muted); font-size: var(--t-sm); font-weight: 600; }
+.ce-sides { display: flex; align-items: center; gap: 6px; }
+.ce-side { display: flex; flex: 0 1 auto; align-items: center; gap: 7px; min-width: 0; height: 34px; padding: 0 9px 0 5px; border: 1px solid var(--border); border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
+.ce-side span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-side img { width: 24px; height: 24px; border-radius: 4px; object-fit: cover; image-rendering: pixelated; }
+.ce-side.is-picked { border-color: var(--accent); background: var(--accent-soft); }
+.ce-side.is-wrong { border-color: var(--danger); }
+.ce-tip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px 6px;
+  border-style: solid;
+  border-width: 24px 14px 10px 18px;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
+  background: linear-gradient(#c3997c, #c3997c) center / calc(100% - 18px) calc(100% - 18px) no-repeat border-box;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+}
+.ce-tip-icon { width: 50px; height: 50px; padding: 0; overflow: hidden; border: 3px solid #8b7030; border-radius: 6px; background: #3d2b12; color: #ecd6a4; cursor: pointer; }
+.ce-tip-icon:hover { border-color: #e08900; }
+.ce-tip-icon img { display: block; width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.ce-tip-field { width: 100%; }
+.ce-tip :is(input, textarea) { width: 100%; box-sizing: border-box; padding: 3px 5px; border: 1px dashed transparent; border-radius: 5px; background: none; color: inherit; font-family: inherit; }
+.ce-tip :is(input, textarea):hover { border-color: rgba(61, 43, 18, 0.45); }
+.ce-tip :is(input, textarea):focus { border: 1px solid #3d2b12; background: rgba(255, 241, 218, 0.45); outline: none; }
+.ce-tip textarea::placeholder { color: #7a5c2e; }
+.ce-tip-name { color: #2a1c10; font-size: 16px; font-weight: 700; text-align: center; }
+.ce-tip-text { color: #5a4220; font-size: 13px; font-style: italic; line-height: 1.45; resize: vertical; field-sizing: content; }
+.ce-tip .tl-field-error { color: #8c2f22; }
+.ce-tip-rule { width: 100%; height: 1px; background: rgba(139, 112, 48, 0.65); }
+.ce-tip-ranks { width: 100%; font-size: 12px; }
+.ce-tip-rank { display: flex; gap: 8px; padding: 2px 5px; color: #6b5232; }
+.ce-tip-rank b { color: #8a5a0c; }
+.ce-part { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.ce-part > * { max-width: 100%; }
+.ce-rule { display: flex; flex-direction: column; gap: 8px; width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-raised); }
+.ce-rule-head { display: flex; align-items: center; gap: 9px; }
+.ce-rule-head b { flex: 1; min-width: 0; color: var(--text-strong); font-weight: 600; }
+.ce-rule-icon { display: grid; flex: none; width: 28px; height: 28px; overflow: hidden; place-items: center; border-radius: 6px; background: var(--bg); color: var(--accent); }
+.ce-rule-icon img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.ce-rule-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ce-rule-fields .tl-field-hint { display: none; }
+.ce-slide { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.ce-slide input[type="range"], .ce-picked > input[type="range"] { flex: 1; min-width: 90px; accent-color: var(--accent); }
+.ce-slide-number { width: 58px; height: 28px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text-strong); font: inherit; text-align: center; }
+.ce-slide-total { color: var(--text-muted); font-size: var(--t-sm); }
+.ce-spells { display: flex; flex-direction: column; gap: 6px; width: 100%; }
+.ce-spells:empty { display: none; }
+.ce-spell { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-raised); }
+.ce-spell.is-wrong { border-color: var(--danger); }
+.ce-spell-icon { display: grid; flex: none; width: 34px; height: 34px; padding: 0; overflow: hidden; place-items: center; border: 2px solid var(--border-strong); border-radius: 6px; background: var(--bg); color: var(--text-muted); cursor: pointer; }
+.ce-spell-icon:hover { border-color: var(--accent); }
+.ce-spell-icon img { width: 100%; height: 100%; object-fit: cover; image-rendering: pixelated; }
+.ce-spell-name { flex: 1; min-width: 0; overflow: hidden; color: var(--text-strong); text-overflow: ellipsis; white-space: nowrap; }
+.ce-spell-level { display: flex; align-items: center; gap: 5px; color: var(--text-muted); font-size: var(--t-sm); }
+.ce-spell-level input { width: 44px; height: 26px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text-strong); font: inherit; text-align: center; }
+.ce-hints { display: flex; flex-direction: column; gap: 7px; margin: 0; padding-left: 17px; color: var(--text-muted); }
+
+/* What a talent can do, as tiles. */
+.ce-effects-title { margin: 14px 0 8px; }
+.ce-effects-title:first-child { margin-top: 0; }
+.ce-effects { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.ce-effect { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text-muted); font-size: var(--t-sm); text-align: left; cursor: pointer; }
+.ce-effect:hover, .ce-effect:focus-visible { border-color: var(--accent); background: var(--surface-hover); }
+.ce-effect svg { color: var(--accent); }
+.ce-effect b { color: var(--text-strong); font-size: var(--t-base); font-weight: 600; }
+
+.ce-try-lead { margin: 0; color: var(--text-muted); }
+.ce-try-points { color: var(--text-strong); font-weight: 600; }
+.ce-try-line { display: flex; gap: 9px; align-items: flex-start; }
+.ce-try-line img { width: 28px; height: 28px; border-radius: 5px; object-fit: cover; image-rendering: pixelated; }
+.ce-try-line > span { display: flex; flex-direction: column; color: var(--text-muted); font-size: var(--t-sm); }
+.ce-try-line b { color: var(--text-strong); font-size: var(--t-base); font-weight: 600; }

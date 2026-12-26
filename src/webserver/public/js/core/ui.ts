@@ -14,6 +14,11 @@ import { placeHotbar } from "./hotbarplacement.js";
 import { keepPartyTarget, partyAbsorb, updateFarPartyTargetStats } from "./partytarget.js";
 import { toZoomedPx, zoomOf } from "./uiscale.js";
 import { openGameContext } from "./gamecanvas.js";
+import { applyPartyRoles } from "./partyroles.js";
+import { HotbarSaves, layoutSlots } from "./hotbarsaves.js";
+import { isPermanent, withEndTimes } from "./effecttime.js";
+import { showStun } from "./stunmark.js";
+import { isLook } from "./classlooks.js";
 const statUI = document.getElementById("stat-screen") as HTMLDivElement;
 const friendsListUI = document.getElementById("friends-list-container") as HTMLDivElement;
 const inventoryUI = document.getElementById("inventory") as HTMLDivElement;
@@ -158,8 +163,9 @@ function createBuffIcon(spell: string, endTime: number, isDebuff: boolean = fals
   const meta = Cache.getInstance().spells[spell];
   const img = new Image();
   img.draggable = false;
-  // What an item gave shows the item's own icon.
-  img.src = (info?.kind === "item" && info.icon) || meta?.spriteUrl || (spell ? getEffectIconUrl(spell) : getMissingIconUrl());
+  // What an item gave shows the item's own icon, and a class's look its own.
+  img.src = isLook(info) ? info.icon || getMissingIconUrl()
+    : (info?.kind === "item" && info.icon) || meta?.spriteUrl || info?.icon || (spell ? getEffectIconUrl(spell) : getMissingIconUrl());
   img.addEventListener("error", () => {
     if (img.src !== getMissingIconUrl()) img.src = getMissingIconUrl();
   }, { once: true });
@@ -199,6 +205,7 @@ function createBuffIcon(spell: string, endTime: number, isDebuff: boolean = fals
   if (!isDebuff) {
     el.addEventListener("contextmenu", (e) => {
       e.preventDefault();
+      if (isPermanent(entry.info)) return;
       sendRequest({ type: "CANCEL_EFFECT", data: { id: entry.info?.id || spell } });
     });
   }
@@ -229,21 +236,24 @@ function tickBuffTimers() {
       removeBuffElement(entry);
       buffElements.delete(id);
     } else {
-      entry.timerEl.innerText = formatDuration(remaining);
+      // (a permanent one never runs out and has no timer)
+      const left = Number.isFinite(remaining) ? formatDuration(remaining) : "";
+      if (entry.timerEl.innerText !== left) entry.timerEl.innerText = left;
     }
   }
 }
 
 function updateBuffBar(effects: any[]) {
+  showStun(effects, getMissingIconUrl());
   if (!buffBar) return;
 
   const incoming = new Map<string, { spell: string; endTime: number; isDebuff: boolean; stacks: number; raw: any }>();
-  for (const e of (effects || [])) {
+  for (const e of withEndTimes(effects || [], Date.now())) {
     // Visual-only effects (particles, nothing else) don't show in the buff bar
     if (e.isVisual) continue;
     incoming.set(e.id, {
       spell: e.spell,
-      endTime: Date.now() + (Number(e.remaining) || 0) * 1000,
+      endTime: e.endTime,
       isDebuff: e.isDebuff === true,
       stacks: Number(e.stacks) || 1,
       raw: e,
@@ -366,6 +376,14 @@ function tickSpellCooldowns() {
   cooldownRaf = active ? requestAnimationFrame(tickSpellCooldowns) : 0;
 }
 
+/** One spell is ready now, before its time. */
+export function endSpellCooldown(spellName: string): void {
+  const cd = spellCooldowns.get(spellName);
+  if (!cd) return;
+  cd.end = 0;
+  tickSpellCooldowns();
+}
+
 /** Every spell cooldown and the spell lockout end now: an admin reset them (COOLDOWNS_RESET). */
 export function clearSpellCooldowns() {
   // Each is over as the clock next reads it, which takes its overlay off and flashes its slot.
@@ -428,10 +446,13 @@ function startSpellLockout(durationSec: number) {
   }, durationMs);
 }
 
+export const hotbarSaves = new HotbarSaves(() => saveHotbarConfiguration());
+
 function saveHotbarConfiguration() {
   const hotbarConfig: { [key: string]: string | null } = {};
   // The hotbar was just rearranged: the slots that hold items are drawn again, with how many are left.
   refreshHotbarItems();
+  if (hotbarSaves.held) return;
 
   hotbarSlots.forEach((slot, index) => {
     const spellName = slot.dataset.spellName;
@@ -1262,6 +1283,7 @@ function createPartyUI(partyMembers: string[], players?: any[]) {
       }
     }
   }
+  applyPartyRoles();
   fitRaidColumns();
   keepPartyTarget(partyMembers);
 }
@@ -1615,14 +1637,23 @@ function updatePartyMemberStats(username: string, health: number, maxHealth: num
 }
 
 
-function updateHealthBar(bar: HTMLDivElement, healthPercent: number) {
-  const xscale = Math.max(0, Math.min(1, healthPercent / 100)) || 0;
+/** How full each bar was last shown: asked for every frame, and each animation has the browser style the page again. */
+const barShown = new WeakMap<HTMLElement, number>();
+function fillTo(bar: HTMLElement, percent: number): boolean {
+  const xscale = Math.max(0, Math.min(1, percent / 100)) || 0;
+  if (barShown.get(bar) === xscale) return false;
+  barShown.set(bar, xscale);
   bar.animate([
     { transform: `scaleX(${xscale})` }
   ], {
     duration: 0,
     fill: 'forwards'
   });
+  return true;
+}
+
+function updateHealthBar(bar: HTMLDivElement, healthPercent: number) {
+  if (!fillTo(bar, healthPercent)) return;
 
   let colorClass = "green";
   if (healthPercent < 30) {
@@ -1648,18 +1679,18 @@ function updateHealthBar(bar: HTMLDivElement, healthPercent: number) {
 }
 
 function updateStaminaBar(bar: HTMLDivElement, staminaPercent: number) {
-  const xscale = Math.max(0, Math.min(1, staminaPercent / 100)) || 0;
-  bar.animate([
-    { transform: `scaleX(${xscale})` }
-  ], {
-    duration: 0,
-    fill: 'forwards'
-  });
+  fillTo(bar, staminaPercent);
 }
+
+/** The absorption last drawn over the health bar, as the share of it and nothing for none. */
+let absorptionShown = -1;
 
 function updateAbsorptionBar(absorbtion: number, totalMaxHealth: number) {
   if (!absorptionOverlayCtx) return;
   const ctxA = absorptionOverlayCtx;
+  const share = absorbtion > 0 && totalMaxHealth > 0 ? absorbtion / totalMaxHealth : 0;
+  if (share === absorptionShown) return;
+  absorptionShown = share;
   ctxA.clearRect(0, 0, 179, 16);
   if (!absorbtion || absorbtion <= 0 || !totalMaxHealth || totalMaxHealth <= 0) return;
 
@@ -1925,7 +1956,53 @@ async function loadInventoryConfiguration(inventoryConfig: any, inventoryData: a
   return sortedInventory;
 }
 
+let hotbarLoads = 0;
+
+/** Puts a saved layout on the hotbar, in place of all that is on it. */
+function layHotbar(hotbarConfig: any, iconOf: (spell: string) => string | undefined, known?: (spell: string) => boolean) {
+  const held = layoutSlots(hotbarConfig, hotbarSlots.length, known);
+  hotbarSlots.forEach((slot, index) => {
+    const spellName = held[index];
+
+    // (an item is drawn from the bags, below)
+    if (spellName?.startsWith("item:")) {
+      slot.dataset.spellName = spellName;
+      return;
+    }
+
+    // Preserve the hotbar key label
+    const existingKey = slot.querySelector(".hotbar-key");
+    slot.innerHTML = "";
+    if (existingKey) slot.appendChild(existingKey);
+    slot.classList.toggle("empty", !spellName);
+    if (!spellName) {
+      delete slot.dataset.spellName;
+      return;
+    }
+
+    slot.dataset.spellName = spellName;
+    const iconImage = new Image();
+    iconImage.src = iconOf(spellName) || getMissingIconUrl();
+    iconImage.draggable = false;
+    iconImage.addEventListener("error", () => {
+      if (iconImage.src !== getMissingIconUrl()) iconImage.src = getMissingIconUrl();
+    }, { once: true });
+    slot.appendChild(iconImage);
+  });
+  refreshHotbarItems();
+}
+
+/** The hotbar of the subclass just taken (HOTBAR). The server has it stored: it is not saved back. */
+export function replaceHotbar(hotbarConfig: any) {
+  // (one still waiting for the spell book's icons is out of date)
+  hotbarLoads++;
+  hotbarSaves.layoutArrived();
+  const spells = Cache.getInstance().spells;
+  layHotbar(hotbarConfig, (spell) => spells[spell]?.spriteUrl, (spell) => !!spells[spell]);
+}
+
 async function loadHotbarConfiguration(hotbarConfig: any) {
+  const load = ++hotbarLoads;
 
   const waitForSpellbookImages = async (maxAttempts = 50, delayMs = 100) => {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -1943,6 +2020,7 @@ async function loadHotbarConfiguration(hotbarConfig: any) {
   };
 
   await waitForSpellbookImages();
+  if (load !== hotbarLoads) return;
 
   const spellbookSpells = document.querySelectorAll("#spell-book-container #grid .slot") as NodeListOf<HTMLDivElement>;
   const spellImageMap: { [key: string]: string } = {};
@@ -1955,40 +2033,7 @@ async function loadHotbarConfiguration(hotbarConfig: any) {
     }
   });
 
-  hotbarSlots.forEach((slot, index) => {
-    const slotData = hotbarConfig[index.toString()];
-
-    const spellName = typeof slotData === 'string' ? slotData : slotData?.name;
-
-    if (typeof spellName === "string" && spellName.startsWith("item:")) {
-      // A consumable: drawn from the bags, below.
-      slot.dataset.spellName = spellName;
-    } else if (spellName) {
-
-      slot.dataset.spellName = spellName;
-
-      // Preserve the hotbar key label
-      const existingKey = slot.querySelector(".hotbar-key");
-      slot.innerHTML = "";
-      if (existingKey) slot.appendChild(existingKey);
-
-      const imageSrc = spellImageMap[spellName] || getMissingIconUrl();
-      const iconImage = new Image();
-      iconImage.src = imageSrc;
-      iconImage.draggable = false;
-      iconImage.addEventListener("error", () => {
-        if (iconImage.src !== getMissingIconUrl()) iconImage.src = getMissingIconUrl();
-      }, { once: true });
-      slot.appendChild(iconImage);
-    } else {
-
-      delete slot.dataset.spellName;
-      const existingKey = slot.querySelector(".hotbar-key");
-      slot.innerHTML = "";
-      if (existingKey) slot.appendChild(existingKey);
-    }
-  });
-  refreshHotbarItems();
+  layHotbar(hotbarConfig, (spell) => spellImageMap[spell]);
 }
 
 // Member panel, MOTD and rank editor. Panels close only by their X.

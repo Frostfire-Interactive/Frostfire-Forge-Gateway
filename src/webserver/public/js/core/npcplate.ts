@@ -1,4 +1,5 @@
-import { NAME_OUTLINE, inScreenPixels, nameFont, nameLine, titleFont, titleLineAt } from "./namesize.js";
+import { drawPlateText } from "./nameplatecache.js";
+import { inScreenPixels, nameFont, nameLine, titleFont, titleLineAt } from "./namesize.js";
 
 // The name of an NPC and the title under it, in the colors and at the distance of a creature's (creature.ts).
 
@@ -18,17 +19,10 @@ export function drawNpcPlate(context: CanvasRenderingContext2D, npc: { name?: st
   if (!name && !title) return null;
   let half = 0;
   context.save();
-  context.textAlign = "center";
-  context.shadowColor = "black";
-  context.shadowOffsetX = 0;
-  context.strokeStyle = NAME_OUTLINE;
+  // (the kept image has its shadow in it)
+  context.shadowColor = "transparent";
   const line = (text: string, font: string, color: string, blur: number, at: number) => {
-    context.font = font;
-    half = Math.max(half, context.measureText(text).width / 2);
-    context.fillStyle = color;
-    context.shadowBlur = blur;
-    context.strokeText(text, 0, at);
-    context.fillText(text, 0, at);
+    half = Math.max(half, drawPlateText(context, text, 0, at, font, color, blur));
   };
   inScreenPixels(context, x, y, zoom, () => {
     if (name) line(name, nameFont(), "gold", 2, nameLine());

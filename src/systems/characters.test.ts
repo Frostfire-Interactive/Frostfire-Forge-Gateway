@@ -91,6 +91,15 @@ test("with a class: a character without one is asked for it, and told when it st
   expect((await characters.status(VETERAN.account, VETERAN.character)).startsOver).toBe(true);
 });
 
+test("a class shows its subclasses, and none while the database has no table for them", async () => {
+  const id = await addMage();
+  expect((await characters.status(NEWBIE.account, NEWBIE.character)).classes[0]!.subclasses).toEqual([]);
+  await db.unsafe("CREATE TABLE subclasses (id INTEGER PRIMARY KEY AUTOINCREMENT, class_id INTEGER, name TEXT, role TEXT, description TEXT, look TEXT)");
+  await db.unsafe(`INSERT INTO subclasses (class_id, name, role, description) VALUES (${id}, 'Ice', 'Ranged damage', 'Cold.'), (99, 'Lost', 'Tank', ''), (${id}, 'Ember', 'Healer', NULL)`);
+  const shown = [{ id: 1, name: "Ice", role: "Ranged damage", description: "Cold." }, { id: 3, name: "Ember", role: "Healer", description: "" }];
+  expect((await characters.status(NEWBIE.account, NEWBIE.character)).classes[0]!.subclasses).toEqual(shown);
+});
+
 test("status answers about the named character of the account, and about no other account's", async () => {
   await addMage();
   // the veteran's second character has an item, so it starts over; the first one's level does too

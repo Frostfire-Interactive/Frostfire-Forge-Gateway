@@ -4,8 +4,10 @@ import { bindingLine } from "./inventoryrows.js";
 import { useText } from "./consumables.js";
 import { requirementLine } from "./professionrules.js";
 import { toZoomedPx, zoomOf } from "./uiscale.js";
+import { descriptionLines } from "./effecttime.js";
 
 export function formatDuration(totalSeconds: number): string {
+  if (totalSeconds === Infinity) return "";
   const sec = Math.max(0, Math.floor(totalSeconds));
   if (sec < 60) return `${sec}`;
   return `${Math.ceil(sec / 60)}m`;
@@ -170,9 +172,11 @@ function showItemTooltip(element: HTMLElement, itemData: any, mouseX: number, mo
     }
   }
 
-  if (itemData.description) {
+  // (one that only says again what using it does is left out)
+  if (itemData.description && use !== `Use: ${String(itemData.description).trim()}`) {
     // Shown again: an item before this one that had none hid it.
     tooltipDescription.style.display = "block";
+    tooltipDescription.classList.add("tooltip-flavor");
     tooltipDescription.innerText = itemData.description;
   } else {
     tooltipDescription.style.display = "none";
@@ -548,14 +552,12 @@ function showSpellTooltip(element: HTMLElement, spellData: any, mouseX: number, 
         lines.push({ text: `Taking ${value * stacks} Damage every ${interval}s`, tone: "damage" });
       }
     }
-    if (typeof active.description === "string" && active.description.length > 0) {
-      lines.push({ text: active.description, tone: "note" });
-    }
+    for (const text of descriptionLines(active.description)) lines.push({ text, tone: "note" });
     if (stacks > 1) {
       lines.push({ text: `${stacks} Stacks`, tone: "note" });
     }
     const remaining = Number(active.remaining) || 0;
-    if (remaining > 0) {
+    if (remaining > 0 && Number.isFinite(remaining)) {
       const label = remaining < 60 ? `${remaining}s` : formatDuration(remaining);
       lines.push({ text: `${label} Remaining`, tone: "muted" });
     }
@@ -597,6 +599,7 @@ function showSpellTooltip(element: HTMLElement, spellData: any, mouseX: number, 
 
   if (spellData.description) {
     tooltipDescription.style.display = "block";
+    tooltipDescription.classList.remove("tooltip-flavor");
     tooltipDescription.innerText = spellData.description;
   } else {
     tooltipDescription.style.display = "none";
@@ -668,8 +671,8 @@ document.addEventListener("keyup", (e: KeyboardEvent) => {
   }
 });
 
-/** A plain tooltip in the same box: a name, and a line under it (a button's chat command, say). */
-export type TextTooltip = { name: string; type?: string };
+/** A plain tooltip in the same box: a name, a line under it (a button's chat command, say), and what it is in more words. */
+export type TextTooltip = { name: string; type?: string; text?: string };
 
 function showTextTooltip(element: HTMLElement, text: TextTooltip, mouseX: number, mouseY: number) {
   // Never show tooltips on mobile devices
@@ -688,8 +691,9 @@ function showTextTooltip(element: HTMLElement, text: TextTooltip, mouseX: number
   tooltipType.innerText = text.type ?? "";
   tooltipStats.innerHTML = "";
   tooltipStats.style.display = "none";
-  tooltipDescription.innerText = "";
-  tooltipDescription.style.display = "none";
+  tooltipDescription.innerText = text.text ?? "";
+  tooltipDescription.classList.remove("tooltip-flavor");
+  tooltipDescription.style.display = text.text ? "block" : "none";
   if (tooltipSell) tooltipSell.style.display = "none";
   if (tooltipUse) tooltipUse.style.display = "none";
 

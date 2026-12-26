@@ -1,3 +1,5 @@
+import { isTouchScreen } from "./touchscreen.js";
+
 /**
  * The size of the names under characters, and of the titles and guilds under those: in pixels of the screen, the same at
  * every zoom of the world. Drawn in the world's own pixels they grew with it, and stood too big beside the characters.
@@ -14,17 +16,16 @@ export const UNDER_PLAYER_FEET = 8;
 export const BAR_LENGTH = 60;
 
 const FONT = "'Comic Relief'";
-const isTouch = () => typeof window !== "undefined" && !!window.matchMedia?.("(hover: none) and (pointer: coarse)").matches;
 /** Names are this size until the server says otherwise (the game settings): touch screens, which are small, have one of their own. */
 const sizes = { screen: 21, touch: 12 };
-let size = isTouch() ? sizes.touch : sizes.screen;
+let size = isTouchScreen() ? sizes.touch : sizes.screen;
 
 /** The name sizes the server sends, in screen pixels. Nonsense or nothing changes nothing. */
 export function setNameSize(given: { screen?: unknown; touch?: unknown } | null | undefined): void {
   const of = (value: unknown, otherwise: number) => { const n = Number(value); return Number.isFinite(n) && n > 0 ? n : otherwise; };
   sizes.screen = of(given?.screen, sizes.screen);
   sizes.touch = of(given?.touch, sizes.touch);
-  size = isTouch() ? sizes.touch : sizes.screen;
+  size = isTouchScreen() ? sizes.touch : sizes.screen;
 }
 
 export const nameFont = (): string => `${size}px ${FONT}`;

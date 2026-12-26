@@ -1,4 +1,5 @@
 import { weatherCanvas, weatherCtx } from "./ui.ts";
+import { clearLayer } from "./layerclear.ts";
 import {
   windBurst,
   calculateWindSpeed
@@ -640,7 +641,7 @@ function weather(type: string, weatherData?: any): void {
   const windSpeed = calculateWindSpeed(baseWindSpeed, windBurst.getIntensity());
   const windDirection = weatherData?.wind_direction || null;
 
-  weatherCtx.clearRect(0, 0, width, height);
+  clearLayer(weatherCtx);
 
   updateLightning(deltaTime);
 

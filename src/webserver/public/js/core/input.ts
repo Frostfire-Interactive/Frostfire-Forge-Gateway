@@ -15,6 +15,7 @@ import { chatInput } from "./chat.js";
 import { friendsListSearch } from "./friends.js";
 import { inventoryUI, spellBookUI, friendsListUI, pauseMenu, menuElements, guildContainer } from "./ui.js";
 import { closeProfessions, isProfessionsOpen, toggleProfessions } from "./professions.js";
+import { canOpenSubclasses, closeSubclasses, isSubclassesOpen, toggleSubclasses } from "./subclasswindow.js";
 import { closeAchievements, isAchievementsOpen, toggleAchievements } from "./achievements.js";
 import { endLogoutCountdown, isLoggingOut } from "./logoutcountdown.js";
 let userHasInteracted: boolean = false;
@@ -66,11 +67,17 @@ function closeOtherPanels(_except: string) {
     closeAchievements();
   }
   if (_except !== "professions") closeProfessions();
+  if (_except !== "subclass") closeSubclasses();
 }
 
 (window as any).openAchievementsWindow = () => {
   closeOtherPanels("achievements");
   if (!isAchievementsOpen()) toggleAchievements();
+};
+
+(window as any).openSubclassWindow = () => {
+  closeOtherPanels("subclass");
+  if (!isSubclassesOpen()) toggleSubclasses();
 };
 
 /** Opens the bags if they are closed: a trade is made from them. */
@@ -130,6 +137,12 @@ export const keyHandlers = {
   KeyJ: () => {
     closeOtherPanels("professions");
     toggleProfessions();
+  },
+  // the specialization window (subclasswindow.ts)
+  KeyN: () => {
+    if (!canOpenSubclasses()) return;
+    closeOtherPanels("subclass");
+    toggleSubclasses();
   },
   KeyL: () => {
     closeOtherPanels("questlog");
@@ -225,7 +238,9 @@ function cast(hotbar_index: number) {
     }
     if (Date.now() < cache.spellLockoutUntil) return;
     const pressedSpell = cache.spells[hotbarSlots[hotbar_index]?.dataset?.spellName || ""];
-    if (pressedSpell && !pressedSpell.can_move && !pressedSpell.ground_aoe && isLocallyMoving()) return;
+    // (some can be cast on the move only while another of their spells runs on them)
+    const walks = pressedSpell?.can_move || [pressedSpell?.walk_during ?? []].flat().some((name: string) => cache.ownSpells.has(name));
+    if (pressedSpell && !walks && !pressedSpell.ground_aoe && isLocallyMoving()) return;
     selectHotbarSlot(hotbar_index);
     putKeyOnCooldown(keyName);
 
@@ -678,6 +693,10 @@ function closeAllPanels(): boolean {
   }
   if (isProfessionsOpen()) {
     closeProfessions();
+    closed = true;
+  }
+  if (isSubclassesOpen()) {
+    closeSubclasses();
     closed = true;
   }
   return closed;

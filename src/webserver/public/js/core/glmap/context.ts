@@ -2,6 +2,7 @@ import {
   TILE_VS, TILE_FS, FULLSCREEN_VS, TRIM_FS, BLUR_FS,
   SHADOW_COMPOSITE_VS, SHADOW_COMPOSITE_FS,
 } from "./shaders.js";
+import { forgetSettings, skipUnchanged } from "./unchanged.js";
 
 export interface Program {
   program: WebGLProgram;
@@ -119,6 +120,7 @@ export function getGL(): GLState | null {
   });
   canvas.addEventListener("webglcontextrestored", () => {
     try {
+      forgetSettings(gl);
       state = build(canvas, gl);
       generation++;
       contextLost = false;
@@ -129,6 +131,7 @@ export function getGL(): GLState | null {
   });
 
   try {
+    skipUnchanged(gl);
     state = build(canvas, gl);
     generation++;
   } catch (error) {
@@ -152,15 +155,14 @@ export function ensureCanvasSize(s: GLState, width: number, height: number): voi
   }
 }
 
-// Target the top-left width x height region of the canvas and clear it.
-export function beginCanvasPass(s: GLState, width: number, height: number): void {
+// Target the top-left width x height region of the canvas and clear it, and as many as `rows` say under it.
+export function beginCanvasPass(s: GLState, width: number, height: number, rows = 1): void {
   const gl = s.gl;
-  ensureCanvasSize(s, width, height);
+  ensureCanvasSize(s, width, height * rows);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  const y = s.canvas.height - height;
-  gl.viewport(0, y, width, height);
+  gl.viewport(0, s.canvas.height - height, width, height);
   gl.enable(gl.SCISSOR_TEST);
-  gl.scissor(0, y, width, height);
+  gl.scissor(0, s.canvas.height - height * rows, width, height * rows);
   gl.clearColor(0, 0, 0, 0);
   gl.clear(gl.COLOR_BUFFER_BIT);
 }

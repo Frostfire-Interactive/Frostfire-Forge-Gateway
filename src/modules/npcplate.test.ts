@@ -1,14 +1,29 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { setNameSize } from "../webserver/public/js/core/namesize.ts";
 import { drawNpcPlate, titleLine } from "../webserver/public/js/core/npcplate.ts";
 
 // The name of an NPC and the title under it, as creatures have one.
 
+// The lines are drawn on images that are kept (nameplatecache.ts) and stamped: a stand-in page remembers what is on each.
+const page = globalThis as any;
+const realDocument = page.document;
+const written = new Map<any, { text: string; font: string; fill: string; x: number; y: number }>();
+page.document = { createElement: () => {
+  const canvas: any = { width: 0, height: 0 };
+  const ctx: any = { scale() {}, strokeText() {}, measureText: (text: string) => ({ width: text.length * 7, actualBoundingBoxAscent: 11, actualBoundingBoxDescent: 3 }),
+    fillText(text: string, x: number, y: number) { written.set(canvas, { text, font: ctx.font, fill: ctx.fillStyle, x, y }); } };
+  canvas.getContext = () => ctx;
+  return canvas;
+} };
+afterAll(() => { page.document = realDocument; });
+
 function drawn(name: string | null, subname: string | null, zoom = 1) {
   const out: Array<[string, number, number, string, string]> = [];
   let left = 0, top = 0, scale = 1;
-  const ctx: any = { save() {}, restore() {}, translate(x: number, y: number) { left = x; top = y; }, scale(k: number) { scale = k; }, strokeText() {}, measureText: (text: string) => ({ width: text.length * 7 }), fillText(text: string, x: number, y: number) { out.push([text, left + x * scale, top + y * scale, this.font, this.fillStyle]); } };
+  const ctx: any = { save() {}, restore() {}, translate(x: number, y: number) { left = x; top = y; }, scale(k: number) { scale = k; },
+    getTransform: () => ({ a: zoom * scale, b: 0, c: 0, d: zoom * scale, e: left * zoom, f: top * zoom }),
+    drawImage(canvas: any, x: number, y: number) { const w = written.get(canvas)!; out.push([w.text, left + (x + w.x) * scale, top + (y + w.y) * scale, w.font, w.fill]); } };
   drawNpcPlate(ctx, { name, subname }, 100, 189, zoom);
   return out;
 }

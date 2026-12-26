@@ -28,6 +28,8 @@ export interface MapResources {
   cells: Uint32Array;
   /** Wave bits (tilewaves.ts) for each gid, already shifted into place. */
   waves: Uint32Array;
+  /** What the remap texture holds now. */
+  table: Uint32Array;
   /** The tilewaves.ts revision the wave bits were built from. */
   waveRev: number;
   /** The snowcover.ts revision the snow bits were built from. */
@@ -43,6 +45,8 @@ interface ChunkGPU {
   height: number;
   layerCount: number;
   version: number;
+  /** Which layers have any tile: the others are not drawn. */
+  filled: boolean[];
 }
 
 let mapSource: { mapData: any; sources: Array<CanvasImageSource | null> } | null = null;
@@ -196,6 +200,7 @@ function buildMapResources(s: GLState): MapResources | null {
     animated,
     cells: remapData,
     waves: new Uint32Array(remapData.length),
+    table: new Uint32Array(remapData.length),
     waveRev: -1,
     snowRev: -1,
     anyWave: false,
@@ -222,7 +227,7 @@ function updateWaves(s: GLState, res: MapResources, tilesets: any[]): void {
   for (const gid of snowGids(tilesets, getTileSnow(), tilesetKey)) {
     if (gid >= 0 && gid < res.remapSize) res.waves[gid] = (res.waves[gid] | SNOW_BIT) >>> 0;
   }
-  const data = new Uint32Array(res.cells.length);
+  const data = res.table;
   for (let i = 0; i < data.length; i++) data[i] = (res.cells[i] | res.waves[i]) >>> 0;
   for (const entry of res.animated) data[entry.gid] = (entry.shown | res.waves[entry.gid]) >>> 0;
   const gl = s.gl;
@@ -250,19 +255,23 @@ export function updateAnimations(s: GLState, res: MapResources, now: number): vo
   if ((res.waveRev !== tileWavesRevision() || res.snowRev !== tileSnowRevision()) && mapSource) updateWaves(s, res, mapSource.mapData.tilesets);
   if (res.animated.length === 0) return;
   const gl = s.gl;
-  const texel = new Uint32Array(1);
-  let bound = false;
+  // (the changes of a row go up together: many tiles change at the same moment, and each upload costs as much as a large one)
+  const rows = new Map<number, [number, number]>();
   for (const entry of res.animated) {
     const cellPlus = currentFrame(entry, now);
     if (cellPlus === entry.shown) continue;
     entry.shown = cellPlus;
-    if (!bound) {
-      gl.bindTexture(gl.TEXTURE_2D, res.remap);
-      bound = true;
-    }
-    texel[0] = (cellPlus | res.waves[entry.gid]) >>> 0;
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, entry.gid % res.remapWidth, Math.floor(entry.gid / res.remapWidth),
-      1, 1, gl.RED_INTEGER, gl.UNSIGNED_INT, texel);
+    res.table[entry.gid] = (cellPlus | res.waves[entry.gid]) >>> 0;
+    const x = entry.gid % res.remapWidth, y = Math.floor(entry.gid / res.remapWidth), row = rows.get(y);
+    if (!row) rows.set(y, [x, x]);
+    else if (x < row[0]) row[0] = x;
+    else if (x > row[1]) row[1] = x;
+  }
+  if (rows.size === 0) return;
+  gl.bindTexture(gl.TEXTURE_2D, res.remap);
+  for (const [y, [from, to]] of rows) {
+    const at = y * res.remapWidth;
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, from, y, to - from + 1, 1, gl.RED_INTEGER, gl.UNSIGNED_INT, res.table.subarray(at + from, at + to + 1));
   }
 }
 
@@ -296,12 +305,13 @@ export function getChunkTexture(s: GLState, chunk: any): ChunkGPU | null {
 
   const cells = width * height;
   const data = new Uint32Array(cells * layers.length);
+  const filled: boolean[] = layers.map(() => false);
   for (let li = 0; li < layers.length; li++) {
     const src = layers[li]?.data;
     if (!src) continue;
     const base = li * cells;
     const n = Math.min(cells, src.length);
-    for (let i = 0; i < n; i++) data[base + i] = src[i] >>> 0;
+    for (let i = 0; i < n; i++) if ((data[base + i] = src[i] >>> 0) !== 0) filled[li] = true;
   }
 
   if (!entry || entry.width !== width || entry.height !== height || entry.layerCount !== layers.length) {
@@ -311,11 +321,12 @@ export function getChunkTexture(s: GLState, chunk: any): ChunkGPU | null {
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R32UI, width, height, layers.length);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    entry = { generation: getGeneration(), texture, width, height, layerCount: layers.length, version };
+    entry = { generation: getGeneration(), texture, width, height, layerCount: layers.length, version, filled };
     chunkGPU.set(chunk, entry);
   } else {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, entry.texture);
     entry.version = version;
+    entry.filled = filled;
   }
   gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, width, height, layers.length,
     gl.RED_INTEGER, gl.UNSIGNED_INT, data);

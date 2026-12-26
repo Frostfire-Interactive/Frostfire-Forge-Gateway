@@ -17,6 +17,7 @@ import { fittedSize } from "./fittext.js";
 import { inPartyOf } from "./partytarget.js";
 import { hasName } from "./names.js";
 import { heldToRim, minimapView } from "./minimapview.js";
+import { afterFrame } from "./drawnframe.js";
 
 const cache = Cache.getInstance();
 
@@ -112,7 +113,7 @@ function createMinimap() {
     try { localStorage.setItem(ZOOM_STORE, String(ZOOM_LEVELS[zoomIndex])); } catch { /* not remembered */ }
   }, { passive: false });
 
-  requestAnimationFrame(minimapLoop);
+  afterFrame(minimapFrame);
 }
 let unlit: CanvasRenderingContext2D | null = null;
 /** Shows the black of the map itself (round a house's rooms, the solid rock of a cave) as NOTHING_THERE. By blending only: nothing is read back from the canvas. */
@@ -438,16 +439,14 @@ function renderMinimap() {
   (window as any).__minimapRendered = true;
 }
 
-let minimapFrameCounter = 0;
-const MINIMAP_FRAME_INTERVAL = 2;
+let minimapDrawnAt = 0;
+/** The least time between two pictures of the minimap (ms): every other frame at 60 a second. */
+const MINIMAP_EVERY = 27;
 
-function minimapLoop() {
-  minimapFrameCounter++;
-  if (minimapFrameCounter >= MINIMAP_FRAME_INTERVAL) {
-    renderMinimap();
-    minimapFrameCounter = 0;
-  }
-  requestAnimationFrame(minimapLoop);
+function minimapFrame(now: number): void {
+  if (now - minimapDrawnAt < MINIMAP_EVERY) return;
+  minimapDrawnAt = now;
+  renderMinimap();
 }
 
 createMinimap();

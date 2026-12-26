@@ -1,16 +1,22 @@
-import { getIsLoaded } from "./socket.js";
+import { cachedPlayerId, getIsLoaded } from "./socket.js";
 import Cache from "./cache.js";
 // (kept for the order the modules start in: see events.ts)
 import "./renderer.js";
 import { canvas } from "./ui.js";
-import { creatures, creatureAt, creatureTargetKey, parseCreatureTarget } from "./creature.js";
+import { creatures, creatureAt, creatureTargetKey, parseCreatureTarget, setOurs } from "./creature.js";
 import creatureEditor from "./creatureeditor.js";
 import { clickCorpse } from "./creatureloot.js";
 import "./skeletons.js";
 import { screenToWorld } from "./worldzoom.js";
 import { inPartyOf, setPartyTarget } from "./partytarget.js";
+import { sameName } from "./names.js";
 
 const cache = Cache.getInstance();
+
+setOurs((username) => {
+  const self: any = Array.from(cache.players).find((p: any) => p?.id === cachedPlayerId);
+  return !!self && (sameName(self.username, username) || inPartyOf(self, username));
+});
 
 /** Extra world pixels around a creature that still count as a tap on it. */
 const TOUCH_SLOP = 24;

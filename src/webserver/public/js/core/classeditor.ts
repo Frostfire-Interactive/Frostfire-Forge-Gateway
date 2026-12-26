@@ -1,8 +1,8 @@
 import { sendRequest } from "./socket.js";
 
 // The spell editor's size: narrower than 1240 and the summary beside the form drops under it.
-const EDITOR_WIDTH = 1280;
-const EDITOR_HEIGHT = 820;
+const EDITOR_WIDTH = 1440;
+const EDITOR_HEIGHT = 900;
 
 class ClassEditor {
   public isActive = false;

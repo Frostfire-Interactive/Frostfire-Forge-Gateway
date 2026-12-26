@@ -130,6 +130,7 @@
           <div class="uf-stamina-fill ui"></div>
           <div class="uf-stamina-text ui"></div>
         </div>
+        <div class="uf-resource ui"></div>
         <div class="uf-level ui"></div>
       </div>
       <!-- Target frame: whatever player or creature is targeted -->
@@ -230,7 +231,7 @@
         </div>
       </div>
       <div id="stat-screen" class="ui">
-        <button id="stat-screen-close" class="ui">✕</button>
+        <button type="button" id="stat-screen-close" class="ui" aria-label="Close">✕</button>
         <div id="stats-screen-username-container" class="ui">
           <label id="stats-screen-username-label" class="ui">Username</label>
         </div>
@@ -246,6 +247,7 @@
           <div class="slot empty ui" data-slot="pants"></div>
         </div>
         <div id="stats-screen-player-info" class="ui">
+          <div id="stats-screen-class" class="ui" hidden></div>
           <label id="stats-screen-level-label" class="ui">Level:</label>
           <label id="stats-screen-damage-label" class="ui">Damage:</label>
           <label id="stats-screen-healing-label" class="ui">Healing:</label>
@@ -534,6 +536,7 @@
       <div class="radial-items-container">
         <button class="radial-item" data-action="inventory" data-hotkey="KeyB" title="Inventory (B)">🎒</button>
         <button class="radial-item" data-action="spellbook" data-hotkey="KeyP" title="Spellbook (P)">📖</button>
+        <button class="radial-item" data-action="subclass" data-hotkey="KeyN" title="Specialization (N)">✨</button>
         <button class="radial-item" data-action="questlog" data-hotkey="KeyL" title="Quest Log (L)">❗</button>
         <button class="radial-item" data-action="professions" data-hotkey="KeyJ" title="Professions (J)">⚒️</button>
         <button class="radial-item" data-action="worldmap" data-hotkey="KeyM" title="World Map (M)">🗺️</button>

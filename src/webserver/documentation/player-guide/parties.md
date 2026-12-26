@@ -41,7 +41,7 @@ When someone invites you, an **Invitation** window appears with two buttons:
 
 ## Party frames
 
-While you are in a party, a frame for every member is shown on your screen. Each frame shows the member's name, health and mana, and whether they are online, so you can see at a glance who needs help.
+While you are in a party, a frame for every member is shown on your screen. Each frame shows the member's name, health and mana, and whether they are online, and the role of their [subclass](#/player-guide/subclasses) when they have one, so you can see at a glance who needs help.
 
 ## Leaving a party
 

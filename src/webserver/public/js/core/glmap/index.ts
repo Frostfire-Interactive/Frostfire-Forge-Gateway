@@ -1,4 +1,5 @@
-import { getGL, beginCanvasPass, type GLState } from "./context.js";
+import { getGL, getGeneration, beginCanvasPass, type GLState } from "./context.js";
+import { reachesTarget } from "./onscreen.js";
 import { getMapResources, getChunkTexture, sweepChunks, updateAnimations, type MapResources } from "./resources.js";
 import { MAX_SLICES_PER_DRAW, MAX_BLUR_TAPS, MAX_OCCLUDERS } from "./shaders.js";
 import { useSnow } from "./snowmask.js";
@@ -92,18 +93,20 @@ function segmentIndexForZ(z: number, cuts: LayerCut[]): number {
   return i;
 }
 
-// z-sorted layer indices per chunk, cached on the layers array.
-const sortedLayerCache = new WeakMap<any[], number[]>();
+// The layers of a chunk that are drawn, by z, cached on the layers array.
+const sortedLayerCache = new WeakMap<any[], { order: number[]; of: number }>();
 function sortedLayerIndices(layers: any[]): number[] {
-  let order = sortedLayerCache.get(layers);
-  if (!order || order.length !== layers.length) {
-    order = layers.map((_, i) => i).sort((a, b) => Number(layers[a].zIndex) - Number(layers[b].zIndex));
-    sortedLayerCache.set(layers, order);
+  const kept = sortedLayerCache.get(layers);
+  let order = kept?.order;
+  if (!order || kept!.of !== layers.length) {
+    order = layers.map((_, i) => i).filter((i) => layers[i] && !isHiddenLayerName(layers[i].name)).sort((a, b) => Number(layers[a].zIndex) - Number(layers[b].zIndex));
+    sortedLayerCache.set(layers, { order, of: layers.length });
   }
   return order;
 }
 
-interface Transform { scaleX: number; scaleY: number; translateX: number; translateY: number; width: number; height: number; flipY: number }
+/** `row`: which part of the canvas is drawn on, each as large as the view and under the one before. */
+interface Transform { scaleX: number; scaleY: number; translateX: number; translateY: number; width: number; height: number; flipY: number; row?: number }
 
 function useTileProgram(s: GLState, res: MapResources, t: Transform, clip: MapPassOptions["clip"]): void {
   const gl = s.gl;
@@ -148,6 +151,8 @@ function drawChunkSlices(s: GLState, chunk: any, originX: number, originY: numbe
   gl.activeTexture(gl.TEXTURE0);
   const gpu = getChunkTexture(s, chunk);
   if (!gpu) return;
+  const shown = slices.filter((slice) => gpu.filled[slice]);
+  if (shown.length === 0) return;
   const p = s.tile;
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, gpu.texture);
   gl.uniform2f(p.u("uOrigin"), originX, originY);
@@ -155,9 +160,9 @@ function drawChunkSlices(s: GLState, chunk: any, originX: number, originY: numbe
   gl.uniform2i(p.u("uChunkTiles"), gpu.width, gpu.height);
   gl.uniform1f(p.u("uAlpha"), alpha);
   gl.uniform1i(p.u("uSilhouette"), silhouette ? 1 : 0);
-  for (let start = 0; start < slices.length; start += MAX_SLICES_PER_DRAW) {
-    const count = Math.min(MAX_SLICES_PER_DRAW, slices.length - start);
-    for (let i = 0; i < count; i++) sliceBuffer[i] = slices[start + i];
+  for (let start = 0; start < shown.length; start += MAX_SLICES_PER_DRAW) {
+    const count = Math.min(MAX_SLICES_PER_DRAW, shown.length - start);
+    for (let i = 0; i < count; i++) sliceBuffer[i] = shown[start + i];
     gl.uniform1iv(p.u("uSlices"), sliceBuffer);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
   }
@@ -178,7 +183,9 @@ function drawYSortLayers(s: GLState, res: MapResources, c: { data: any; x: numbe
     gl.activeTexture(gl.TEXTURE0);
   }
   gl.uniform1i(p.u("uYSort"), mode);
+  const own = getChunkTexture(s, c.data);
   for (const slice of slices) {
+    if (!own?.filled[slice]) continue;
     const name = c.data.layers[slice]?.name;
     const belowSlice = belowGPU && below.width === c.data.width
       ? below.layers.findIndex((l: any) => l?.name === name)
@@ -194,15 +201,19 @@ function drawYSortLayers(s: GLState, res: MapResources, c: { data: any; x: numbe
 // ---- Shadow framebuffers ----
 
 interface ShadowTargets { width: number; height: number; tex: [WebGLTexture, WebGLTexture]; fbo: [WebGLFramebuffer, WebGLFramebuffer] }
-let shadowTargets: ShadowTargets | null = null;
-let shadowTargetsGL: WebGL2RenderingContext | null = null;
 
-function getShadowTargets(s: GLState, width: number, height: number): ShadowTargets {
+// The shadows of a layer, as drawn a moment ago. They are soft and move only as the trees wave, so they are not blurred
+// again for every frame, and reach a little past the view for when it moves.
+const SHADOW_MS = 27, SHADOW_REACH = 24;
+interface KeptShadow { generation: number; map: unknown; at: number; x: number; y: number; width: number; height: number; any: boolean; targets: ShadowTargets | null }
+const keptShadows = new Map<number, KeptShadow>();
+
+function getShadowTargets(s: GLState, shadowTargets: ShadowTargets | null, width: number, height: number): ShadowTargets {
   const gl = s.gl;
-  if (shadowTargets && shadowTargetsGL === gl && shadowTargets.width >= width && shadowTargets.height >= height) {
+  if (shadowTargets && shadowTargets.width >= width && shadowTargets.height >= height) {
     return shadowTargets;
   }
-  if (shadowTargets && shadowTargetsGL === gl) {
+  if (shadowTargets) {
     for (const t of shadowTargets.tex) gl.deleteTexture(t);
     for (const f of shadowTargets.fbo) gl.deleteFramebuffer(f);
   }
@@ -224,9 +235,7 @@ function getShadowTargets(s: GLState, width: number, height: number): ShadowTarg
   };
   const a = make();
   const b = make();
-  shadowTargets = { width: w, height: h, tex: [a[0], b[0]], fbo: [a[1], b[1]] };
-  shadowTargetsGL = gl;
-  return shadowTargets;
+  return { width: w, height: h, tex: [a[0], b[0]], fbo: [a[1], b[1]] };
 }
 
 function bindTarget(s: GLState, fbo: WebGLFramebuffer, width: number, height: number): void {
@@ -241,17 +250,34 @@ function renderShadowCut(s: GLState, res: MapResources, opts: MapPassOptions, ca
   const mapData = window.mapData;
   const names: string[] | null = mapData?.shadowLayerNames;
   if (!names || names.length === 0) return;
-  const shadowNames = new Set(names.map((n) => n.toLowerCase()));
 
   const bottomTrim = shadowMaxOffset + 2;
   const pad = bottomTrim + 4;
   const worldLeft = -canvasT.translateX / canvasT.scaleX;
   const worldTop = -canvasT.translateY / canvasT.scaleY;
-  const originX = Math.floor(worldLeft - pad);
-  const originY = Math.floor(worldTop - pad);
-  const width = Math.ceil(canvasT.width / canvasT.scaleX + pad * 2) + 1;
-  const height = Math.ceil(canvasT.height / canvasT.scaleY + pad * 2) + 1;
-  const targets = getShadowTargets(s, width, height);
+  const left = Math.floor(worldLeft - pad);
+  const top = Math.floor(worldTop - pad);
+  const across = Math.ceil(canvasT.width / canvasT.scaleX + pad * 2) + 1;
+  const down = Math.ceil(canvasT.height / canvasT.scaleY + pad * 2) + 1;
+  let kept = keptShadows.get(shadowZ);
+  if (!kept || kept.generation !== getGeneration() || kept.map !== mapData || Math.abs(opts.now - kept.at) >= SHADOW_MS
+    || left < kept.x || top < kept.y || left + across > kept.x + kept.width || top + down > kept.y + kept.height) {
+    const x = left - SHADOW_REACH, y = top - SHADOW_REACH, width = across + SHADOW_REACH * 2, height = down + SHADOW_REACH * 2;
+    const targets = getShadowTargets(s, kept?.generation === getGeneration() ? kept.targets : null, width, height);
+    const any = blurShadows(s, res, opts, names, shadowZ, chunks, targets, bottomTrim, x, y, width, height);
+    keptShadows.set(shadowZ, (kept = { generation: getGeneration(), map: mapData, at: opts.now, x, y, width, height, any, targets }));
+    beginCanvasRegion(s, canvasT);
+  }
+  if (kept.any) layShadows(s, opts, canvasT, shadow, kept);
+  // Back to the tile program for the next segment.
+  useTileProgram(s, res, canvasT, opts.clip);
+}
+
+/** Draws the shadows that fall in this part of the world, blurred, into the second of the targets. False when there are none. */
+function blurShadows(s: GLState, res: MapResources, opts: MapPassOptions, names: string[], shadowZ: number, chunks: Array<{ key: string; data: any; x: number; y: number }>,
+  targets: ShadowTargets, bottomTrim: number, originX: number, originY: number, width: number, height: number): boolean {
+  const mapData = window.mapData;
+  const shadowNames = new Set(names.map((n) => n.toLowerCase()));
   const gl = s.gl;
 
   // 1. Silhouettes into A.
@@ -273,11 +299,7 @@ function renderShadowCut(s: GLState, res: MapResources, opts: MapPassOptions, ca
     any = true;
     drawChunkSlices(s, c.data, c.x * chunkPixelSize, c.y * chunkPixelSize, res, slices, 1, true);
   }
-  if (!any) {
-    beginCanvasRegion(s, canvasT.width, canvasT.height);
-    useTileProgram(s, res, canvasT, opts.clip);
-    return;
-  }
+  if (!any) return false;
 
   gl.disable(gl.BLEND);
   gl.bindVertexArray(s.quad);
@@ -307,48 +329,59 @@ function renderShadowCut(s: GLState, res: MapResources, opts: MapPassOptions, ca
   gl.uniform2i(s.blur.u("uDir"), 0, 1);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
 
-  // 5. Composite into the canvas pass at the sun offset.
-  beginCanvasRegion(s, canvasT.width, canvasT.height);
   gl.enable(gl.BLEND);
+  return true;
+}
+
+/** Composites kept shadows into the canvas pass at the sun offset. */
+function layShadows(s: GLState, opts: MapPassOptions, canvasT: Transform, shadow: ShadowParams, kept: KeptShadow): void {
+  const gl = s.gl, targets = kept.targets!;
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const p = s.shadowComposite;
   gl.useProgram(p.program);
+  gl.bindVertexArray(s.quad);
+  gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D, targets.tex[1]);
   gl.uniform1i(p.u("uShadow"), 0);
   gl.uniform1f(p.u("uAlpha"), shadow.alpha);
   gl.uniform4f(p.u("uClip"), opts.clip.minX, opts.clip.minY, opts.clip.maxX, opts.clip.maxY);
   // The framebuffer texture may be larger than the region rendered into.
-  gl.uniform2f(p.u("uOrigin"), originX + shadow.offsetX, originY + shadow.offsetY);
-  gl.uniform2f(p.u("uSize"), width, height);
-  gl.uniform2f(p.u("uUvScale"), width / targets.width, height / targets.height);
+  gl.uniform2f(p.u("uOrigin"), kept.x + shadow.offsetX, kept.y + shadow.offsetY);
+  gl.uniform2f(p.u("uSize"), kept.width, kept.height);
+  gl.uniform2f(p.u("uUvScale"), kept.width / targets.width, kept.height / targets.height);
   gl.uniform2f(p.u("uScale"), canvasT.scaleX, canvasT.scaleY);
   gl.uniform2f(p.u("uTranslate"), canvasT.translateX, canvasT.translateY);
   gl.uniform2f(p.u("uViewport"), canvasT.width, canvasT.height);
   gl.drawArrays(gl.TRIANGLES, 0, 6);
-
-  // Back to the tile program for the next segment.
-  useTileProgram(s, res, canvasT, opts.clip);
 }
 
 // Re-target the canvas region without clearing it (after an offscreen pass).
-function beginCanvasRegion(s: GLState, width: number, height: number): void {
+function beginCanvasRegion(s: GLState, { width, height, row = 0 }: Transform): void {
   const gl = s.gl;
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  const y = s.canvas.height - height;
+  const y = s.canvas.height - height * (row + 1);
   gl.viewport(0, y, width, height);
   gl.scissor(0, y, width, height);
 }
 
 function copyToTarget(s: GLState, target: CanvasRenderingContext2D, sw: number, sh: number,
-  dx: number, dy: number, dw: number, dh: number, identity: boolean): void {
+  dx: number, dy: number, dw: number, dh: number, identity: boolean, row = 0): void {
   target.save();
   if (identity) target.setTransform(1, 0, 0, 1, 0, 0);
   target.globalAlpha = 1;
   target.globalCompositeOperation = "source-over";
-  target.drawImage(s.canvas, 0, 0, sw, sh, dx, dy, dw, dh);
+  target.drawImage(s.canvas, 0, row * sh, sw, sh, dx, dy, dw, dh);
   target.restore();
 }
 
+// What lies over the characters, drawn in one go with what lies under them and copied out after them. (The browser takes
+// the whole canvas out of WebGL for the first copy after it was drawn on, which costs more than all the drawing.)
+let aboveDrawn: { transform: Transform; drew: boolean } | null = null;
+
+const sameView = (a: Transform, b: Transform): boolean => a.scaleX === b.scaleX && a.scaleY === b.scaleY
+  && a.translateX === b.translateX && a.translateY === b.translateY && a.width === b.width && a.height === b.height;
+
+/** Draws the map under the characters, or what is over them. Both go by what the first was told, when the view is the same. */
 export function renderMapPass(opts: MapPassOptions): void {
   const s = getGL();
   const mapData = window.mapData;
@@ -356,29 +389,12 @@ export function renderMapPass(opts: MapPassOptions): void {
   const res = getMapResources(s);
   if (!res) return;
 
-  const gl = s.gl;
   stepWavePhase(opts.now, opts.wind);
   if (opts.phase === "below") {
     // Once per frame: free chunks that left loadedChunks, advance animations.
     sweepChunks(s, mapData.loadedChunks);
     updateAnimations(s, res, opts.now);
   }
-
-  const cuts = opts.cuts;
-  let playerCutIndex = cuts.findIndex((c) => c.player);
-  if (playerCutIndex === -1) playerCutIndex = cuts.length;
-  const startSegment = opts.phase === "below" ? 0 : playerCutIndex + 1;
-  const endSegment = opts.phase === "below" ? playerCutIndex : cuts.length;
-  if (startSegment > endSegment) return;
-
-  const chunkPixelSize = mapData.chunkSize * mapData.tilewidth;
-  const chunks: Array<{ key: string; data: any; x: number; y: number }> = [];
-  for (const v of opts.visibleChunks) {
-    const key = `${v.x}-${v.y}`;
-    const data = mapData.loadedChunks.get(key);
-    if (data) chunks.push({ key, data, x: v.x, y: v.y });
-  }
-  if (chunks.length === 0) return;
 
   const target = opts.target;
   const width = target.canvas.width;
@@ -393,6 +409,48 @@ export function renderMapPass(opts: MapPassOptions): void {
     height,
     flipY: -1,
   };
+  const ready = aboveDrawn;
+  aboveDrawn = null;
+  if (opts.phase === "above" && ready && sameView(ready.transform, canvasT)) {
+    if (ready.drew) copyToTarget(s, target, width, height, 0, 0, width, height, true, 1);
+    return;
+  }
+
+  // (a canvas twice as high as the view, where the graphics card allows it)
+  const both = opts.phase === "below" && height * 2 <= s.maxTextureSize;
+  beginCanvasPass(s, width, height, both ? 2 : 1);
+  const drew = drawPass(s, res, opts, canvasT);
+  if (both) {
+    const transform = { ...canvasT, row: 1 };
+    beginCanvasRegion(s, transform);
+    aboveDrawn = { transform, drew: drawPass(s, res, { ...opts, phase: "above" }, transform) };
+  }
+  s.gl.disable(s.gl.SCISSOR_TEST);
+  if (drew) copyToTarget(s, target, width, height, 0, 0, width, height, true);
+}
+
+/** Draws one of the two passes on its part of the canvas. False when there was nothing to draw. */
+function drawPass(s: GLState, res: MapResources, opts: MapPassOptions, canvasT: Transform): boolean {
+  const gl = s.gl;
+  const mapData = window.mapData;
+  const cuts = opts.cuts;
+  let playerCutIndex = cuts.findIndex((c) => c.player);
+  if (playerCutIndex === -1) playerCutIndex = cuts.length;
+  const startSegment = opts.phase === "below" ? 0 : playerCutIndex + 1;
+  const endSegment = opts.phase === "below" ? playerCutIndex : cuts.length;
+  if (startSegment > endSegment) return false;
+
+  const chunkPixelSize = mapData.chunkSize * mapData.tilewidth;
+  const chunks: Array<{ key: string; data: any; x: number; y: number }> = [];
+  for (const v of opts.visibleChunks) {
+    const key = `${v.x}-${v.y}`;
+    const data = mapData.loadedChunks.get(key);
+    if (data) chunks.push({ key, data, x: v.x, y: v.y });
+  }
+  if (chunks.length === 0) return false;
+
+  // Those kept round the screen for when the player walks there are not drawn yet. (Their shadows are: they reach onto it.)
+  const onTarget = chunks.map((c) => reachesTarget(canvasT, c.x * chunkPixelSize, c.y * chunkPixelSize, c.data.width * res.tileWidth, c.data.height * res.tileHeight));
 
   const ySortZ = playerCutIndex < cuts.length ? cuts[playerCutIndex].key + 0.5 : null;
 
@@ -404,7 +462,6 @@ export function renderMapPass(opts: MapPassOptions): void {
     const ySorted: number[] = [];
     for (const i of sortedLayerIndices(layers)) {
       const layer = layers[i];
-      if (!layer || isHiddenLayerName(layer.name)) continue;
       if (opts.isLayerVisible && !opts.isLayerVisible(layer.name)) continue;
       const z = Number(layer.zIndex);
       if (z === ySortZ) {
@@ -421,7 +478,6 @@ export function renderMapPass(opts: MapPassOptions): void {
     perChunkYSort.push(ySorted);
   }
 
-  beginCanvasPass(s, width, height);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   useTileProgram(s, res, canvasT, opts.clip);
@@ -438,7 +494,7 @@ export function renderMapPass(opts: MapPassOptions): void {
     gl.uniform1f(s.tile.u("uSnow"), snow);
     let any = false;
     for (let ci = 0; ci < chunks.length; ci++) {
-      if (perChunkYSort[ci].length === 0) continue;
+      if (perChunkYSort[ci].length === 0 || !onTarget[ci]) continue;
       const alpha = opts.chunkAlpha(chunks[ci].key);
       if (alpha <= 0) continue;
       drawYSortLayers(s, res, chunks[ci], perChunkYSort[ci], mode, alpha);
@@ -454,6 +510,7 @@ export function renderMapPass(opts: MapPassOptions): void {
       const slices = perChunkSegments[ci].get(segment);
       if (!slices || slices.length === 0) continue;
       const c = chunks[ci];
+      if (!onTarget[ci]) continue;
       const alpha = opts.chunkAlpha(c.key);
       if (alpha <= 0) continue;
       // (set for each draw: a shadow cut between them binds its own programs and then this one afresh)
@@ -468,9 +525,7 @@ export function renderMapPass(opts: MapPassOptions): void {
   }
   // Under characters: on top of everything else in the 'below' pass.
   if (opts.phase === "below" && drawYSorted(1)) drew = true;
-
-  gl.disable(gl.SCISSOR_TEST);
-  if (drew) copyToTarget(s, target, width, height, 0, 0, width, height, true);
+  return drew;
 }
 
 export function renderMinimapMap(target: CanvasRenderingContext2D, worldLeft: number, worldTop: number,
@@ -494,6 +549,7 @@ export function renderMinimapMap(target: CanvasRenderingContext2D, worldLeft: nu
   const t: Transform = { scaleX: 1, scaleY: 1, translateX: -worldLeft, translateY: -worldTop, width, height, flipY: -1 };
 
   const gl = s.gl;
+  aboveDrawn = null;
   beginCanvasPass(s, width, height);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -510,7 +566,6 @@ export function renderMinimapMap(target: CanvasRenderingContext2D, worldLeft: nu
     const slices: number[] = [];
     for (const i of sortedLayerIndices(layers)) {
       const layer = layers[i];
-      if (!layer || isHiddenLayerName(layer.name)) continue;
       if (isLayerVisible && !isLayerVisible(layer.name)) continue;
       slices.push(i);
     }

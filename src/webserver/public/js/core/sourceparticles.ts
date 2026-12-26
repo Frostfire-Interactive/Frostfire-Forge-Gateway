@@ -1,10 +1,12 @@
 import { drawSprite, particlePool, particleSprites } from "./particlesprites.js";
-import { flickerAt, shownAt, swayOf } from "./particlelife.js";
+import { flickerAt, hoverAt, shownAt, swayOf } from "./particlelife.js";
 import { queueSprite } from "./glowqueue.js";
 import { applyWindVelocity } from "./windphysics.ts";
 import { carryByWind, resetWind } from "./particlewind.ts";
 import { windGust } from "./windgust.ts";
 import { liveWind } from "./liveweather.ts";
+import { spotFor } from "./facing.ts";
+import { startWithin } from "./particlespread.ts";
 
 export function updateSourceParticle(particle: Particle, entity: any, context: CanvasRenderingContext2D, deltaTime: number): void {
 
@@ -25,7 +27,28 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         entity.particleArrays[particle.name || ''] = [];
       }
 
+      // One that turns with a character is kept from its spot for the way they face, so what is out turns with them too.
+      const spot = spotFor(particle, entity.facing);
+      const base = spot === undefined ? particle.localposition : null;
+
       const particleArray = entity.particleArrays[particle.name || ''];
+
+      // Static light: one steady picture where the particle is, for as long as what shows it lasts
+      if (particle.static_light) {
+        for (const p of particleArray) particlePool.release(p);
+        particleArray.length = 0;
+        if (spot === null || (entity.live && !entity.live.has(particle.name || ''))) return;
+        const sprite = particleSprites(particle)();
+        const x = entity.position.x + Number(spot?.x ?? base?.x ?? 0), y = entity.position.y + Number(spot?.y ?? base?.y ?? 0) + hoverAt(particle, performance.now() / 1000);
+        const shine = (particle.opacity ?? 1) * (particle.flicker ? flickerAt(Number(entity.id) || 0, performance.now() / 1000, particle.flicker).level : 1);
+        context.globalCompositeOperation = sprite.blend;
+        context.globalAlpha = shine;
+        if (shine > 0.003) drawSprite(context, sprite, x, y);
+        if ((particle.glow_intensity || 0) > 0) queueSprite(context.getTransform(), sprite, x, y, shine);
+        context.globalCompositeOperation = 'source-over';
+        context.globalAlpha = 1;
+        return;
+      }
       entity.lastEmitTime[particle.name || ''] += clampedDelta * 1000;
 
       // An effect that ended gives off no more: what is out fades (effectparticles.ts).
@@ -44,8 +67,10 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         newParticle.zIndex = particle.zIndex || 0;
         newParticle.gravity = particle.gravity ? { ...particle.gravity } : { x: 0, y: 0 };
         newParticle.weather = typeof particle.weather === 'object' ? { ...particle.weather } : 'none';
-        newParticle.localposition.x = Number(particle.localposition?.x || 0) + (Math.random() < 0.5 ? -1 : 1) * Math.random() * Number(particle.spread?.x || 0) * 0.5;
-        newParticle.localposition.y = Number(particle.localposition?.y || 0) + (Math.random() < 0.5 ? -1 : 1) * Math.random() * Number(particle.spread?.y || 0) * 0.5;
+        const start = startWithin(particle, particleArray[particleArray.length - 1]);
+        newParticle.angle = start.angle;
+        newParticle.localposition.x = Number(base?.x || 0) + start.x;
+        newParticle.localposition.y = Number(base?.y || 0) + start.y;
         if (entity.place) {
           const at = entity.place();
           newParticle.localposition.x = at.x;
@@ -96,7 +121,7 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
       context.shadowColor = 'transparent';
       context.shadowBlur = 0;
 
-      const spriteOf = particleSprites(particle);
+      const spriteOf = particleSprites(particle), hover = hoverAt(particle, seconds);
       const lean = particle.flicker ? flickerAt(Number(entity.id) || 0, seconds, particle.flicker) : null;
       context.globalCompositeOperation = spriteOf().blend; // a Normal blend or an image is laid over what is behind, not added as light
       // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
@@ -136,6 +161,8 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         p.localposition.y += p.velocity.y * physDelta;
         if (windSpeed > 0) carryByWind(p, windSpeed, windDirection, gust, physDelta, seconds);
 
+        if (spot === null) continue; // not seen from this side: it lives on, for when they turn back
+
         let alpha = shownAt(p.lifetime, p.currentLife, particle.fade_in) * particleOpacity;
 
         if (lean) alpha *= lean.level;
@@ -143,8 +170,8 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
 
         const particleSprite = spriteOf(p);
 
-        const cx = entityPosX + p.localposition.x + swayOf(lean, particle.size || 5, p.lifetime, p.currentLife);
-        const cy = entityPosY + p.localposition.y;
+        const cx = entityPosX + (spot?.x ?? 0) + p.localposition.x + swayOf(lean, particle.size || 5, p.lifetime, p.currentLife);
+        const cy = entityPosY + (spot?.y ?? 0) + p.localposition.y + hover;
         if (alpha > 0.003) drawSprite(context, particleSprite, cx, cy);
         if (glowIntensity > 0) queueSprite(glowMatrix ??= context.getTransform(), particleSprite, cx, cy, alpha);
       }

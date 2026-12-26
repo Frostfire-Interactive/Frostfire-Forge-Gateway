@@ -1,4 +1,6 @@
-import { effectsOn, effectsOverGround, type EffectSource, type GroundEffect } from "./effectparticles.js";
+import { dropLook, effectsOn, effectsOverGround, lookOn, wornOn, type EffectSource, type GroundEffect } from "./effectparticles.js";
+import { startWithin } from "./particlespread.js";
+import { hidesLook, isLook, lookParticles, showingLooks } from "./classlooks.js";
 import { groundWithParticles } from "./bossareas.js";
 import { getIsLoaded, getMovementAllowed, getHandoffGap, getWalkAtSwitch, getGapReports, gapWalkStarted, noteGapFrame, finishGapWalk, gapFrameMs, handoffPace, cachedPlayerId, sendRequest, releaseCarried } from "./socket.js";
 import { setLiveWeather, setLiveWeatherType } from "./liveweather.ts";
@@ -7,7 +9,12 @@ import { getIsKeyPressed, getStickDirection, pressedKeys, setIsMoving, getIsMovi
 import Cache from "./cache.ts";
 import { renderNpcInteractBadge, stepNpcWalk, tickNpcGossip } from "./npc.js";
 import { drawSprite, particlePool, particleSprites } from "./particlesprites.js";
-import { queueSprite } from "./glowqueue.js";
+import { glowsUnder, queueSprite, restGlows } from "./glowqueue.js";
+import { clearLayer } from "./layerclear.js";
+import { frameDrawn } from "./drawnframe.js";
+import { setSpriteView } from "./spriteview.js";
+import { drawUnderCovers } from "./undercovers.js";
+import { smokeReach } from "./bodysmoke.js";
 import { getNearestNpcId, canInteractWith } from "./quest.js";
 import { stepCreatures, drawCreature, creatureEffects, drawMarkedGround, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, FEET_FRACTION, targetArrowFor } from "./creature.js";
 import { drawTargetArrow, TARGET_ARROWS, ARROW_GAP, spriteArtTop } from "./targetmarker.js";
@@ -24,7 +31,8 @@ import { drawStanding, renderDungeonPortalGround, setPortalWalkers, standingDung
 import { stopAfterMapLoad } from "./mapstop.js";
 import { carries, FOLLOW_MS, FOLLOW_OWN_MS, glide } from "./carry.js";
 import { ownDragPoint, stepPlayerDrag } from "./playerdrag.js";
-import { selfPrediction, selfStunned } from "./selfpredict.js";
+import { facingOf } from "./facing.js";
+import { ChargeWalk, selfCharging, selfPrediction, selfStunned } from "./selfpredict.js";
 import { chestsOn } from "./chestblock.js";
 import { cameraHeight, hotbarCover } from "./hotbarcover.js";
 import { heldThroughWarp, portalRects, steerWaitPose, steerWalkInPose, steerWalkOutPose, transit, type PortalRect } from "./portaltransit.js";
@@ -52,6 +60,7 @@ import { isSelfDead, isSelfGhost, isReleaseHidden, tickDeathOffer, tickReleaseCi
 import { tickQuestMarkers } from './questmarkers.js';
 import { drawSpiritHealer, spiritHealerHere } from './spirithealer.js';
 import { renderLightMap } from './lightmap.js';
+import { lightDue } from './lightrate.js';
 import { applyWorldTransform, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldToScreen, worldZoom } from './worldzoom.js';
 import { updateTileSounds } from './tilesounds.js';
 import { waveWind } from './tilewaves.js';
@@ -116,6 +125,7 @@ function updateRemotePlayerInterpolation(player: any, deltaSeconds: number) {
 let transitPortals: { raw: unknown; map: string; rects: PortalRect[] } | null = null;
 // The local player's trips through a portal seen so far: each one holds the keys held through it (HeldKeys).
 let heldWarps = 0;
+const chargeWalk = new ChargeWalk();
 
 /** Shows this frame's players to the portal transit tracker (who goes into a portal and who comes out of one), and
  *  poses those walking out of one. */
@@ -1218,6 +1228,16 @@ function spriteOccluder(anim: any, staticImage: HTMLImageElement | null | undefi
   return [minX, minY, maxX, maxY, cy + frameHeight * FEET_FRACTION];
 }
 
+/** And to take in the smoke about it (bodysmoke.ts), which is under what covers the character as well. */
+function growBySmoke(box: [number, number, number, number, number], host: object): void {
+  const reach = smokeReach(host, performance.now());
+  if (!reach) return;
+  box[0] = Math.min(box[0], reach[0]);
+  box[1] = Math.min(box[1], reach[1]);
+  box[2] = Math.max(box[2], reach[2]);
+  box[3] = Math.max(box[3], reach[3]);
+}
+
 /** A character's occluder box grown to take in its nameplate (left, right and bottom from x, y). */
 function growByPlate(box: [number, number, number, number, number], plate: { left: number; right: number; bottom: number } | null | undefined, x: number, y: number): void {
   if (!plate) return;
@@ -1225,6 +1245,9 @@ function growByPlate(box: [number, number, number, number, number], plate: { lef
   box[2] = Math.max(box[2], x + plate.right);
   box[3] = Math.max(box[3], y + plate.bottom);
 }
+
+/** This frame's boxes: both passes of the map go by the same ones, or a tile at the edge of one is drawn by neither. */
+let occludersNow: Array<[number, number, number, number, number]> | null = null;
 
 function collectOccluders(): Array<[number, number, number, number, number]> {
   const margin = 256;
@@ -1244,6 +1267,7 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
     const box = spriteOccluder(p.layeredAnimation, null, x, y, 1);
     // The nameplate under the feet sorts with the player: covered by whatever covers them.
     growByPlate(box, p.nameplate, x, y);
+    growBySmoke(box, p);
     push(box, x, y);
   }
   for (const npc of cache.npcs as any[]) {
@@ -1261,6 +1285,7 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
     const box = spriteOccluder(c.anim, c.staticImage, c.renderX, c.renderY, c.scale > 0 ? c.scale : 1);
     // Its nameplate under the feet sorts with it too, as a player's does: covered by whatever covers it.
     growByPlate(box, c.nameplate, c.renderX, c.renderY);
+    growBySmoke(box, c);
     push(box, c.renderX, c.renderY);
   }
 
@@ -1270,6 +1295,8 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
 
 function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderingContext2D | null = ctx) {
   if (!targetCtx || !window.mapData) return;
+  if (phase === 'below' || !occludersNow) occludersNow = collectOccluders();
+  const occluders = occludersNow;
 
   // Calculate map size in pixels
   const mapWidth = window.mapData.width * window.mapData.tilewidth;
@@ -1312,7 +1339,7 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
         return Math.min((nowSeconds - loadTime) / CHUNK_FADE_DURATION, 1);
       },
       isLayerVisible: isEditorActive ? (name: string) => tileEditor.isLayerVisible(name) : null,
-      occluders: collectOccluders(),
+      occluders,
       now: performance.now(),
       wind,
       snow,
@@ -1336,7 +1363,7 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
       return Math.min((nowSeconds - loadTime) / CHUNK_FADE_DURATION, 1);
     },
     isLayerVisible: isEditorActive ? (name: string) => tileEditor.isLayerVisible(name) : null,
-    occluders: collectOccluders(),
+    occluders,
     now: performance.now(),
     wind,
     snow,
@@ -1348,6 +1375,16 @@ function tileWaveWind(seconds: number): number {
   const direction = String(currentWeatherData?.wind_direction ?? "").trim().toLowerCase();
   const blowing = weatherType && ["left", "right", "up", "down"].includes(direction);
   return waveWind(blowing ? Number(currentWeatherData?.wind_speed) || 0 : 0, windGust(seconds));
+}
+
+/** An area that goes with its caster is where they are drawn. */
+function moveZone(zone: any): void {
+  for (const p of cache.players as any) {
+    if (p?.id !== zone.casterId) continue;
+    const at = p.renderPosition ?? p.position;
+    if (at) Object.assign(zone, { x: at.x, y: at.y });
+    return;
+  }
 }
 
 function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) {
@@ -1462,7 +1499,15 @@ function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) 
   // Render active ground AoE zones (full opacity)
   for (const zoneId in cache.activeGroundAoeZones) {
     const zone = cache.activeGroundAoeZones[zoneId];
-    if (!zone || !zone.radius) continue;
+    // (what is solid is shown by its particles alone)
+    if (!zone || !zone.radius || zone.solid) continue;
+    if (zone.follows) moveZone(zone);
+    else if (zone.drift) {
+      const seconds = Math.min(1, Math.max(0, now - (zone.driftedAt ?? now)) / 1000);
+      zone.x += zone.drift.x * seconds;
+      zone.y += zone.drift.y * seconds;
+    }
+    zone.driftedAt = now;
 
     const elapsed = (now - zone.createdAt) / 1000;
     const remaining = Math.max(0, zone.duration - elapsed);
@@ -1512,7 +1557,7 @@ function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) 
 function zonesWithParticles(): GroundEffect[] {
   return Object.values(cache.activeGroundAoeZones as Record<string, any>).flatMap((zone) => {
     if (!zone?.radius || !zone.particles?.length) return [];
-    zone.place ??= () => {
+    zone.place ??= zone.solid ? () => ({ x: (Math.random() - 0.5) * zone.solid, y: ((Math.random() - 0.5) * zone.solid) / 2 }) : () => {
       const out = Math.sqrt(Math.random()) * zone.radius, turn = Math.random() * Math.PI * 2;
       return { x: Math.cos(turn) * out, y: Math.sin(turn) * out };
     };
@@ -1697,6 +1742,16 @@ function animationLoop() {
     lastDirection = "";
   }
 
+  // An effect that keeps the player from stopping: they walk the way they look, and stop once it is over with no key held.
+  const charge = chargeWalk.next(
+    getMovementAllowed() && !isSelfDead() && selfCharging(currentPlayer, Date.now()), selfPrediction.walking(),
+    facingOf(currentPlayer?.layeredAnimation?.currentAnimationName), moveKeyHeld || !!getStickDirection(), performance.now(),
+  );
+  if (charge) {
+    sendRequest({ type: "MOVEXY", data: charge.toUpperCase() });
+    lastDirection = "";
+  }
+
   if (getMovementAllowed() && getIsMoving() && getIsKeyPressed() && !isSelfDead()) {
     if (document.activeElement === chatInput || document.activeElement === friendsListSearch) {
       setIsMoving(false);
@@ -1805,13 +1860,24 @@ function animationLoop() {
   }
 
   const effectSources: EffectSource[] = [];
+  const looks = showingLooks(visiblePlayers, currentPlayer, transitNow);
   for (const p of visiblePlayers) {
     const shown: any[] = [];
-    for (const effect of p.activeEffects ?? []) if (effect.endTime > Date.now() && Array.isArray(effect.particles)) shown.push(...effect.particles);
+    for (const effect of p.activeEffects ?? []) if (effect.endTime > Date.now() && !isLook(effect) && Array.isArray(effect.particles)) shown.push(...effect.particles);
     const source = effectsOn(p, p.renderPosition.x, p.renderPosition.y, shown);
-    if (source) effectSources.push(source);
+    if (source) effectSources.push(wornOn(source, p));
+    // The look of their class, where they are drawn: on a walk out of a portal along it, carried by an admin up with them.
+    const at = hidesLook(p) ? null : transit.drawnAt(String(p.id), transitNow, p.renderPosition);
+    if (!at) {
+      dropLook(p);
+      continue;
+    }
+    const look = lookOn(p, at.x, at.y - carries.height(p.id, transitNow), looks.has(String(p.id)) ? lookParticles(p.activeEffects) : null);
+    if (look) effectSources.push(look);
   }
-  effectSources.push(...creatureEffects(isInView), ...effectsOverGround([...zonesWithParticles(), ...groundWithParticles(now)]));
+  effectSources.push(...creatureEffects(isInView));
+  const onCharacters = new Set(effectSources);
+  effectSources.push(...effectsOverGround([...zonesWithParticles(), ...groundWithParticles(now)]));
   for (const source of effectSources) for (const particle of source.particles) {
     const zIndex = particle.zIndex || 3;
     if (!particlesByLayer.has(zIndex)) particlesByLayer.set(zIndex, []);
@@ -1828,6 +1894,9 @@ function animationLoop() {
   const baseTransform = ctx.getTransform();
   ctx.save();
   ctx.translate(offsetX, offsetY);
+  setSpriteView(ctx.getTransform(), canvas.width, canvas.height);
+  const litFrame = lightDue(now, ctx.getTransform(), canvas.width, canvas.height);
+  restGlows(!litFrame);
 
   ctx.imageSmoothingEnabled = false;
 
@@ -1840,7 +1909,9 @@ function animationLoop() {
     const particlesAtLayer = particlesByLayer.get(zIdx);
     if (particlesAtLayer) {
       for (const { particle, source } of particlesAtLayer) {
+        glowsUnder(onCharacters.has(source));
         source.updateParticle(particle, source, ctx, deltaTime);
+        glowsUnder(false);
       }
     }
   }
@@ -1891,8 +1962,7 @@ function animationLoop() {
       ghostCanvas.style.width = canvas.style.width;
       ghostCanvas.style.height = canvas.style.height;
     }
-    ghostCtx.setTransform(1, 0, 0, 1, 0, 0);
-    ghostCtx.clearRect(0, 0, ghostCanvas.width, ghostCanvas.height);
+    clearLayer(ghostCtx);
     ghostCtx.setTransform(ctx.getTransform());
     ghostCtx.imageSmoothingEnabled = false;
   }
@@ -2111,10 +2181,10 @@ function animationLoop() {
           p.gravity = particleDef.gravity ? { x: Number(particleDef.gravity.x || 0), y: Number(particleDef.gravity.y || 0) } : { x: 0, y: 0 };
           p.velocity = particleDef.velocity ? { x: Number(particleDef.velocity.x || 0), y: Number(particleDef.velocity.y || 0) } : { x: 0, y: 0 };
           // Spread applies around the spawn point
-          const spreadX = (Math.random() - 0.5) * (Number(particleDef.spread?.x) || 0);
-          const spreadY = (Math.random() - 0.5) * (Number(particleDef.spread?.y) || 0);
-          p.worldX = spawnWX + spreadX;
-          p.worldY = spawnWY + spreadY;
+          const start = startWithin(particleDef, (projectile.particleArrays as Record<string, any[]>)[name]?.at(-1));
+          p.angle = start.angle;
+          p.worldX = spawnWX + start.x;
+          p.worldY = spawnWY + start.y;
           p.glow_intensity = Number(particleDef.glow_intensity) || 0;
 
           if (!(projectile.particleArrays as Record<string, any[]>)[name]) {
@@ -2241,8 +2311,7 @@ function animationLoop() {
       castbarCanvas.style.width = canvas.style.width;
       castbarCanvas.style.height = canvas.style.height;
     }
-    castbarCtx.setTransform(1, 0, 0, 1, 0, 0);
-    castbarCtx.clearRect(0, 0, castbarCanvas.width, castbarCanvas.height);
+    clearLayer(castbarCtx);
     castbarCtx.setTransform(ctx.getTransform());
     castbarCtx.imageSmoothingEnabled = false;
   }
@@ -2255,8 +2324,7 @@ function animationLoop() {
       debugLayerCanvas.style.width = canvas.style.width;
       debugLayerCanvas.style.height = canvas.style.height;
     }
-    debugLayerCtx.setTransform(1, 0, 0, 1, 0, 0);
-    debugLayerCtx.clearRect(0, 0, debugLayerCanvas.width, debugLayerCanvas.height);
+    clearLayer(debugLayerCtx);
     debugLayerCtx.setTransform(ctx.getTransform());
     debugLayerCtx.imageSmoothingEnabled = false;
   }
@@ -2284,19 +2352,26 @@ function animationLoop() {
   const upperOffsetY = worldOffset(smoothMapX, smoothMapY).y;
   upperCtx.translate(upperOffsetX, upperOffsetY);
 
+  // Those on a character are hidden with it by what covers it; all others are over everything.
+  const upperParticles = (on: CanvasRenderingContext2D, worn: boolean) => {
+    for (const zIdx of upperZIndices) for (const { particle, source } of particlesByLayer.get(zIdx) ?? []) {
+      if (onCharacters.has(source) === worn) source.updateParticle(particle, source, on, deltaTime);
+    }
+  };
+
   // Get all zIndex values >= 3 and sort them
   const upperZIndices = Array.from(particlesByLayer.keys())
     .filter(z => z >= 3)
     .sort((a, b) => a - b);
 
-  for (const zIdx of upperZIndices) {
-    const particlesAtLayer = particlesByLayer.get(zIdx);
-    if (particlesAtLayer) {
-      for (const { particle, source } of particlesAtLayer) {
-        source.updateParticle(particle, source, upperCtx, deltaTime);
-      }
-    }
-  }
+  if (aboveCtx) {
+    const any = upperZIndices.some((z) => particlesByLayer.get(z)!.some(({ source }) => onCharacters.has(source)));
+    // (a phone draws what covers on a canvas of its own, at a whole number of px for each of the map's: glmap-mobile)
+    const { a } = aboveCtx.getTransform();
+    const [covers, scale] = MOBILE_RENDERER ? [document.getElementById("map-above") as HTMLCanvasElement | null, a / Math.max(1, Math.ceil(a - 0.001))] : [aboveCanvas, 1];
+    drawUnderCovers(aboveCtx, covers, scale, any ? (on) => upperParticles(on, true) : null);
+  } else upperParticles(upperCtx, true);
+  upperParticles(upperCtx, false);
 
   upperCtx.restore();
 
@@ -2661,7 +2736,7 @@ function animationLoop() {
   ctx.restore();
 
   // Additive light map: glowing emitters brighten the darkened night scene.
-  renderLightMap(canvas, baseTransform, offsetX, offsetY);
+  if (litFrame) renderLightMap(canvas, baseTransform, offsetX, offsetY);
 
   if (!(window as any).__firstFrameRendered && window.mapData) {
     (window as any).__firstFrameRendered = true;
@@ -2690,7 +2765,9 @@ function animationLoop() {
   drawCutsceneLayer();
   captureFrame(viewLoaded);
 
+  setSpriteView(null);
   askFrame();
+  frameDrawn(now);
 }
 
 setFrameDrawer(() => {

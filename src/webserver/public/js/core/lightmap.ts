@@ -1,17 +1,18 @@
+import { clearLayer } from "./layerclear.js";
 import { flickerAt } from "./particlelife.js";
 import { lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx, lightLiftCanvas, lightLiftCtx } from "./ui.js";
 import { getNightFactor, getAmbientLevel } from "./ambience.js";
 import Cache from "./cache.js";
 import { npcFadeOf } from "./npc.js";
 import { particleBrightness } from "./particlesprites.js";
-import { takeGlows, takeLights, takePaints, type GlowDraw } from "./glowqueue.js";
+import { setGlowing, takeGlows, takeLights, takePaints, type GlowDraw } from "./glowqueue.js";
 import { groundLight } from "./groundlight.js";
 import { CELL, LightField } from "./lightfield.js";
 import { spillPixels, exactGain } from "./spilllight.js";
 import { castBySun, type CastLight } from "./castshadow.js";
 import { setShadowScene } from "./charactershadow.js";
 import { getShadowParams, SUN_SHADOW_ALPHA } from "./shadows.js";
-import { layGrain } from "./smoothcanvas.js";
+import { layGrain, smoothContext } from "./smoothcanvas.js";
 
 const cache = Cache.getInstance();
 
@@ -73,22 +74,44 @@ function drawField(ctx: CanvasRenderingContext2D, field: LightField): void {
 /** The glowing particles, put together here before they are laid on the light canvas at once: that one keeps 16 bits a channel
  *  for its faint light, and hundreds of small pictures drawn straight onto it cost several times as much. */
 let glowCanvas: HTMLCanvasElement | null = null;
+/** The same for the large ones that something may cover. */
+let fineCanvas: HTMLCanvasElement | null = null;
+/** What covers the characters in this frame (undercovers.ts), as large as the game's canvas. */
+let covers: HTMLCanvasElement | null = null;
+export function coverGlows(by: HTMLCanvasElement | null): void {
+  covers = by;
+}
 
 function drawGlows(ctx: CanvasRenderingContext2D, glows: GlowDraw[], night: number): void {
-  const shared = glows.filter((g) => g.from);
+  const cut = covers;
+  covers = null;
+  const of = (shared: boolean, under: boolean) => glows.filter((g) => !!g.from === shared && !!(cut && g.under) === under);
   // (the large and faint ones need the 16 bits, and are few)
-  drawGlowsOn(ctx, glows.filter((g) => !g.from), night);
-  if (!shared.length) return;
-  glowCanvas ??= document.createElement("canvas");
-  const { width, height } = ctx.canvas, on = glowCanvas.getContext("2d")!;
-  if (glowCanvas.width !== width || glowCanvas.height !== height) { glowCanvas.width = width; glowCanvas.height = height; }
+  drawGlowsOn(ctx, of(false, false), night);
+  drawGlowsBy(glowCanvas ??= document.createElement("canvas"), false, ctx, of(true, false), night, null);
+  drawGlowsBy(glowCanvas, false, ctx, of(true, true), night, cut);
+  drawGlowsBy(fineCanvas ??= document.createElement("canvas"), true, ctx, of(false, true), night, cut);
+}
+
+/** Draws them on `canvas` first, takes away what `cut` covers, and lays the rest on the light at once. */
+function drawGlowsBy(canvas: HTMLCanvasElement, fine: boolean, ctx: CanvasRenderingContext2D, glows: GlowDraw[], night: number, cut: HTMLCanvasElement | null): void {
+  if (!glows.length) return;
+  const { width, height } = ctx.canvas, on = fine ? smoothContext(canvas) : canvas.getContext("2d");
+  if (!on) return;
+  if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
   on.setTransform(1, 0, 0, 1, 0, 0);
   on.clearRect(0, 0, width, height);
   on.globalCompositeOperation = "lighter";
-  drawGlowsOn(on, shared, night);
+  drawGlowsOn(on, glows, night);
+  if (cut) {
+    on.setTransform(1, 0, 0, 1, 0, 0);
+    on.globalAlpha = 1;
+    on.globalCompositeOperation = "destination-out";
+    on.drawImage(cut, 0, 0);
+  }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = 1;
-  ctx.drawImage(glowCanvas, 0, 0);
+  ctx.drawImage(canvas, 0, 0);
 }
 
 function drawGlowsOn(ctx: CanvasRenderingContext2D, glows: GlowDraw[], night: number): void {
@@ -327,13 +350,13 @@ export function renderLightMap(game: HTMLCanvasElement, base: DOMMatrix, offsetX
   if (!lightCtx) return;
 
   const night = getNightFactor();
+  setGlowing(night >= 0.01);
   matchGameCanvas(game, lightCanvas);
-  lightCtx.setTransform(1, 0, 0, 1, 0, 0);
-  lightCtx.clearRect(0, 0, lightCanvas.width, lightCanvas.height);
+  // (by day nothing is drawn on them, and they leave the page)
+  clearLayer(lightCtx);
   if (lightDodgeCtx) {
     matchGameCanvas(game, lightDodgeCanvas);
-    lightDodgeCtx.setTransform(1, 0, 0, 1, 0, 0);
-    lightDodgeCtx.clearRect(0, 0, lightDodgeCanvas.width, lightDodgeCanvas.height);
+    clearLayer(lightDodgeCtx);
   }
 
   const casting: CastLight[] = [];

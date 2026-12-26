@@ -64,6 +64,19 @@ test("the zoom stepped before the camera is the zoom the frame is drawn at", () 
     zoom.setZoomLimits({ farthest: 2, farthestTouch: 1, closest: 2 });
     expect(settle()).toBe(2);
     expect(press("+")).toBe(2);
+    // whoever the camera follows stays on one pixel of the screen as they walk, whatever the window and its density
+    for (const [dpr, width] of [[1, 1601], [1.25, 1537], [1.5, 1281], [2, 1600], [3, 1111]] as const) {
+      page.window.devicePixelRatio = dpr;
+      page.window.innerWidth = width;
+      settle();
+      const pixels = zoom.canvasDpr() * zoom.worldZoom(), seen = new Set<number>();
+      for (let x = 5000; x < 5004; x += 0.037) seen.add(Math.round((zoom.snapWorld(x) + zoom.worldOffset(x, 0).x) * pixels * 1000));
+      expect(seen.size).toBe(1);
+      expect([...seen][0]! % 1000).toBe(0);
+    }
+    page.window.devicePixelRatio = 1;
+    page.window.innerWidth = 1600;
+    settle();
     // nonsense or nothing changes nothing
     zoom.setZoomLimits({ farthest: "x", closest: 0 });
     zoom.setZoomLimits(undefined);

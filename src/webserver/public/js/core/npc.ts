@@ -1,7 +1,7 @@
-import { flickerAt, shownAt, swayOf } from "./particlelife.js";
-import { drawSprite, getParticleSprite, haloReach, particleBrightness, particlePool, particleSprites } from "./particlesprites.js";
+import { flickerAt, hoverAt, shownAt, swayOf } from "./particlelife.js";
+import { drawSprite, getParticleSprite, haloReach, ovalOf, particleBrightness, particlePool, particleSprites } from "./particlesprites.js";
 import { drawNpcPlate } from "./npcplate.js";
-import { canvasDpr, worldToScreen, worldZoom } from "./worldzoom.js";
+import { canvasDpr, snapWorld, worldToScreen, worldZoom } from "./worldzoom.js";
 import { drawKeyBadge, PLAIN_BADGE } from "./keybadge.js";
 import { drawSpeech } from "./chat.js";
 import { npcImage, createCachedImage } from "./images.js";
@@ -13,10 +13,12 @@ import { getCachedImage } from "./images.js";
 import { initializeLayeredAnimation, getVisibleLayersSorted } from "./layeredAnimation.js";
 import { getEffectiveTime, isDarkness } from "./ambience.js";
 import { queueSprite } from "./glowqueue.js";
+import { nearSpriteView, restUnlessNear, restedStep, type Rest } from "./particlerest.js";
 import { applyWindVelocity } from "./windphysics.ts";
 import { carryByWind, resetWind } from "./particlewind.ts";
 import { windGust } from "./windgust.ts";
 import { liveWind } from "./liveweather.ts";
+import { startWithin } from "./particlespread.ts";
 import { PLAYER_FEET } from "./depthorder.js";
 import { UNDER_FEET } from "./namesize.js";
 import { walkOf, poseAt, animationOf, isAway } from "./npcwalking.ts";
@@ -258,11 +260,13 @@ function createNPC(data: any) {
       if (npcWaitingForSprite(this, now)) return;
       // Drawn this much while it fades in; everything below is, name and quest marker too.
       context.globalAlpha = npcFade(this, now);
+      // All of it from one pixel of the screen, as a player (player.ts show): the name moves with the figure.
+      const x = snapWorld(this.position.x), y = snapWorld(this.position.y);
 
       if (this.layeredAnimation) {
         // The shadow at its feet, as a player's (player.ts show()): an animated NPC is drawn about its position as they are.
         const layers = getVisibleLayersSorted(this.layeredAnimation);
-        drawCharacterShadow(context, this.position.x, this.position.y + PLAYER_FEET, undefined, undefined, 1, figureOf(layers, PLAYER_FEET));
+        drawCharacterShadow(context, x, y + PLAYER_FEET, undefined, undefined, 1, figureOf(layers, PLAYER_FEET));
         context.save();
         context.imageSmoothingEnabled = false;
         for (const layer of layers) {
@@ -273,8 +277,8 @@ function createNPC(data: any) {
           const oy = frame.offset?.y || 0;
           context.drawImage(
             frame.imageElement,
-            Math.round(this.position.x - frame.width / 2 + ox),
-            Math.round(this.position.y - frame.height / 2 + oy),
+            x + Math.round(ox - frame.width / 2),
+            y + Math.round(oy - frame.height / 2),
             frame.width,
             frame.height
           );
@@ -284,11 +288,11 @@ function createNPC(data: any) {
         const img = (this as any).staticImage as HTMLImageElement;
         context.drawImage(
           img,
-          Math.round(this.position.x - img.width / 2),
-          Math.round(this.position.y - img.height / 2)
+          x + Math.round(-img.width / 2),
+          y + Math.round(-img.height / 2)
         );
       } else if (npcImage) {
-        context.drawImage(npcImage, this.position.x, this.position.y, npcImage.width, npcImage.height);
+        context.drawImage(npcImage, x, y, npcImage.width, npcImage.height);
       } else {
         context.globalAlpha = 1;
         return;
@@ -298,22 +302,22 @@ function createNPC(data: any) {
       const plateX = (this as any).layeredAnimation ? 0 : 16;
       // (an animated one stands as a player does; a plain picture reaches further down)
       const plateY = (this as any).layeredAnimation ? PLAYER_FEET + UNDER_FEET : 33;
-      const reach = drawNpcPlate(context, this, this.position.x + plateX, this.position.y + plateY, worldZoom());
+      const reach = drawNpcPlate(context, this, x + plateX, y + plateY, worldZoom());
       // Plus the margin a player's has for the text stroke and shadow (player.ts).
       (this as any).nameplate = reach ? { left: reach.half - plateX + 2, right: reach.half + plateX + 2, bottom: plateY + reach.below + 2 } : null;
 
       const marker = getQuestMarker((this as any).id);
       const markerOffsetX = (this as any).layeredAnimation ? 0 : 16;
-      const markerX = this.position.x + markerOffsetX;
+      const markerX = x + markerOffsetX;
       // Gentle bob so quest markers catch the eye.
-      const markerY = this.position.y - 46 + Math.round(Math.sin(performance.now() * 0.0025) * 3);
+      const markerY = y - 46 + Math.round(Math.sin(performance.now() * 0.0025) * 3);
       const markerSprite = markerSpriteFor(marker);
       if (markerSprite) {
         const size = 30;
         context.drawImage(
           markerSprite,
-          Math.round(markerX - size / 2),
-          Math.round(markerY - size / 2),
+          markerX - size / 2,
+          markerY - size / 2,
           size,
           size
         );
@@ -335,7 +339,7 @@ function createNPC(data: any) {
       }
       context.globalAlpha = 1;
     },
-    updateParticle: async (particle: Particle, npc: any, context: CanvasRenderingContext2D, deltaTime: number) => {
+    updateParticle: (particle: Particle, npc: any, context: CanvasRenderingContext2D, deltaTime: number) => {
       // Its particles wait for its sprite too, and fade in with it (show above).
       const shownNow = performance.now();
       if (npcWaitingForSprite(npc, shownNow)) return;
@@ -379,9 +383,9 @@ function createNPC(data: any) {
         const key = particle.name || '';
         const emitted = npc.particleArrays[key];
         if (emitted?.length) { for (const p of emitted) particlePool.release(p); emitted.length = 0; }
-        const sprite = getParticleSprite(particle.color || "white", (particle.size || 5) / 2, particle.glow_intensity || 0, haloReach(particle), particleBrightness(particle), particle.image, particle.blend);
+        const sprite = getParticleSprite(particle.color || "white", (particle.size || 5) / 2, particle.glow_intensity || 0, haloReach(particle), particleBrightness(particle), particle.image, particle.blend, particle.shape, ovalOf(particle));
         const sx =npc.position.x + 16 + Number(particle.localposition?.x || 0);
-        const sy = npc.position.y + 24 + Number(particle.localposition?.y || 0);
+        const sy = npc.position.y + 24 + Number(particle.localposition?.y || 0) + hoverAt(particle, performance.now() / 1000);
         const shine = (particle.opacity ?? 1) * fade * (particle.flicker ? flickerAt(Number(npc.id) || 0, performance.now() / 1000, particle.flicker).level : 1);
         context.globalCompositeOperation = sprite.blend;
         context.globalAlpha = shine;
@@ -394,7 +398,9 @@ function createNPC(data: any) {
 
       const emitInterval = (particle.interval || 1) / 60 * 1000; // Frame-rate independent: convert 60 FPS frame interval to milliseconds
 
-      const clampedDelta = Math.min(deltaTime, 0.01667);
+      const rest: Rest = ((npc.particleRests ??= {})[particle.name || ''] ??= { frames: 0, owed: 0 });
+      const clampedDelta = restedStep(rest, Math.min(deltaTime, 0.01667));
+      if (clampedDelta === null) return;
 
       if (npc.lastEmitTime[particle.name || ''] === undefined) {
         npc.lastEmitTime[particle.name || ''] = 0;
@@ -422,8 +428,10 @@ function createNPC(data: any) {
         newParticle.gravity.x = particle.gravity.x;
         newParticle.gravity.y = particle.gravity.y;
         newParticle.weather = typeof particle.weather === 'object' ? { ...particle.weather } : 'none';
-        newParticle.localposition.x = Number(particle.localposition?.x || 0) + (Math.random() < 0.5 ? -1 : 1) * Math.random() * Number(particle.spread.x) * 0.5;
-        newParticle.localposition.y = Number(particle.localposition?.y || 0) + (Math.random() < 0.5 ? -1 : 1) * Math.random() * Number(particle.spread.y) * 0.5;
+        const start = startWithin(particle, particleArray[particleArray.length - 1]);
+        newParticle.angle = start.angle;
+        newParticle.localposition.x = Number(particle.localposition?.x || 0) + start.x;
+        newParticle.localposition.y = Number(particle.localposition?.y || 0) + start.y;
         newParticle.velocity.x = Number(particle.velocity.x || 0);
         newParticle.velocity.y = Number(particle.velocity.y || 0);
         // it catches the wind once out (particlewind.ts), rather than leaving with it
@@ -437,30 +445,6 @@ function createNPC(data: any) {
       if (particles.length === 0) {
         context.globalAlpha = 1;
         return;
-      }
-
-      // Check if we should render particles based on time window (using server time)
-      if ((particle as any).affected_by_time && (particle as any).time_on && (particle as any).time_off && !isDarkness()) {
-        const serverTimeObj = getEffectiveTime();
-        const currentTimeMinutes = serverTimeObj.hours * 60 + serverTimeObj.minutes;
-
-        const timeOnParts = ((particle as any).time_on as string).split(':');
-        const timeOffParts = ((particle as any).time_off as string).split(':');
-        const timeOnMinutes = parseInt(timeOnParts[0]) * 60 + parseInt(timeOnParts[1]);
-        const timeOffMinutes = parseInt(timeOffParts[0]) * 60 + parseInt(timeOffParts[1]);
-
-        // Check if particle is visible based on time window
-        const isVisible = timeOnMinutes < timeOffMinutes
-          ? currentTimeMinutes >= timeOnMinutes && currentTimeMinutes < timeOffMinutes
-          : timeOnMinutes > timeOffMinutes
-            ? currentTimeMinutes >= timeOnMinutes || currentTimeMinutes < timeOffMinutes
-            : true;
-
-        // Don't render particles if outside time window
-        if (!isVisible) {
-          context.globalAlpha = 1;
-          return;
-        }
       }
 
       const npcPosX = npc.position.x + 16;
@@ -493,12 +477,13 @@ function createNPC(data: any) {
       context.shadowColor = 'transparent';
       context.shadowBlur = 0;
 
-      const spriteOf = particleSprites(particle);
+      const spriteOf = particleSprites(particle), hover = hoverAt(particle, seconds);
       const lean = particle.flicker ? flickerAt(Number(npc.id) || 0, seconds, particle.flicker) : null;
       context.globalCompositeOperation = spriteOf().blend; // a Normal blend or an image is laid over what is behind, not added as light
       // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts)
       const glowMatrix = glowIntensity > 0 ? context.getTransform() : null;
 
+      let near = false;
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.currentLife -= clampedDelta * 1000;
@@ -541,10 +526,12 @@ function createNPC(data: any) {
 
         const particleSprite = spriteOf(p);
         const cx = npcPosX + p.localposition.x + swayOf(lean, particle.size || 5, p.lifetime, p.currentLife);
-        const cy = npcPosY + p.localposition.y;
+        const cy = npcPosY + p.localposition.y + hover;
+        near ||= nearSpriteView(cx, cy, particleSprite.half);
         if (alpha > 0.003) drawSprite(context, particleSprite, cx, cy);
         if (glowMatrix) queueSprite(glowMatrix, particleSprite, cx, cy, alpha);
       }
+      restUnlessNear(rest, near);
 
       // Reset blend mode
       context.globalCompositeOperation = 'source-over';

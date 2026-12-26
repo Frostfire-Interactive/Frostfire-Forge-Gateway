@@ -52,13 +52,17 @@ import { clickWarp } from "./clickwarp.js";
 import { onWindows } from "./overwindows.js";
 
 const MOVE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>(["moveUp", "moveLeft", "moveDown", "moveRight"]);
+/** The movement keys held down: two of them can be for the same way (W and the up arrow). */
+const heldMoveKeys = new Set<string>();
 
 /**
  * Closes in on the nearest target (the Target Closest key). The current target stays until the server answers
  * with the next one: it does not flicker, and Tab on the only one there keeps it targeted.
  */
 function targetClosest() {
-  sendRequest({ type: "TARGETCLOSEST", data: { current: currentTabTarget() } });
+  const from = screenToWorld(0, 0), to = screenToWorld(window.innerWidth, window.innerHeight);
+  // What the screen shows, so that Tab picks nobody the player cannot see.
+  sendRequest({ type: "TARGETCLOSEST", data: { current: currentTabTarget(), view: [from.x, from.y, to.x, to.y].map(Math.round) } });
 }
 
 /** What Tab cycles on from: the targeted creature (`c:<id>`) or player, or "" for none. */
@@ -396,6 +400,12 @@ window.addEventListener("keydown", async (e) => {
   }
 
   if (action && MOVE_ACTIONS.has(action)) {
+    if (e.code.startsWith("Arrow")) {
+      // A list or a dropdown that has the focus keeps the arrows for itself; elsewhere they must not scroll.
+      if (e.defaultPrevented || activeElement?.tagName === "SELECT") return;
+      e.preventDefault();
+    }
+    heldMoveKeys.add(e.code);
     pressedKeys.add(defaultCodeOf(action));
     if (!getIsKeyPressed()) {
       setIsKeyPressed(true);
@@ -424,7 +434,9 @@ window.addEventListener("keydown", async (e) => {
   }
 });
 
-window.addEventListener("keyup", (e) => {  const activeElement = document.activeElement;
+window.addEventListener("keyup", (e) => {
+  heldMoveKeys.delete(e.code);
+  const activeElement = document.activeElement;
   const isTypingInInput = activeElement && (
     activeElement.tagName === 'INPUT' ||
     activeElement.tagName === 'TEXTAREA' ||
@@ -479,7 +491,7 @@ window.addEventListener("keyup", (e) => {  const activeElement = document.active
     return;
   }
 
-  if (action && MOVE_ACTIONS.has(action)) {
+  if (action && MOVE_ACTIONS.has(action) && ![...heldMoveKeys].some((code) => actionFor(code) === action)) {
     pressedKeys.delete(defaultCodeOf(action));
     if (pressedKeys.size === 0) {
       setIsKeyPressed(false);
@@ -641,6 +653,7 @@ updateOrientationClass();
 window.addEventListener("blur", () => {
   setIsKeyPressed(false);
   pressedKeys.clear();
+  heldMoveKeys.clear();
 });
 
 document

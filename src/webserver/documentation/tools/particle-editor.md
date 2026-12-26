@@ -70,6 +70,7 @@ The preview has no wind, so "Affected by weather" can only be judged in the game
 | Colour | The colour of the round particle |
 | Z-index | Its place in the drawing order |
 | Visible | Off: the game does not draw it. When a time window is set, the window decides instead. |
+| Shape | **Round** (the default) is a soft dot. **Star** is a glint with four points, for sparkles: use a Size of 7 or more, a short Lifetime and a smaller size at the end. **Ring** is one whole ring, such as a halo: Spread X and Spread Y are its width and height, Size is how thick its front is, and Glow softens it. A flat ring is shaded as if seen from above, deeper at the back and lighter in front. Turn on Static light for one that stays. An image takes the place of either. Saved as `shape`. |
 | Blend | **Light** (the default) adds the particle's light to what is behind it: right for glows, sparks and fire, but white adds nothing to white, so a white particle cannot be seen over snow. **Normal** lays its colour over what is behind it, as paint does: right for smoke, dust and steam, which then show on bright ground too. An image is always laid over. Saved as `blend` (`light` or `normal`) in the `particles` table. |
 
 ### Light and glow
@@ -79,9 +80,11 @@ The preview has no wind, so "Affected by weather" can only be judged in the game
 | Brightness | Light the whole particle gives off, day and night. 1 is as drawn, above 1 is brighter. |
 | Glow intensity | How strong the halo is. At 0 there is none. |
 | Glow radius | How far the halo reaches, in pixels. At 0 it is sized from the particle. |
-| Static light | One steady light at the particle's position: no emission, lifetime, movement or spread. |
+| Static light | One steady light at the particle's position: no emission, lifetime or movement, and no spread except for the size of a Ring. On a character it lasts as long as what shows it. |
 | Light on the ground | 0 to 1: how much of the night's dark it lifts from the ground around it, so the ground shows its own colors again. At 0 a glow of 1 or more on a particle of 6 pixels or larger still tints the ground. |
 | Flicker | 0 to 1: how much its light wavers, and how far a flame leans. 0 is steady. |
+| Hover | How far it floats up and down from its place, in pixels, as a halo does. At 0 it stays still. Particles with the same Hover and Hover time float together. Saved as `hover`. |
+| Hover time | The seconds one float up and down takes: longer is slower. Saved as `hover_time`. |
 
 Lights do not add up: where several reach the same ground, they merge smoothly, only a little brighter than the brightest of them. A light also throws the shadows of players, NPCs and creatures away from it, darker the closer they stand (see the Character shadows and Shadows thrown by lights game settings).
 
@@ -119,6 +122,19 @@ Light adds up: where many particles overlap, a pale color turns white. For fire,
 | --- | --- | --- |
 | Position X, Position Y | px | Offset from the emitter |
 | Spread X, Spread Y | px | Each particle starts at random within this width |
+| Only on the edge | On or off | Each particle starts on the edge of the oval the spread makes, evenly around it, for a ring or a halo. For a solid one, use many small particles that all live equally long. Saved as `ring`. |
+
+### Position by facing
+
+For a particle that players or creatures wear, such as the look of a class: where it sits for each way its wearer faces. Up, down, left and right each have a choice of their own.
+
+| Choice | What it does |
+| --- | --- |
+| Normal position | Uses **Position X** and **Position Y** above |
+| Its own position | Uses an X and Y of its own, in px |
+| Not shown | The particle is hidden while its wearer faces that way |
+
+Walking diagonally counts as facing left or right. The preview shows the normal position. The choices are kept in the `directions` column, which is empty while all four are normal.
 
 ### Motion
 

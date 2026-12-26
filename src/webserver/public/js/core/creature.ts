@@ -6,13 +6,15 @@ import { NUMBER_FONT, fontFor } from "./fonts.js";
 import { config } from "../web/global.js";
 import Cache from "./cache.js";
 import { TARGET_ARROWS, ARROW_GAP, spriteArtTop, type ArrowPalette } from "./targetmarker.js";
+import { drawPlateText } from "./nameplatecache.js";
 import { BAR_LENGTH, NAME_OUTLINE, fillBar, inScreenPixels, nameFont, nameLine, titleFont, titleLineAt, UNDER_FEET } from "./namesize.js";
-import { unzoomAbout, worldZoom } from "./worldzoom.js";
+import { snapWorld, unzoomAbout, worldZoom } from "./worldzoom.js";
 import type { BodyUse } from "./bodies.js";
 import { clearGroundEffects, effectsOn, type EffectSource } from "./effectparticles.js";
 import { spellParticles } from "./particleregistry.js";
 import { anyAreas, clearAreas, drawAreas, hideWarning, landed, showWarning, type Area, type MarkedCast } from "./bossareas.js";
 import { queuePaint } from "./glowqueue.js";
+import { bodyNow, bodyOf, drawBody, type Body, type BodyPart, type ShownBody } from "./bodylook.js";
 import { drawCharacterShadow, figureOf, type FigurePart } from "./charactershadow.js";
 const cache = Cache.getInstance();
 
@@ -27,6 +29,8 @@ export interface CreatureView {
   rank: "normal" | "elite" | "rare" | "rare_elite" | "boss";
   stance: "aggressive" | "neutral" | "passive";
   creatureType: string;
+  /** The player whose minion it is. */
+  owner?: string;
   health: number;
   maxHealth: number;
   x: number;
@@ -44,7 +48,7 @@ export interface CreatureView {
   /** Snapshot form from the server; converted to castStart/castEnd on arrival. */
   casting: { spell: string; durationMs: number; remainingMs: number; targetId: string; areas?: Area[] } | null;
   cast: { spell: string; startedAt: number; endsAt: number; areas?: Area[]; particles?: any[] } | null;
-  auras: Array<{ id: string; kind: string; spell?: string; debuff?: boolean; icon?: string | null; particles?: string[]; remainingMs: number; stacks: number }>;
+  auras: Array<{ id: string; kind: string; spell?: string; debuff?: boolean; icon?: string | null; particles?: string[]; body?: Body; remainingMs: number; stacks: number }>;
   aurasAt: number;
   /** The particles its auras show, each with when it ends. */
   shows?: Array<{ particle: any; endsAt: number }>;
@@ -410,7 +414,7 @@ export function creatureAt(worldX: number, worldY: number, corpses = false, slop
   let bestDist = Infinity;
   const now = performance.now();
   for (const c of creatures.values()) {
-    if ((c.state === "dead") !== corpses) continue;
+    if ((c.state === "dead") !== corpses || onOurSide(c)) continue;
     // Not drawn yet, so not there to be clicked.
     if (waitingForSprite(c, now)) continue;
     const radius = 24 * (c.scale || 1) + slop;
@@ -448,8 +452,16 @@ const STANCE_COLORS: Record<CreatureView["stance"], string> = {
   passive: "#80e080",
 };
 
+/** Whether a name is the player's own or of someone in their party; set by creatureinput.ts. */
+let ours: (username: string) => boolean = () => false;
+export const setOurs = (fn: typeof ours): void => { ours = fn; };
+
+/** A minion of the player's or of someone in their party: it cannot be attacked, so a click goes past it. */
+const onOurSide = (c: CreatureView): boolean => !!c.owner && ours(c.owner);
+
 /** The target arrow's colours for a creature: grey for a corpse or when someone else tagged it, else by its stance, as its name is. */
 function arrowPalette(c: CreatureView): ArrowPalette {
+  if (c.owner) return onOurSide(c) ? TARGET_ARROWS.friendly : TARGET_ARROWS.neutral;
   if (c.state === "dead" || c.tap === "other") return TARGET_ARROWS.tapped;
   if (c.stance === "aggressive") return TARGET_ARROWS.hostile;
   if (c.stance === "passive") return TARGET_ARROWS.friendly;
@@ -562,13 +574,27 @@ function spriteMetrics(c: CreatureView): { height: number; feetY: number } | nul
   return null;
 }
 
+/** How the auras on a creature change its own look now, or null. */
+function creatureBody(c: CreatureView): ShownBody | null {
+  const since = performance.now() - (c.aurasAt || 0);
+  return bodyNow(c, bodyOf(c.auras?.filter((aura) => aura.body && aura.remainingMs > since)));
+}
+
 function drawCreatureSprite(ctx: CanvasRenderingContext2D, c: CreatureView): number {
   const scale = c.scale > 0 ? c.scale : 1;
-  const draw = (image: CanvasImageSource, width: number, height: number, ox: number, oy: number): void => {
+  const body = creatureBody(c);
+  const parts: BodyPart[] = [];
+  // Whole pixels of the art from a pixel of the screen, as a player's (layercanvas.ts): its name moves with it.
+  const x = snapWorld(c.renderX), y = snapWorld(c.renderY);
+  const draw = (image: CanvasImageSource, width: number, height: number, ox: number, oy: number, head = false): void => {
+    if (body) {
+      parts.push({ image, x: ox - width / 2, y: oy - height / 2, width, height, head });
+      return;
+    }
     ctx.drawImage(
       image,
-      Math.round(c.renderX - (width * scale) / 2 + ox * scale),
-      Math.round(c.renderY - (height * scale) / 2 + oy * scale),
+      x + Math.round((ox - width / 2) * scale),
+      y + Math.round((oy - height / 2) * scale),
       Math.round(width * scale),
       Math.round(height * scale)
     );
@@ -582,15 +608,17 @@ function drawCreatureSprite(ctx: CanvasRenderingContext2D, c: CreatureView): num
       if (!layer.frames.length) continue;
       const frame = layer.frames[layer.currentFrame];
       if (!frame?.imageElement?.complete || !frame.imageElement.naturalWidth) continue;
-      draw(frame.imageElement, frame.width, frame.height, frame.offset?.x || 0, frame.offset?.y || 0);
+      draw(frame.imageElement, frame.width, frame.height, frame.offset?.x || 0, frame.offset?.y || 0, layer.type === "head");
       height = Math.max(height, frame.height * scale);
     }
+    if (body) drawBody(ctx, c, parts, body, x, y, scale);
     return height;
   }
   const img = c.staticImage;
   if (img?.complete && img.naturalWidth > 0) {
     ctx.imageSmoothingEnabled = false;
     draw(img, img.width, img.height, 0, 0);
+    if (body) drawBody(ctx, c, parts, body, x, y, scale);
     return img.height * scale;
   }
   return 0;
@@ -693,19 +721,19 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: CreatureView, tar
   }
   const radius = bodyRadius(c);
   // Server anchor matches players: horizontal centre, footprint below y.
-  const cx = c.renderX;
-  const cy = c.renderY + 8;
+  const cx = snapWorld(c.renderX);
+  const cy = snapWorld(c.renderY) + 8;
   const fade = fadeOf(c);
 
   ctx.save();
   ctx.globalAlpha = fade;
 
   const metrics = spriteMetrics(c);
-  const groundY = groundLine(c, metrics);
+  const under = groundLine(c, metrics) - c.renderY, groundY = cy - 8 + under;
   const groundRx = metrics ? Math.max(radius, 10 * (c.scale || 1)) : radius;
 
   // A shadow as players have (player.ts show()). A target has an arrow over its head (targetArrowFor).
-  drawCharacterShadow(ctx, cx, groundY, groundRx, groundRx * 0.4, 1, creatureFigure(c, groundY - c.renderY));
+  drawCharacterShadow(ctx, cx, groundY, groundRx, groundRx * 0.4, 1 - (creatureBody(c)?.clear ?? 0), creatureFigure(c, under));
 
   // Sprite if loaded, otherwise the placeholder body.
   const spriteHeight = drawCreatureSprite(ctx, c);
@@ -728,11 +756,23 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: CreatureView, tar
 
 /** Same layout as player nameplates: name below the feet, subname in the guild slot, health bar when targeted. */
 function drawNameplate(ctx: CanvasRenderingContext2D, c: CreatureView, targeted: boolean, headY: number, groundY: number): void {
-  const x = c.renderX;
+  const x = snapWorld(c.renderX);
   const top = groundY + UNDER_FEET, zoom = worldZoom();
   // the baseline of the lowest line
   const lastLine = top + (c.subname ? titleLineAt() : nameLine()) / zoom;
   const tappedByOther = c.tap === "other";
+
+  // (the kept images have their shadow in them: nameplatecache.ts)
+  ctx.shadowColor = "transparent";
+  const color = c.owner ? STANCE_COLORS[onOurSide(c) ? "passive" : "neutral"] : tappedByOther ? TAPPED_COLOR : STANCE_COLORS[c.stance] || STANCE_COLORS.neutral;
+  let half = 0;
+  inScreenPixels(ctx, x, top, zoom, () => {
+    const line = (text: string, font: string, fill: string, blur: number, at: number) => {
+      half = Math.max(half, drawPlateText(ctx, text, 0, at, font, fill, blur) / zoom);
+    };
+    line(c.name, nameFont(), color, 2, nameLine());
+    if (c.subname) line(`<${c.subname}>`, titleFont(), "#c9a655", 1, titleLineAt());
+  });
 
   ctx.textAlign = "center";
   ctx.shadowColor = "black";
@@ -741,22 +781,6 @@ function drawNameplate(ctx: CanvasRenderingContext2D, c: CreatureView, targeted:
   ctx.shadowOffsetY = 0;
   ctx.strokeStyle = NAME_OUTLINE;
   ctx.lineWidth = 1;
-  ctx.fillStyle = tappedByOther ? TAPPED_COLOR : STANCE_COLORS[c.stance] || STANCE_COLORS.neutral;
-  let half = 0;
-  inScreenPixels(ctx, x, top, zoom, () => {
-    const line = (text: string, font: string, at: number) => {
-      ctx.font = font;
-      ctx.strokeText(text, 0, at);
-      ctx.fillText(text, 0, at);
-      half = Math.max(half, ctx.measureText(text).width / 2 / zoom);
-    };
-    line(c.name, nameFont(), nameLine());
-    if (!c.subname) return;
-    ctx.fillStyle = "#c9a655";
-    ctx.shadowBlur = 1;
-    line(`<${c.subname}>`, titleFont(), titleLineAt());
-  });
-
   if (targeted) {
     const barY = lastLine + 6;
     ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
@@ -858,7 +882,8 @@ function drawCastBar(ctx: CanvasRenderingContext2D, c: CreatureView, headY: numb
   const progress = Math.max(0, Math.min(1, (performance.now() - c.cast.startedAt) / total));
   const barWidth = 110;
   const barHeight = 10;
-  const barX = c.renderX - barWidth / 2;
+  const x = snapWorld(c.renderX);
+  const barX = x - barWidth / 2;
   const barY = headY - 6;
 
   ctx.fillStyle = "rgba(8, 8, 16, 0.9)";
@@ -888,7 +913,7 @@ function drawCastBar(ctx: CanvasRenderingContext2D, c: CreatureView, headY: numb
   ctx.textAlign = "center";
   ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
   ctx.shadowBlur = 3;
-  ctx.fillText(label, c.renderX, barY - 5);
+  ctx.fillText(label, x, barY - 5);
   ctx.shadowColor = "transparent";
   ctx.shadowBlur = 0;
 }

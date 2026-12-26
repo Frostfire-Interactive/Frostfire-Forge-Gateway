@@ -8,14 +8,17 @@ import { isTrading } from './trade.js';
 import { toZoomedPx, zoomOf } from './uiscale.js';
 import { canOpenStaffTool } from './stafftools.js';
 import { inPartyOf } from "./partytarget.js";
-import { hasName } from "./names.js";
+import { hasName, sameName } from "./names.js";
+import { capital } from "./activityrules.js";
 
 /** Most members of any party; the server refuses invitations from a party this size. */
 const PARTY_CAP = 20;
 
-const partyContextActions: Record<string, { only_self: boolean, allowed_self: boolean, label: string, handler: (username: string) => void }> = {
+/** `harsh`: it ends or refuses something. Those stand last, apart from the others. */
+const partyContextActions: Record<string, { only_self: boolean, allowed_self: boolean, harsh?: boolean, label: string, handler: (username: string) => void }> = {
   'kick-player': {
     label: 'Kick',
+    harsh: true,
     allowed_self: false,
     only_self: false,
     handler: (username) => {
@@ -27,6 +30,7 @@ const partyContextActions: Record<string, { only_self: boolean, allowed_self: bo
   },
   'leave-party': {
     label: 'Leave Party',
+    harsh: true,
     allowed_self: true,
     only_self: true,
     handler: (username) => {
@@ -38,9 +42,10 @@ const partyContextActions: Record<string, { only_self: boolean, allowed_self: bo
   },
 }
 
-const guildContextActions: Record<string, { only_self: boolean, allowed_self: boolean, label: string, handler: (username: string) => void }> = {
+const guildContextActions: Record<string, { only_self: boolean, allowed_self: boolean, harsh?: boolean, label: string, handler: (username: string) => void }> = {
   'kick-guild-member': {
     label: 'Kick',
+    harsh: true,
     allowed_self: false,
     only_self: false,
     handler: (username) => {
@@ -64,6 +69,7 @@ const guildContextActions: Record<string, { only_self: boolean, allowed_self: bo
   },
   'leave-guild': {
     label: 'Leave Guild',
+    harsh: true,
     allowed_self: true,
     only_self: true,
     handler: (username) => {
@@ -75,7 +81,7 @@ const guildContextActions: Record<string, { only_self: boolean, allowed_self: bo
   },
 }
 
-const contextActions: Record<string, { allowed_self: boolean, staff_tool?: string, label: string, handler: (id: string) => void }> = {
+const contextActions: Record<string, { allowed_self: boolean, harsh?: boolean, staff_tool?: string, label: string, handler: (id: string) => void }> = {
   'inspect-player': {
     label: 'Inspect',
     allowed_self: true,
@@ -131,6 +137,7 @@ const contextActions: Record<string, { allowed_self: boolean, staff_tool?: strin
   },
   'remove-friend': {
     label: 'Remove Friend',
+    harsh: true,
     allowed_self: false,
     handler: (id) => {
       sendRequest({
@@ -152,6 +159,7 @@ const contextActions: Record<string, { allowed_self: boolean, staff_tool?: strin
   // The server keeps the list and holds back what an ignored player says: neither side is told.
   'ignore-player': {
     label: 'Ignore',
+    harsh: true,
     allowed_self: false,
     handler: (id) => {
       sendRequest({
@@ -172,6 +180,7 @@ const contextActions: Record<string, { allowed_self: boolean, staff_tool?: strin
   },
   'report-player': {
     label: 'Report Player',
+    harsh: true,
     allowed_self: false,
     handler: (id) => {
       const username = Array.from(cache.players).find(player => player.id === id)?.username;
@@ -205,101 +214,77 @@ function placeMenu(menu: HTMLElement, x: number, y: number): void {
   menu.style.top = `${toZoomedPx(Math.round(Math.max(margin, Math.min(top, height - box.height - margin))), zoom)}px`;
 }
 
-function createPartyContextMenu(event: MouseEvent, username: string) {
+interface MenuEntry { action?: string; label: string; harsh?: boolean; staff?: boolean; run: () => void }
+
+/** Opens the menu at a point of the screen, in place of one already open: who or what it is about on top, then its entries,
+ *  the harsh ones and the staff's tools each apart from the rest. Nothing opens without an entry. */
+function openMenu(at: { x: number; y: number }, title: string, entries: MenuEntry[]): void {
   if (!getIsLoaded()) return;
   document.getElementById("context-menu")?.remove();
+  if (!entries.length) return;
 
-  const contextMenu = document.createElement("div");
-  contextMenu.id = 'context-menu';
+  const menu = document.createElement("div");
+  menu.id = "context-menu";
+  if (title) {
+    const name = document.createElement("div");
+    name.className = "context-title";
+    name.innerText = title;
+    menu.appendChild(name);
+  }
+  for (const group of [entries.filter((e) => !e.harsh && !e.staff), entries.filter((e) => e.harsh), entries.filter((e) => e.staff)]) {
+    if (!group.length) continue;
+    const ul = document.createElement("ul");
+    for (const { action, label, harsh, run } of group) {
+      const li = document.createElement("li");
+      if (action) li.id = `context-${action}`;
+      if (harsh) li.className = "harsh";
+      li.innerText = label;
+      li.onclick = (e) => {
+        e.stopPropagation();
+        run();
+        menu.remove();
+      };
+      ul.appendChild(li);
+    }
+    menu.appendChild(ul);
+  }
+  overlay.appendChild(menu);
+  placeMenu(menu, at.x, at.y);
+  document.addEventListener("click", () => menu.remove(), { once: true });
+}
 
-  contextMenu.dataset.username = username.toLowerCase();
-  const ul = document.createElement("ul");
-  const currentPlayer = Array.from(cache.players).find(player => player.id === cachedPlayerId);
-  const isSelf = currentPlayer?.username.toLowerCase() === username.toLowerCase();
-  Object.entries(partyContextActions).forEach(([action, { label, handler, only_self, allowed_self }]) => {
-    if (only_self && !isSelf) return;
-    if (!allowed_self && isSelf) return;
+const pointOf = (event: MouseEvent) => ({ x: event.clientX, y: event.clientY });
+const selfPlayer = () => Array.from(cache.players).find(player => player.id === cachedPlayerId);
 
-    const li = document.createElement("li");
-    li.id = `context-${action}`;
-    li.innerText = label;
-
-    li.onclick = (e) => {
-      e.stopPropagation();
-      handler(username);
-      contextMenu.remove();
-    };
-
-    ul.appendChild(li);
-  });
-
-  contextMenu.appendChild(ul);
-  overlay.appendChild(contextMenu);
-  placeMenu(contextMenu, event.clientX, event.clientY);
-  document.addEventListener("click", () => contextMenu.remove(), { once: true });
+function createPartyContextMenu(event: MouseEvent, username: string) {
+  const isSelf = sameName(selfPlayer()?.username, username);
+  openMenu(pointOf(event), capital(username), Object.entries(partyContextActions)
+    .filter(([, { only_self, allowed_self }]) => isSelf ? allowed_self : !only_self)
+    .map(([action, { label, harsh, handler }]) => ({ action, label, harsh, run: () => handler(username) })));
 }
 
 function createGuildContextMenu(event: MouseEvent, username: string) {
-  if (!getIsLoaded()) return;
-  document.getElementById("context-menu")?.remove();
-
-  const contextMenu = document.createElement("div");
-  contextMenu.id = 'context-menu';
-
-  contextMenu.dataset.username = username.toLowerCase();
-  const ul = document.createElement("ul");
-  const currentPlayer = Array.from(cache.players).find(player => player.id === cachedPlayerId);
-  const isSelf = currentPlayer?.username.toLowerCase() === username.toLowerCase();
-
-  const isLeader = currentPlayer?.guild?.length > 0
-    && currentPlayer?.guild?.[0]?.toLowerCase() === currentPlayer?.username?.toLowerCase();
-
+  const currentPlayer = selfPlayer();
+  const isSelf = sameName(currentPlayer?.username, username);
+  const isLeader = sameName(currentPlayer?.guild?.[0], currentPlayer?.username);
   if (isLeader && isSelf) return;
 
-  Object.entries(guildContextActions).forEach(([action, { label, handler, only_self, allowed_self }]) => {
-    if (only_self && !isSelf) return;
-    if (!allowed_self && isSelf) return;
-
-    if (action === 'kick-guild-member' && !isLeader) return;
-
-    const li = document.createElement("li");
-    li.id = `context-${action}`;
-    li.innerText = label;
-
-    li.onclick = (e) => {
-      e.stopPropagation();
-      handler(username);
-      contextMenu.remove();
-    };
-
-    ul.appendChild(li);
-  });
-
-  contextMenu.appendChild(ul);
-  overlay.appendChild(contextMenu);
-  placeMenu(contextMenu, event.clientX, event.clientY);
-  document.addEventListener("click", () => contextMenu.remove(), { once: true });
+  openMenu(pointOf(event), capital(username), Object.entries(guildContextActions)
+    .filter(([action, { only_self, allowed_self }]) => (isSelf ? allowed_self : !only_self) && (action !== 'kick-guild-member' || isLeader))
+    .map(([action, { label, harsh, handler }]) => ({ action, label, harsh, run: () => handler(username) })));
 }
 
 function createContextMenu(event: MouseEvent, id: string) {
-  if (!getIsLoaded()) return;
-  document.getElementById("context-menu")?.remove();
-
-  const contextMenu = document.createElement("div");
-  contextMenu.id = 'context-menu';
-
-  contextMenu.dataset.id = id;
-
-  const ul = document.createElement("ul");
   const isSelf = id === cachedPlayerId;
-  const currentPlayer = Array.from(cache.players).find(player => player.id === cachedPlayerId);
+  const currentPlayer = selfPlayer();
   const targetedPlayer = Array.from(cache.players).find(player => player.id === id);
   const isFriend = hasName(currentPlayer?.friends, targetedPlayer?.username);
   const isInParty = inPartyOf(currentPlayer, targetedPlayer?.username);
   const isInGuild = hasName(currentPlayer?.guild, targetedPlayer?.username);
   const isIgnored = cache.ignored.has(String(targetedPlayer?.username ?? "").toLowerCase());
 
-  Object.entries(contextActions).forEach(([action, { label, handler, allowed_self, staff_tool }]) => {
+  const entries: MenuEntry[] = [];
+  Object.entries(contextActions).forEach(([action, { label, handler, allowed_self, harsh, staff_tool }]) => {
     if (!allowed_self && isSelf) return;
 
     if (staff_tool && !canOpenStaffTool(staff_tool)) return;
@@ -322,142 +307,38 @@ function createContextMenu(event: MouseEvent, id: string) {
 
     if (action === 'unignore-player' && !isIgnored) return;
 
-    const li = document.createElement("li");
-    li.id = `context-${action}`;
-    li.innerText = label;
-
-    li.onclick = (e) => {
-      e.stopPropagation();
-      handler(id);
-      contextMenu.remove();
-    };
-
-    ul.appendChild(li);
+    entries.push({ action, label, harsh, staff: !!staff_tool, run: () => handler(id) });
   });
-
-  contextMenu.appendChild(ul);
-  overlay.appendChild(contextMenu);
-  placeMenu(contextMenu, event.clientX, event.clientY);
-
-  document.addEventListener("click", () => contextMenu.remove(), { once: true });
+  openMenu(pointOf(event), targetedPlayer?.isGuest ? "Guest" : capital(String(targetedPlayer?.username ?? "")), entries);
 }
 
 /** The menu of an NPC in the world, for those the server lets open the NPC editor (STAFF_TOOLS); it checks every save regardless. */
 function createNpcContextMenu(event: MouseEvent, id: number) {
-  if (!getIsLoaded()) return;
-  document.getElementById("context-menu")?.remove();
   // Loaded while the menu is open, so the click itself opens the window: a browser blocks one opened much later.
   const editor = import("./npceditor.js");
-
-  const contextMenu = document.createElement("div");
-  contextMenu.id = 'context-menu';
-  const ul = document.createElement("ul");
-  const li = document.createElement("li");
-  li.id = "context-edit-npc";
-  li.innerText = "Edit NPC";
-  li.onclick = (e) => {
-    e.stopPropagation();
-    void editor.then((module) => module.default.open(id));
-    contextMenu.remove();
-  };
-  ul.appendChild(li);
-  contextMenu.appendChild(ul);
-  overlay.appendChild(contextMenu);
-  placeMenu(contextMenu, event.clientX, event.clientY);
-  document.addEventListener("click", () => contextMenu.remove(), { once: true });
+  openMenu(pointOf(event), String(cache.npcs.find((npc) => npc.id === id)?.name ?? ""), [
+    { action: "edit-npc", label: "Edit NPC", staff: true, run: () => { void editor.then((module) => module.default.open(id)); } },
+  ]);
 }
 
 /** A menu at a point of the screen, one line for each thing there is to pick. */
 function createChoiceMenu(at: { x: number; y: number }, choices: Array<{ label: string; pick: () => void }>) {
-  if (!getIsLoaded()) return;
-  document.getElementById("context-menu")?.remove();
-
-  const contextMenu = document.createElement("div");
-  contextMenu.id = 'context-menu';
-  const ul = document.createElement("ul");
-  for (const { label, pick } of choices) {
-    const li = document.createElement("li");
-    li.innerText = label;
-    li.onclick = (e) => {
-      e.stopPropagation();
-      pick();
-      contextMenu.remove();
-    };
-    ul.appendChild(li);
-  }
-  contextMenu.appendChild(ul);
-  overlay.appendChild(contextMenu);
-  placeMenu(contextMenu, at.x, at.y);
-  document.addEventListener("click", () => contextMenu.remove(), { once: true });
+  openMenu(at, "", choices.map(({ label, pick }) => ({ label, run: pick })));
 }
 
 function createFriendContextMenu(event: MouseEvent, username: string) {
-  if (!getIsLoaded()) return;
-  document.getElementById("context-menu")?.remove();
-
-  const contextMenu = document.createElement("div");
-  contextMenu.id = 'context-menu';
-
-  contextMenu.dataset.username = username.toLowerCase();
-  const ul = document.createElement("ul");
-
-  const li = document.createElement("li");
-  li.innerText = "Remove Friend";
-  li.onclick = (e) => {
-    e.stopPropagation();
-    sendRequest({
-      type: "REMOVE_FRIEND",
-      data: { username },
-    });
-    contextMenu.remove();
-  };
-  ul.appendChild(li);
-
-  // Ignoring a friend ends the friendship on both sides: the server does both.
-  const ignore = document.createElement("li");
-  ignore.innerText = "Ignore";
-  ignore.onclick = (e) => {
-    e.stopPropagation();
-    sendRequest({
-      type: "IGNORE_PLAYER",
-      data: { username },
-    });
-    contextMenu.remove();
-  };
-  ul.appendChild(ignore);
-
-  contextMenu.appendChild(ul);
-  overlay.appendChild(contextMenu);
-  placeMenu(contextMenu, event.clientX, event.clientY);
-  document.addEventListener("click", () => contextMenu.remove(), { once: true });
+  openMenu(pointOf(event), capital(username), [
+    { label: "Remove Friend", harsh: true, run: () => sendRequest({ type: "REMOVE_FRIEND", data: { username } }) },
+    // Ignoring a friend ends the friendship on both sides: the server does both.
+    { label: "Ignore", harsh: true, run: () => sendRequest({ type: "IGNORE_PLAYER", data: { username } }) },
+  ]);
 }
 
 /** The menu on a name in the list of who is ignored. */
 function createIgnoredContextMenu(event: MouseEvent, username: string) {
-  if (!getIsLoaded()) return;
-  document.getElementById("context-menu")?.remove();
-
-  const contextMenu = document.createElement("div");
-  contextMenu.id = 'context-menu';
-  contextMenu.dataset.username = username.toLowerCase();
-
-  const ul = document.createElement("ul");
-  const li = document.createElement("li");
-  li.innerText = "Stop Ignoring";
-  li.onclick = (e) => {
-    e.stopPropagation();
-    sendRequest({
-      type: "UNIGNORE_PLAYER",
-      data: { username },
-    });
-    contextMenu.remove();
-  };
-  ul.appendChild(li);
-
-  contextMenu.appendChild(ul);
-  overlay.appendChild(contextMenu);
-  placeMenu(contextMenu, event.clientX, event.clientY);
-  document.addEventListener("click", () => contextMenu.remove(), { once: true });
+  openMenu(pointOf(event), capital(username), [
+    { label: "Stop Ignoring", run: () => sendRequest({ type: "UNIGNORE_PLAYER", data: { username } }) },
+  ]);
 }
 
 export { partyContextActions, guildContextActions, contextActions, createPartyContextMenu, createGuildContextMenu, createFriendContextMenu, createIgnoredContextMenu, createNpcContextMenu, createChoiceMenu, createContextMenu };

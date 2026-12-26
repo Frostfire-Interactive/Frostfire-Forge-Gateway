@@ -1,3 +1,4 @@
+import { isTouchScreen } from "./touchscreen.js";
 import { frameSize } from "./cutsceneframe.js";
 
 /** How far out and how close the player can zoom, as times the world's normal size (the game settings; touch screens, which are
@@ -9,7 +10,6 @@ const WHEEL_STEP = 50;
 const EASE = 0.09;
 const STORE_KEY = "worldZoom";
 
-const isTouch = () => window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
 /** The tile editor has its own camera and hit tests, worked out for no zoom of the player's: it shows the world unzoomed. */
 const editing = () => !!(window as any).tileEditor?.isActive;
@@ -17,14 +17,14 @@ const editing = () => !!(window as any).tileEditor?.isActive;
 /** Device pixels to a CSS pixel on the game canvas: capped at 2 on touch screens (events.ts resizeGameCanvas). */
 export function canvasDpr(): number {
   const raw = window.devicePixelRatio || 1;
-  return isTouch() ? Math.min(raw, 2) : raw;
+  return isTouchScreen() ? Math.min(raw, 2) : raw;
 }
 
 /** Every zoom from the farthest to the closest that puts a whole number of screen pixels to a pixel of the art, and no other:
  *  between them some pixels of the art come out wider than their neighbors. A limit that is none itself lets the next one in
  *  be the farthest. */
 function levels(): number[] {
-  const perArtPixel = canvasDpr() * (isTouch() ? 0.85 : 1), farthest = isTouch() ? limits.farthestTouch : limits.farthest;
+  const perArtPixel = canvasDpr() * (isTouchScreen() ? 0.85 : 1), farthest = isTouchScreen() ? limits.farthestTouch : limits.farthest;
   const first = Math.max(1, Math.ceil(farthest * perArtPixel - 1e-6));
   const out = [first / perArtPixel];
   for (let n = first + 1; n / perArtPixel <= limits.closest + 1e-6; n++) out.push(n / perArtPixel);
@@ -78,7 +78,7 @@ export function userZoom(): number {
 
 /** The whole zoom of the world on the screen: the touch screens' 0.85, times the player's. */
 export function worldZoom(): number {
-  return (isTouch() ? 0.85 : 1) * userZoom();
+  return (isTouchScreen() ? 0.85 : 1) * userZoom();
 }
 
 /** The width and height of the screen in CSS pixels, as the game canvas is laid out. */
@@ -95,7 +95,7 @@ function screenSize(): { w: number; h: number } {
  *  editor and cutscenes show whatever the player's farthest zoom is.
  *  The server sends creatures out past it (VIEW_SIZE). */
 export function widestView(): { w: number; h: number } {
-  const z = isTouch() ? 0.85 : 1;
+  const z = isTouchScreen() ? 0.85 : 1;
   return { w: Math.ceil(window.innerWidth / z), h: Math.ceil(window.innerHeight / z) };
 }
 
@@ -119,14 +119,16 @@ export function mapCenterOffsetX(): number {
  *  pixels each frame. */
 export function snapWorld(v: number): number {
   if (cinematic === null && !editing() && shown !== target) return v;
-  const z = userZoom();
+  const z = canvasDpr() * worldZoom();
   return Math.round(v * z) / z;
 }
 
+/** Where the world is moved to for a camera there. The camera is put on a pixel by itself, as whoever it follows is (player.ts
+ *  show): they stay on one pixel of the screen, where the two rounded as one flicked between two as they walked. */
 export function worldOffset(camX: number, camY: number): { x: number; y: number } {
   return {
-    x: snapWorld(window.innerWidth / 2 - camX + mapCenterOffsetX()),
-    y: snapWorld(window.innerHeight / 2 - camY),
+    x: snapWorld(window.innerWidth / 2 + mapCenterOffsetX()) - snapWorld(camX),
+    y: snapWorld(window.innerHeight / 2) - snapWorld(camY),
   };
 }
 

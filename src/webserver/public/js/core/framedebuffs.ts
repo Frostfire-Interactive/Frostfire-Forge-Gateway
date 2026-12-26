@@ -6,7 +6,7 @@ export interface FrameDebuff {
   spell: string;
   icon: string;
   stacks: number;
-  /** Whole seconds left, rounded up. */
+  /** Whole seconds left, rounded up; Infinity for a permanent one. */
   seconds: number;
   /** The effect as the server sent it, for the hover tooltip. */
   effect: any;
@@ -23,7 +23,8 @@ export function frameDebuffs(effects: unknown, now: number, iconOf: (effect: any
   if (!Array.isArray(effects)) return [];
   return effects
     .filter((e: any) => e && e.isDebuff === true && !e.isVisual && Number(e.endTime) > now)
-    .sort((a: any, b: any) => Number(a.endTime) - Number(b.endTime))
+    // (two that never end, permanent ones, are equal)
+    .sort((a: any, b: any) => Number(a.endTime) - Number(b.endTime) || 0)
     .slice(0, MAX_FRAME_DEBUFFS)
     .map((e: any) => ({
       id: String(e.id ?? e.spell ?? ""),

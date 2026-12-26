@@ -45,8 +45,14 @@ The ranges below are what the server accepts. The window's own checks are only a
 | Max health | `100 + level ^ 1.5 * 5` | Formula |
 | Max stamina | `100 + level ^ 1.5 * 3` | Formula |
 | Level cap | 0 (no cap) | Whole number, 0 for no cap |
+| Subclass level | 10 | 1 to 1000. The level at which a character chooses a subclass, when their class has any. |
+| Time to activate a subclass (seconds) | 10 | 0 to 60. How long a character casts, standing still and out of combat, to activate a subclass: their first one and every change. |
+| Price to change subclass (copper) | 0 | 0 to 10000000. The first choice is free. |
+| Talent level | 10 | 1 to 1000. The level that brings the first talent points, for subclasses that have a talent tree. |
+| Talent points per level | 1 | 0 to 100. How many points each level from the talent level on brings. 0.5 is one every second level. Each subclass has them all for its own tree. |
+| Price to change talents (copper) | 0 | 0 to 10000000. What applying talents costs when spent points are taken back. New points are free. |
 
-The three formulas come first, then the level cap, then one table with what the formulas give at each level: the XP to leave it, the XP needed in all to reach it, the health and the stamina. The table follows the formulas as you type. It goes up to the saved level cap, or to level 60 without one. **Key levels** shows levels 1 to 10, every fifth level after them and the last. **Every level** shows them all. A formula the server cannot use leaves its column empty and says why under the field.
+The three formulas come first, then the level cap and the subclass settings, then one table with what the formulas give at each level: the XP to leave it, the XP needed in all to reach it, the health and the stamina. The table follows the formulas as you type. It goes up to the saved level cap, or to level 60 without one. **Key levels** shows levels 1 to 10, every fifth level after them and the last. **Every level** shows them all. A formula the server cannot use leaves its column empty and says why under the field.
 
 ### Movement
 
@@ -65,7 +71,16 @@ Walk speed times the larger of the mount and ghost multipliers must be at most 9
 | Health regen (% per tick) | 1 | 0 to 100 |
 | Stamina regen (% per tick) | 5 | 0 to 100 |
 | Spell particles on one target | 8 | 0 to 40 |
+| Characters whose class look shows | 20 | 0 to 200 |
 | Combat flag (seconds) | 5 | 0 to 600 |
+| Tab targeting, how far around (degrees) | 360 | 30 to 360 |
+| Tab targeting starts over after (seconds) | 8 | 1 to 120 |
+| Stun immunity after a stun (seconds) | 15 | 0 to 300 |
+| Most damage from one player (% of health) | 0 | 0 to 100 |
+| Most damage from one player, within (seconds) | 5 | 1 to 20 |
+| Damage beyond that limit (%) | 10 | 0 to 100 |
+| Healing in a fight with players (%) | 100 | 0 to 100 |
+| Healing in a fight with players, for (seconds) | 10 | 1 to 60 |
 | Resurrection sickness (minutes) | 15 | 0 to 240 |
 | Sickness health multiplier | 0.8 | 0.1 to 1 |
 | Sickness stat multiplier | 0.9 | 0.1 to 1 |
@@ -75,13 +90,26 @@ Walk speed times the larger of the mount and ghost multipliers must be at most 9
 | Critical heal multiplier | 1.5 | 1 to 10 |
 | Creature spell damage per level (lowest) | 0.8 | 0 to 50 |
 | Creature spell damage per level (highest) | 1.8 | 0 to 50 |
+| Armor that effects take from creatures (%) | 30 | 0 to 75 |
 | Creature chase speed, at least (x player walk speed) | 1.25 | 0 to 5 |
 | Creatures never give up in dungeons (1 on, 0 off) | 1 | 0 or 1 |
 | Space between creatures on one player (px) | 28 | 0 to 200 |
 
 A spell a creature casts adds between the two creature spell amounts, times the creature's level past 1, to the spell's own damage or heal. Creatures fight only with their abilities, so these set how hard every creature hits.
 
+**Armor that effects take from creatures** is how much armor a creature counts as having when a spell or a talent reduces it. At 30, taking half of it away is a little over a fifth more damage. At 0, reducing the armor of creatures does nothing.
+
 **Creature chase speed, at least** is the slowest any creature runs after a player, times **Walk speed (px/s)**. Above 1, a player on foot cannot outrun a creature. A creature whose own run speed is higher keeps it, and slows still work. 0 leaves each creature its own run speed.
+
+**Tab targeting, how far around** is which enemies the Tab key reaches, about the way the player faces: 360 is every side, 90 only those before them. Each press goes to an enemy that had no turn yet; **Tab targeting starts over after** so long without a press.
+
+**Stun immunity after a stun** is how long a player cannot be stunned again once a stun on them is over, whether by a player or a creature. No other stun counts while one runs, so nobody can be held by one stun after another. 0 turns it off.
+
+**Most damage from one player** keeps a player from dying to one enemy at once. At 50, one player can take half of another's max health within the seconds of the next setting. Of anything beyond it only **Damage beyond that limit** is left. Each enemy counts alone, so two can still kill faster than one. Damage from creatures is not limited. 0 turns it off.
+
+**Healing in a fight with players** is what heals are worth on a player whom another player hurt within the seconds of the next setting. Shields and healing against creatures are not changed. 100 turns it off.
+
+**Characters whose class look shows** is how many characters near a player show the look of their class or subclass, the nearest first. The player's own always shows.
 
 **Space between creatures on one player** is how far apart creatures that fight the same player stand. Each takes a place of its own round the player, and creatures that run side by side step apart. 0 lets them stand on one spot.
 
@@ -247,6 +275,11 @@ A saved value is live at once on the game server, and each setting takes effect 
 | --- | --- |
 | XP to next level, max health, max stamina | At each character's next level-up |
 | Level cap | From the next XP gain |
+| Subclass level | At once |
+| Time and price to change subclass | From the next change |
+| Talent level and points per level | When a player next opens the window, gains a level or logs in |
+| Price to change talents | From the next change |
+| Characters whose class look shows | At once |
 | Walk, mount and ghost speed | After the current walk, from the next step |
 | Party size and raid size | On new joins and invites |
 | Respawn time multiplier | On the next respawn schedule |

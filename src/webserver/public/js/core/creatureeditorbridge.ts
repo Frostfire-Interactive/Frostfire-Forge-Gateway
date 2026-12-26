@@ -7,6 +7,7 @@ const CREATURE_FLAGS: Array<{ bit: number; label: string }> = [
   { bit: 1 << 0, label: "Cannot be taunted" },
   { bit: 1 << 1, label: "Immune to stun" },
   { bit: 1 << 2, label: "Immune to root and slow" },
+  { bit: 1 << 9, label: "Immune to push and pull" },
   { bit: 1 << 3, label: "Gives no XP" },
   { bit: 1 << 4, label: "No leash" },
   { bit: 1 << 5, label: "Never flees" },

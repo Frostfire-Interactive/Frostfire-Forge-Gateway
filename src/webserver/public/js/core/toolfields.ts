@@ -48,6 +48,8 @@ export interface Field {
   step?: number;
   /** For "number": what it is counted in ("pixels"), written inside the field. */
   unit?: string;
+  /** For "text": what is offered while typing. Anything else can be typed too. */
+  suggestions?: () => string[];
   /** For "text" and "textarea". */
   maxLength?: number;
   placeholder?: string;
@@ -364,6 +366,16 @@ export class FieldRenderer {
       else target[field.key] = input.value;
       touch();
     });
+    const offered = field.type === "text" ? field.suggestions?.() ?? [] : [];
+    if (offered.length) {
+      const list = el("datalist");
+      list.id = `${id}-list`;
+      list.append(...offered.map((word) => Object.assign(el("option"), { value: word })));
+      input.setAttribute("list", list.id);
+      const box = el("div");
+      box.append(input, list);
+      return box;
+    }
     if (!field.unit) return input;
     // The unit sits inside the field, to the right of the number.
     const box = el("div", "tl-affix");

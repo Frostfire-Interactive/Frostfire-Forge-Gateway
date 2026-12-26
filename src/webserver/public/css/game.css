@@ -224,6 +224,7 @@ body > #game-notifications,
 body > #loot-list,
 body > #zone-banner,
 body > #boss-warning,
+body > #stun-mark,
 body > #achievement-popup,
 body > #creature-loot-popup,
 body > #vendor-window,
@@ -1293,6 +1294,16 @@ body:has(> #staff-toolbar) {
   padding-top: 90px;
   padding-left: 50px;
   padding-right: 35px;
+}
+
+/* The unseen edge an empty slot has, for the filled ones too: without it a slot's picture and key are drawn larger and lower
+   than the others'. (As weak a rule as theirs, so a color of an edge still counts.) */
+:where(#hotbar #grid) .slot {
+  border: 2px solid transparent;
+}
+
+:where(#hotbar #grid) .slot:hover {
+  border-color: rgba(255, 255, 255, 0.8);
 }
 
 #hotbar #grid .slot {
@@ -3161,20 +3172,12 @@ html:not(.ui-scaled) #loading-screen > * {
 }
 
 .loot-list-top {
-  position: relative;
-  margin-bottom: 10px;
+  margin-bottom: 6px;
 }
 
-/* The game's own coin on the line, at its left as the icons stand. */
-.loot-list-top span {
-  position: absolute;
-  left: 23px;
-  top: 50%;
-  width: 18px;
-  height: 18px;
-  transform: translate(-50%, -50%);
-  background: url("../img/ui/ui-gold-currency.png") center / contain no-repeat;
-  image-rendering: pixelated;
+/* Money alone has no lines: they frame items. */
+#loot-list:not(:has(.loot-row:not([data-quality="money"]))) :is(.loot-list-top, .loot-list-bottom) {
+  visibility: hidden;
 }
 
 .loot-list-bottom {
@@ -3191,7 +3194,9 @@ html:not(.ui-scaled) #loading-screen > * {
   margin-bottom: 4px;
   padding: 0 34px 0 4px;
   overflow: hidden;
-  background: linear-gradient(90deg, rgba(var(--loot-color), 0.42), rgba(var(--loot-color), 0.2) 55%, rgba(var(--loot-color), 0));
+  background:
+    linear-gradient(90deg, rgba(var(--loot-color), 0.42), rgba(var(--loot-color), 0.2) 55%, rgba(var(--loot-color), 0)),
+    linear-gradient(90deg, rgba(62, 39, 22, 0.6), rgba(62, 39, 22, 0.45) 55%, rgba(62, 39, 22, 0));
   opacity: 0;
   transform: translateX(26px);
   transition: opacity 0.22s ease, transform 0.22s ease, height 0.24s ease, margin 0.24s ease;
@@ -3201,7 +3206,28 @@ html:not(.ui-scaled) #loading-screen > * {
 .loot-row[data-quality="rare"] { --loot-color: 50, 125, 235; }
 .loot-row[data-quality="epic"] { --loot-color: 160, 70, 235; }
 .loot-row[data-quality="legendary"] { --loot-color: 255, 128, 0; }
-.loot-row[data-quality="money"] { --loot-color: 230, 180, 60; }
+
+/* Money: a slim strip with nothing but its coins. */
+.loot-row[data-quality="money"] {
+  gap: 12px;
+  height: 30px;
+  padding-left: 12px;
+  background: linear-gradient(90deg, rgba(62, 39, 22, 0.78), rgba(62, 39, 22, 0.6) 40%, rgba(62, 39, 22, 0) 80%);
+  font-size: 16px;
+  font-weight: 700;
+  color: #FFE9B8;
+  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.95);
+}
+
+.loot-row[data-quality="money"] .quest-coin {
+  gap: 6px;
+}
+
+/* (the size the coins are drawn in, so their pixels stay whole) */
+.loot-row[data-quality="money"] .currency-icon {
+  width: 16px;
+  height: 16px;
+}
 
 .loot-row.in {
   opacity: 1;
@@ -3218,16 +3244,8 @@ html:not(.ui-scaled) #loading-screen > * {
   animation: game-notification-again 0.35s ease;
 }
 
-.loot-row .item-frame,
-.loot-row-coin {
+.loot-row .item-frame {
   flex: none;
-}
-
-.loot-row .loot-row-coin {
-  width: 30px;
-  height: 30px;
-  margin: 0 4px;
-  background-size: contain;
 }
 
 .loot-row-words {
@@ -3287,6 +3305,10 @@ html:not(.ui-scaled) #loading-screen > * {
   .loot-row {
     height: 40px;
     padding-right: 12px;
+  }
+
+  .loot-row[data-quality="money"] {
+    height: 28px;
   }
 
   .loot-row-name {
@@ -3628,40 +3650,6 @@ input[type=range]:focus::-ms-thumb {
 
 input[type=range]:disabled {
   opacity: 0.5;
-}
-
-#context-menu {
-  position: fixed;
-  z-index: 1004;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  -webkit-box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  border-radius: 3px;
-  min-width: 140px;
-  padding: 4px 0;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-#context-menu ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-#context-menu li {
-  cursor: pointer;
-  color: #fff;
-  padding: 6px 14px;
-  font-family: Comic Relief;
-  font-size: 0.8em;
-  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
-  transition: background 0.15s ease;
-}
-
-#context-menu li:hover {
-  background: rgba(255, 255, 255, 0.15);
 }
 
 #invitation-popup,
@@ -5135,7 +5123,7 @@ body.ios-device #auction-close {
   border-top: 1px dashed rgba(139, 112, 48, 0.45);
   font-size: 11.5px;
   font-weight: 700;
-  color: #6b5232;
+  color: #533c1c;
   text-shadow: none;
 }
 
@@ -5155,12 +5143,12 @@ body.ios-device #auction-close {
   border: none;
   font-size: 12.5px;
   line-height: 1.5;
-  color: #556b2f;
+  color: #2c5c0c;
   text-shadow: none;
 }
 
 #tooltip-use .tooltip-use-limit {
-  color: #9a4f24;
+  color: #8a3a00;
   font-size: 11.5px;
 }
 
@@ -5627,6 +5615,27 @@ body.ios-device #auction-close {
   overflow: hidden;
   text-overflow: ellipsis;
   user-select: none;
+}
+
+/* The member's subclass and role under the name, both on the frame's name plate. */
+.party-member-role {
+  padding: 0 10px 0 25px;
+  color: #fff1da;
+  font-family: "Comic Relief";
+  font-size: 9px;
+  line-height: 11px;
+  text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.45);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}
+.party-member.has-role { justify-content: flex-start; }
+.party-member.has-role .party-member-bars { margin-top: auto; }
+.party-member.has-role .party-member-username {
+  padding-top: 4px;
+  font-size: 11px;
+  line-height: 11px;
 }
 
 .party-member-bars {
@@ -6163,6 +6172,11 @@ body.mobile-landscape {
     font-size: 0.7em;
   }
 
+  /* (no room for a second line on a frame this small) */
+  .party-member-role {
+    display: none;
+  }
+
   #server-time-container {
     min-width: 80px;
     min-height: 24px;
@@ -6571,9 +6585,9 @@ body.tiny-landscape .notification {
 }
 
 /* The tooltip (js/core/tooltip.ts) as a small page of the book windows: ui-book.png in nine slices at its own size (as
-   the pause menu), the name and what it is as the title with the windows' diamond rule under them, then its sections
-   (stats, use, description, sale) on the page in the windows' ink, apart by spacing. The name keeps its quality's color;
-   the other line colors (.tt-damage, .tt-heal, ...) are the windows' muted earth tones. */
+   the pause menu) around a page lighter than the windows' own, so that small text in many colors reads on it; the name and what it is as the title with the windows' diamond rule under them, then its sections
+   (stats, use, description, sale) in the windows' ink, apart by spacing. The name keeps its quality's color, and the lines
+   theirs (.tt-damage, .tt-heal, ...): all of them at least 5 to 1 against the page. */
 #item-tooltip {
   position: fixed;
   z-index: 10000;
@@ -6583,13 +6597,16 @@ body.tiny-landscape .notification {
   padding: 2px 8px 8px;
   border-style: solid;
   border-width: 24px 14px 10px 18px;
-  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 / 24px 14px 10px 18px stretch;
   border-radius: 0;
-  /* the page's color under the picture, so a slice landing on a fraction of a pixel shows the page, not the game */
-  background: linear-gradient(#c3997c, #c3997c) center / calc(100% - 18px) calc(100% - 18px) no-repeat border-box;
-  -webkit-box-shadow: none;
-  box-shadow: none;
-  color: #3d2b12;
+  /* the page, and the picture's own color under its edge, so a slice landing on a fraction of a pixel does not show the game */
+  background:
+    linear-gradient(#ead1ae, #ead1ae) padding-box no-repeat,
+    linear-gradient(#c3997c, #c3997c) center / calc(100% - 18px) calc(100% - 18px) no-repeat border-box;
+  /* (and the one fades into the other) */
+  -webkit-box-shadow: inset 0 0 9px 1px #c3997c;
+  box-shadow: inset 0 0 9px 1px #c3997c;
+  color: #2a1c10;
   font-family: 'Comic Relief', sans-serif;
   font-size: 13px;
   line-height: 1.45;
@@ -6604,7 +6621,7 @@ body.tiny-landscape .notification {
   border: none;
   border-radius: 0;
   background: none;
-  color: #2a1c10;
+  color: #20140a;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.2px;
@@ -6623,12 +6640,12 @@ body.tiny-landscape .notification {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
 /* Quality, in shades that read on the page. */
-#tooltip-name.common { color: #2a1c10; background: none; }
-#tooltip-name.uncommon { color: #2d6a1f; background: none; }
-#tooltip-name.rare { color: #1e4f8f; background: none; }
-#tooltip-name.epic { color: #6e2a8e; background: none; }
+#tooltip-name.common { color: #20140a; background: none; }
+#tooltip-name.uncommon { color: #1d5a10; background: none; }
+#tooltip-name.rare { color: #12468f; background: none; }
+#tooltip-name.epic { color: #6a1b94; background: none; }
 #tooltip-name.legendary {
-  background: linear-gradient(135deg, #a8380a, #9a4a07, #7c5a06, #276a1c, #1e4f8f, #6e2a8e, #a8380a);
+  background: linear-gradient(135deg, #a32c00, #8f4200, #6f4f00, #1d5a10, #12468f, #6a1b94, #a32c00);
   background-size: 300% 300%;
   -webkit-background-clip: text;
   background-clip: text;
@@ -6644,8 +6661,8 @@ body.tiny-landscape .notification {
 /* What it is: small, under the name, as the windows' small headings. */
 #tooltip-type {
   margin: 1px 0 0;
-  color: #7a5c2e;
-  font-size: 11px;
+  color: #5c3f14;
+  font-size: 11.5px;
   font-style: normal;
   font-weight: 700;
   letter-spacing: 0.4px;
@@ -6663,7 +6680,7 @@ body.tiny-landscape .notification {
 }
 #tooltip-stats div {
   margin: 0;
-  color: #3d2b12;
+  color: #2a1c10;
   text-shadow: none;
 }
 /* A spell's cost, cast time and cooldown: a quiet row under the rest, the cooldown on the right. */
@@ -6681,24 +6698,93 @@ body.tiny-landscape .notification {
 #tooltip-stats .tt-meta > span { grid-column: 1; }
 #tooltip-stats .tt-meta > .tt-right { grid-column: 2; grid-row: 1; text-align: right; }
 
-/* The windows' muted earth tones (as the crafting window's), not bright reds and greens. */
-#item-tooltip .tt-damage, #item-tooltip .tt-bad { color: #9a3f31; }
-#item-tooltip .tt-heal, #item-tooltip .tt-good { color: #556b2f; }
-#item-tooltip .tt-area { color: #9a4f24; }
-#item-tooltip .tt-shield, #item-tooltip .tt-mana { color: #3d5a80; }
-#item-tooltip .tt-dot { color: #5f6b2a; }
-#item-tooltip .tt-note { color: #7a5c2e; }
-#item-tooltip .tt-muted { color: #6b5232; }
+/* Deep shades of each color, not the bright ones, which the page would swallow. */
+#item-tooltip .tt-damage, #item-tooltip .tt-bad { color: #94200f; }
+#item-tooltip .tt-heal, #item-tooltip .tt-good { color: #2c5c0c; }
+#item-tooltip .tt-area { color: #8a3a00; }
+#item-tooltip .tt-shield, #item-tooltip .tt-mana { color: #17477f; }
+#item-tooltip .tt-dot { color: #4d5400; }
+#item-tooltip .tt-note { color: #5c3f14; }
+#item-tooltip .tt-muted { color: #533c1c; }
 
 #tooltip-description {
   margin: 8px 0 0;
   padding: 0;
   border: none;
-  color: #5a4220;
-  font-size: 12px;
-  font-style: italic;
+  color: #2a1c10;
+  font-size: 12.5px;
   line-height: 1.45;
   text-shadow: none;
+}
+/* An item's own words: what a spell or a talent does stands upright. */
+#tooltip-description.tooltip-flavor {
+  color: #4a3418;
+  font-style: italic;
+}
+
+/* The menu of a right-click (js/core/actions.ts): the tooltip's page, with who it is about on top as the tooltip's name is.
+   The entries are text in the page's ink, under the shade of the page's own edges when pointed at. */
+#context-menu {
+  position: fixed;
+  z-index: 1004;
+  box-sizing: border-box;
+  min-width: 168px;
+  max-width: 280px;
+  padding: 0 2px 4px;
+  border-style: solid;
+  border-width: 24px 14px 10px 18px;
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 / 24px 14px 10px 18px stretch;
+  background:
+    linear-gradient(#ead1ae, #ead1ae) padding-box no-repeat,
+    linear-gradient(#c3997c, #c3997c) center / calc(100% - 18px) calc(100% - 18px) no-repeat border-box;
+  -webkit-box-shadow: inset 0 0 9px 1px #c3997c;
+  box-shadow: inset 0 0 9px 1px #c3997c;
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+  line-height: 1.35;
+  -webkit-user-select: none;
+  user-select: none;
+}
+#context-menu .context-title {
+  padding: 0 8px;
+  overflow: hidden;
+  color: #20140a;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#context-menu .context-title::after {
+  content: "";
+  display: block;
+  height: 11px;
+  margin: 3px -8px 2px;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
+}
+#context-menu ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#context-menu ul + ul {
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(139, 112, 48, 0.55);
+}
+#context-menu li {
+  padding: 4px 10px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+#context-menu li.harsh { color: #94200f; }
+#context-menu li:hover { background: rgba(195, 153, 124, 0.45); }
+/* room for a finger */
+@media (hover: none) and (pointer: coarse) {
+  #context-menu li { padding: 9px 12px; }
 }
 
 #virtual-joystick-wrapper {
@@ -8196,6 +8282,19 @@ body.tiny-landscape #stats-container {
     text-align: left !important;
   }
 
+  .party-member.has-role .party-member-username {
+    font-size: 8px !important;
+    line-height: 8px;
+    padding-top: 4px !important;
+  }
+
+  .party-member-role {
+    display: block;
+    padding: 0 10px 0 18px;
+    font-size: 7px;
+    line-height: 8px;
+  }
+
   .party-member-health-bar,
   .party-member-stamina-bar {
     width: 72px !important;
@@ -8654,6 +8753,43 @@ body.tiny-landscape #stats-container {
 .unit-frame.has-mana .uf-stamina { display: block; }
 .unit-frame.has-mana .uf-health { top: 52%; }
 .unit-frame.has-mana .uf-stamina { top: 65%; }
+
+/* A subclass's resource: a third row in the brown panel, pips or a thin bar in the resource's own color. The bars over
+   it move up a little to make room. */
+.unit-frame .uf-resource { display: none; }
+.unit-frame.has-mana.has-resource .uf-health { top: 50.5%; }
+.unit-frame.has-mana.has-resource .uf-stamina { top: 61.5%; }
+.unit-frame.has-resource :is(.uf-health-text, .uf-stamina-text) { font-size: calc(var(--tf-width) * 0.034); }
+.unit-frame.has-resource .uf-resource {
+  position: absolute;
+  top: 73.5%;
+  left: 29.17%;
+  width: 41.67%;
+  height: 6.5%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4%;
+  /* The frame lets clicks through; this takes the mouse, for its tooltip. */
+  pointer-events: auto;
+}
+.unit-frame .uf-pip {
+  box-sizing: border-box;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  border: 1px solid #b87100;
+  border-radius: 50%;
+  background: #4a2a14;
+}
+.unit-frame .uf-pip.full { background: var(--resource-color, #fff1da); }
+.unit-frame .uf-resource.as-bar { background: #4a2a14; }
+.unit-frame .uf-resource-fill {
+  width: 100%;
+  height: 100%;
+  background: var(--resource-color, #fff1da);
+  transform: scaleX(var(--resource-scale, 0));
+  transform-origin: left;
+}
 
 /* Small boxed slot, bottom right: the level, on the health bar's line. */
 .unit-frame .uf-level {
@@ -10700,7 +10836,7 @@ body.ios-device #mail-window .mail-postage-amount {
 
 /* An item that cannot be traded or mailed: its own line in the tooltip. */
 #tooltip-type .tooltip-soulbound {
-  color: #3d2b12;
+  color: #2a1c10;
 }
 
 /* Desktop: the bags drawn bigger, at --pz times their size (the X is kept the size of the other panels' X, as on a
@@ -11135,9 +11271,64 @@ body.ios-device #mail-window .mail-postage-amount {
   opacity: 1;
 }
 
+/* A stun on the player's own character (js/core/stunmark.ts): in the middle of the screen, right above them. */
+#stun-mark {
+  --stun-size: 84px;
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, calc(-100% - 84px));
+  z-index: 103;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  font-family: 'Alfa Slab One', sans-serif;
+  color: #fff;
+  text-shadow: 0 0 4px #000, 0 2px 4px #000, 0 0 2px #000;
+}
+#stun-mark.shown {
+  display: flex;
+}
+#stun-mark .stun-slot {
+  position: relative;
+  width: var(--stun-size);
+  height: var(--stun-size);
+  background: url("../img/ui/ui-action-slot.png") center / contain no-repeat;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+}
+#stun-mark img {
+  position: absolute;
+  inset: 14%;
+  width: 72%;
+  height: 72%;
+  image-rendering: pixelated;
+}
+#stun-mark .stun-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+  font-size: calc(var(--stun-size) * 0.3);
+}
+#stun-mark .stun-word {
+  color: #ffd75e;
+}
+/* (as wide as "0.0", so that the line does not move while it counts) */
+#stun-mark .stun-time {
+  min-width: 1.8em;
+  font-size: 1.25em;
+}
+@media (max-height: 520px) {
+  #stun-mark {
+    --stun-size: 56px;
+    transform: translate(-50%, calc(-100% - 48px));
+  }
+}
+
 /* The crafting window (js/core/crafting.ts): the recipes a station offers, as the vendor window lists its stock. The
    professions window (professions.ts) and the trainer's (trainer.ts) are drawn the same. */
-:is(#craft-window, #professions-window, #trainer-window) {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) {
   position: fixed;
   z-index: 1003;
   top: 14%;
@@ -11159,7 +11350,7 @@ body.ios-device #mail-window .mail-postage-amount {
   zoom: var(--ui-scale, 1);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) h2 {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) h2 {
   margin: 0;
   font-family: 'Comic Relief';
   font-size: 1.4em;
@@ -11168,7 +11359,7 @@ body.ios-device #mail-window .mail-postage-amount {
   text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-list {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -11182,30 +11373,30 @@ body.ios-device #mail-window .mail-postage-amount {
 }
 
 #professions-window .profession-list::-webkit-scrollbar,
-:is(#craft-window, #professions-window, #trainer-window) .craft-list::-webkit-scrollbar {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list::-webkit-scrollbar {
   width: 4px;
   height: 4px;
 }
 
 #professions-window .profession-list::-webkit-scrollbar-track,
-:is(#craft-window, #professions-window, #trainer-window) .craft-list::-webkit-scrollbar-track {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list::-webkit-scrollbar-track {
   background: rgba(101, 59, 29, 0.35);
   border-radius: 4px;
 }
 
 #professions-window .profession-list::-webkit-scrollbar-thumb,
-:is(#craft-window, #professions-window, #trainer-window) .craft-list::-webkit-scrollbar-thumb {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #ffab25 0%, #e08900 100%);
   border-radius: 4px;
   border: 1px solid #b87100;
 }
 
 #professions-window .profession-list::-webkit-scrollbar-thumb:hover,
-:is(#craft-window, #professions-window, #trainer-window) .craft-list::-webkit-scrollbar-thumb:hover {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, #ffc25e 0%, #ffab25 100%);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-row {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-row {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -11216,13 +11407,13 @@ body.ios-device #mail-window .mail-postage-amount {
   background: rgba(0, 0, 0, 0.3);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-head {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-head {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-name {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name {
   flex: 1;
   min-width: 0;
   font-size: 13px;
@@ -11233,7 +11424,7 @@ body.ios-device #mail-window .mail-postage-amount {
   text-overflow: ellipsis;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-amount {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-amount {
   flex: none;
   width: 44px;
   height: 22px;
@@ -11246,12 +11437,12 @@ body.ios-device #mail-window .mail-postage-amount {
   color: #FFF1DA;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-make:disabled {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-make:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-materials {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-materials {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
@@ -11260,17 +11451,17 @@ body.ios-device #mail-window .mail-postage-amount {
 }
 
 /* Fewer held than the recipe needs. */
-:is(#craft-window, #professions-window, #trainer-window) .craft-material.short {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-material.short {
   color: #ff6b6b;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-none {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-none {
   margin: auto;
   font-size: 13px;
   opacity: 0.8;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-button {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button {
   flex: none;
   min-width: 62px;
   height: 24px;
@@ -11288,38 +11479,38 @@ body.ios-device #mail-window .mail-postage-amount {
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-button:hover:not(:disabled) {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button:hover:not(:disabled) {
   filter: brightness(1.1);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-button:disabled {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-button.danger {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.danger {
   border-color: #7a3838;
   background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-button.small {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.small {
   border-color: rgba(255, 241, 218, 0.35);
   background: rgba(0, 0, 0, 0.35);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .button-container {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .button-container {
   display: flex;
   justify-content: center;
   gap: 10px;
 }
 
 /* What a recipe still teaches the player. */
-:is(#craft-window, #professions-window, #trainer-window) .craft-name.craft-orange { color: #ff9a4d; }
-:is(#craft-window, #professions-window, #trainer-window) .craft-name.craft-yellow { color: #ffe94d; }
-:is(#craft-window, #professions-window, #trainer-window) .craft-name.craft-green { color: #62cf5c; }
-:is(#craft-window, #professions-window, #trainer-window) .craft-name.craft-gray { color: #b0a99c; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name.craft-orange { color: #ff9a4d; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name.craft-yellow { color: #ffe94d; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name.craft-green { color: #62cf5c; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name.craft-gray { color: #b0a99c; }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-group {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-group {
   flex: none;
   padding: 4px 2px 0;
   font-size: 12px;
@@ -11327,44 +11518,44 @@ body.ios-device #mail-window .mail-postage-amount {
   opacity: 0.85;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .craft-where,
-:is(#craft-window, #professions-window, #trainer-window) .craft-progress,
-:is(#craft-window, #professions-window, #trainer-window) .craft-price {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-where,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-progress,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-price {
   flex: none;
   font-size: 12px;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .profession-about {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-about {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .profession-words {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-words {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .profession-words .craft-name {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-words .craft-name {
   flex: none;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .profession-note {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-note {
   margin: 0;
   font-size: 12px;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .profession-question {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-question {
   margin: 0;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
   font-size: 13px;
   text-align: center;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .profession-bar {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-bar {
   position: relative;
   height: 18px;
   overflow: hidden;
@@ -11376,12 +11567,12 @@ body.ios-device #mail-window .mail-postage-amount {
   text-align: center;
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .profession-bar > span {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-bar > span {
   position: relative;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.9);
 }
 
-:is(#craft-window, #professions-window, #trainer-window) .profession-fill {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-fill {
   position: absolute;
   inset: 0 auto 0 0;
   background: linear-gradient(180deg, #62b858 0%, #3f8a39 100%);
@@ -11670,7 +11861,7 @@ body.ios-device #mail-window .mail-postage-amount {
 
 /* A phone held sideways: at the top, with a list as tall as the screen leaves room for. */
 @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  :is(#craft-window, #professions-window, #trainer-window) {
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) {
     top: 6px;
     padding: 20px 22px 14px;
     gap: 6px;
@@ -11726,10 +11917,11 @@ body.ios-device #mail-window .mail-postage-amount {
   #dungeon-size-popup button,
   #vendor-window .vendor-buy,
   #vendor-window .vendor-tab[aria-selected="true"],
+  #subclass-window .talent-tree[aria-pressed="true"],
   #auction-window .auction-button[aria-pressed="true"],
   #auction-window .auction-button.auction-go,
   #mail-window .mail-button.primary,
-  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
 ) {
   background: #e08900;
   border: 1px solid #b87100;
@@ -11757,10 +11949,11 @@ body.ios-device #mail-window .mail-postage-amount {
   #dungeon-size-popup button,
   #vendor-window .vendor-buy,
   #vendor-window .vendor-tab[aria-selected="true"],
+  #subclass-window .talent-tree[aria-pressed="true"],
   #auction-window .auction-button[aria-pressed="true"],
   #auction-window .auction-button.auction-go,
   #mail-window .mail-button.primary,
-  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
 ):hover:not(:disabled) {
   background: #ef9a12;
   -webkit-box-shadow: none;
@@ -11783,10 +11976,11 @@ body.ios-device #mail-window .mail-postage-amount {
   #dungeon-size-popup button,
   #vendor-window .vendor-buy,
   #vendor-window .vendor-tab[aria-selected="true"],
+  #subclass-window .talent-tree[aria-pressed="true"],
   #auction-window .auction-button[aria-pressed="true"],
   #auction-window .auction-button.auction-go,
   #mail-window .mail-button.primary,
-  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
 ):active:not(:disabled) {
   background: #c97b00;
   -webkit-box-shadow: none;
@@ -11808,9 +12002,10 @@ body.ios-device #mail-window .mail-postage-amount {
   #vendor-close,
   #mail-close,
   #vendor-window .vendor-tab:not([aria-selected="true"]),
+  #subclass-window .talent-tree:not([aria-pressed="true"]),
   #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
   #mail-window .mail-button:not(.primary),
-  :is(#craft-window, #professions-window, #trainer-window) .craft-button.danger
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.danger
 ) {
   background: transparent;
   border: 1px solid rgba(139, 112, 48, 0.75);
@@ -11836,9 +12031,10 @@ body.ios-device #mail-window .mail-postage-amount {
   #vendor-close,
   #mail-close,
   #vendor-window .vendor-tab:not([aria-selected="true"]),
+  #subclass-window .talent-tree:not([aria-pressed="true"]),
   #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
   #mail-window .mail-button:not(.primary),
-  :is(#craft-window, #professions-window, #trainer-window) .craft-button.danger
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.danger
 ):hover:not(:disabled) {
   background: rgba(139, 112, 48, 0.15);
   -webkit-box-shadow: none;
@@ -11859,9 +12055,10 @@ body.ios-device #mail-window .mail-postage-amount {
   #vendor-close,
   #mail-close,
   #vendor-window .vendor-tab:not([aria-selected="true"]),
+  #subclass-window .talent-tree:not([aria-pressed="true"]),
   #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
   #mail-window .mail-button:not(.primary),
-  :is(#craft-window, #professions-window, #trainer-window) .craft-button.danger
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.danger
 ):active:not(:disabled) {
   background: rgba(139, 112, 48, 0.25);
   -webkit-box-shadow: none;
@@ -11895,9 +12092,10 @@ body.ios-device #mail-window .mail-postage-amount {
   #mail-close,
   #vendor-window .vendor-buy,
   #vendor-window .vendor-tab,
+  #subclass-window .talent-tree,
   #auction-window .auction-button,
   #mail-window .mail-button,
-  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
 ):focus-visible {
   outline: 2px solid #8a5a0c;
   outline-offset: 2px;
@@ -11910,7 +12108,7 @@ body.ios-device #mail-window .mail-postage-amount {
   #mail-window .mail-button,
   #report-send,
   #trade-accept,
-  :is(#craft-window, #professions-window, #trainer-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
 ):disabled {
   opacity: 0.45;
   cursor: default;
@@ -13263,13 +13461,37 @@ body.ios-device #inventory .currency-amount {
   outline-offset: 0;
 }
 
+/* The character sheet's stands on the dark wood of the bar with the name: a light cross, in the middle of the bar. */
+#stat-screen-close:not(#_):not(#__):not(#___) {
+  top: 40px;
+  right: 36px;
+  width: 26px;
+  height: 26px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 1.5l7 7M8.5 1.5l-7 7' stroke='%23f0d3a8' stroke-width='1.7' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+  background-size: 12px 12px;
+}
+#stat-screen-close:not(#_):not(#__):not(#___):hover {
+  background-color: rgba(255, 226, 176, 0.18);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 1.5l7 7M8.5 1.5l-7 7' stroke='%23fff1da' stroke-width='1.7' stroke-linecap='round' fill='none'/%3E%3C/svg%3E");
+}
+@media (hover: none) and (pointer: coarse) {
+  /* (the sheet is drawn at about two thirds there) */
+  #stat-screen-close:not(#_):not(#__):not(#___) {
+    top: 33px;
+    right: 30px;
+    width: 42px;
+    height: 42px;
+    background-size: 18px 18px;
+  }
+}
+
 /* Inside the corner. A frame drawn as the window's background: in by the width of its edge. */
 .panel-close:not(#_) {
   top: 20px;
   right: 20px;
 }
 /* A frame drawn as a 22 px border (border-image): the X is placed from inside that border already. */
-:is(#quest-log-container, #quest-frame-container, #friends-list-container, #inventory, #spell-book-container, #collectables-container, #professions-window, #achievements-container, #network-container) > .panel-close:not(#_),
+:is(#quest-log-container, #quest-frame-container, #friends-list-container, #inventory, #spell-book-container, #collectables-container, #professions-window, #subclass-window, #achievements-container, #network-container) > .panel-close:not(#_),
 :is(#pause-menu, #options-menu) .pause-header .menu-close-button:not(#_) {
   top: 4px;
   right: 2px;
@@ -13587,7 +13809,7 @@ body.ios-device #inventory .currency-amount {
 #professions-window {
   width: 680px;
 }
-:is(#professions-window, #craft-window, #trainer-window) {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) {
   padding: 0 10px 8px;
   gap: 10px;
   /* The page's color under the picture, inside its outer rim: at some screen scales the picture's slices land on
@@ -13603,7 +13825,7 @@ body.ios-device #inventory .currency-amount {
   color: #2a1c10;
   font-size: 13px;
 }
-:is(#professions-window, #craft-window, #trainer-window) h2 {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) h2 {
   position: relative;
   padding: 4px 30px 0;
   color: #3d2b12;
@@ -13612,7 +13834,7 @@ body.ios-device #inventory .currency-amount {
   letter-spacing: 0.5px;
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window) h2::after {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) h2::after {
   content: "";
   display: block;
   height: 11px;
@@ -13682,7 +13904,7 @@ body.ios-device #inventory .currency-amount {
   font-weight: 700;
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window) .profession-note {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-note {
   color: #6b5232;
   font-size: 11.5px;
   text-shadow: none;
@@ -13722,17 +13944,17 @@ body.ios-device #inventory .currency-amount {
   font-weight: 700;
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window) p.profession-note {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) p.profession-note {
   color: #5a4220;
   font-size: 12.5px;
   line-height: 1.45;
 }
-:is(#professions-window, #craft-window, #trainer-window) .profession-question {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-question {
   color: #2a1c10;
   text-shadow: none;
 }
 /* The skill: a flat bar in the page's ink, filled in a muted gold (lighter than an achievement's: it has words on it). */
-:is(#professions-window, #craft-window, #trainer-window) .profession-bar {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-bar {
   height: 16px;
   border: 1px solid rgba(61, 43, 18, 0.4);
   border-radius: 3px;
@@ -13742,10 +13964,10 @@ body.ios-device #inventory .currency-amount {
   font-weight: 700;
   line-height: 16px;
 }
-:is(#professions-window, #craft-window, #trainer-window) .profession-bar > span {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-bar > span {
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window) .profession-fill {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-fill {
   background: #c9a868;
 }
 #professions-window .profession-next {
@@ -13757,54 +13979,54 @@ body.ios-device #inventory .currency-amount {
   color: #6b7d3a;
   font-weight: 700;
 }
-:is(#professions-window, #craft-window, #trainer-window) .profession-needs {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-needs {
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window) .profession-need {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-need {
   color: #a0473a;
 }
-:is(#professions-window, #craft-window, #trainer-window) .profession-need.met {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-need.met {
   color: #6b7d3a;
 }
 /* Give up: only outlined, as the quest window's way out. */
-:is(#professions-window, #craft-window, #trainer-window) .craft-button.small {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-button.small {
   background: transparent;
   border: 1px solid rgba(61, 43, 18, 0.45);
   color: #3d2b12;
 }
-:is(#professions-window, #craft-window, #trainer-window) .craft-button.small:hover:not(:disabled) {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-button.small:hover:not(:disabled) {
   background: rgba(61, 43, 18, 0.08);
 }
 
 /* The recipes: rows on the page, a dashed rule between them. */
-:is(#professions-window, #craft-window, #trainer-window) .craft-list {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-list {
   gap: 0;
   padding: 0 2px 0 0;
   border: 0;
   border-radius: 0;
   background: none;
 }
-:is(#professions-window, #craft-window, #trainer-window) .craft-row {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-row {
   padding: 6px 4px;
   border: 0;
   border-bottom: 1px dashed rgba(139, 112, 48, 0.3);
   border-radius: 0;
   background: none;
 }
-:is(#professions-window, #craft-window, #trainer-window) .craft-row:last-child {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-row:last-child {
   border-bottom: 0;
 }
-:is(#professions-window, #craft-window, #trainer-window) .craft-name {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name {
   color: #2a1c10;
   font-weight: 700;
   text-shadow: none;
 }
 /* What a recipe still teaches (orange, yellow, green, gray, as the game has it), in muted earth shades of those. */
-:is(#professions-window, #craft-window, #trainer-window) .craft-name.craft-orange { color: #ad5a2c; }
-:is(#professions-window, #craft-window, #trainer-window) .craft-name.craft-yellow { color: #977320; }
-:is(#professions-window, #craft-window, #trainer-window) .craft-name.craft-green { color: #6b7d3a; }
-:is(#professions-window, #craft-window, #trainer-window) .craft-name.craft-gray { color: #85775f; }
-:is(#professions-window, #craft-window, #trainer-window) .craft-group {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name.craft-orange { color: #ad5a2c; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name.craft-yellow { color: #977320; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name.craft-green { color: #6b7d3a; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name.craft-gray { color: #85775f; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-group {
   padding: 8px 2px 3px;
   color: #7a5c2e;
   font-size: 10.5px;
@@ -13813,30 +14035,30 @@ body.ios-device #inventory .currency-amount {
   text-transform: uppercase;
   opacity: 1;
 }
-:is(#professions-window, #craft-window, #trainer-window) .craft-materials {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-materials {
   color: #5a4220;
   opacity: 1;
 }
-:is(#professions-window, #craft-window, #trainer-window) .craft-material.short {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-material.short {
   color: #a0473a;
 }
-:is(#professions-window, #craft-window, #trainer-window) :is(.craft-where, .craft-progress, .craft-price) {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) :is(.craft-where, .craft-progress, .craft-price) {
   color: #6b5232;
 }
-:is(#professions-window, #craft-window, #trainer-window) .craft-none {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-none {
   color: #5a4220;
   font-style: italic;
   opacity: 1;
 }
 /* How many to make: the book's text box. */
-:is(#professions-window, #craft-window, #trainer-window) .craft-amount {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-amount {
   border: 1px solid rgba(61, 43, 18, 0.4);
   background: rgba(255, 241, 218, 0.5);
   color: #3d2b12;
   font-family: 'Comic Relief', sans-serif;
   outline: none;
 }
-:is(#professions-window, #craft-window, #trainer-window) .craft-amount:focus {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-amount:focus {
   border-color: rgba(61, 43, 18, 0.75);
 }
 
@@ -13860,8 +14082,374 @@ body.ios-device #inventory .currency-amount {
   color: rgba(61, 43, 18, 0.45);
 }
 /* An icon's frame on the page: the quality's color, light enough to read through. */
-:is(#professions-window, #craft-window, #trainer-window) .item-frame[data-quality="common"],
-:is(#professions-window, #craft-window, #trainer-window) .item-frame:not([data-quality]) {
+/* The specialization window (js/core/subclasswindow.ts): the same book with a page for each subclass, side by side with the
+   spine between them: the name, the role, what it is, and the button at the foot. The one the
+   player has is under a warm wash with a gold mark over it, as a picked line in a list is. */
+#subclass-window {
+  width: calc(var(--pages, 1) * 270px + 64px);
+  min-width: 340px;
+  max-height: calc(100vh / var(--ui-scale, 1) - 40px);
+  top: 9%;
+  gap: 4px;
+}
+#subclass-window .subclass-pages {
+  display: flex;
+  flex: 0 1 440px;
+  min-height: 0;
+}
+#subclass-window .subclass-page {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 14px 14px 12px;
+  text-align: center;
+  transition: background-color 0.12s ease;
+}
+#subclass-window .subclass-page + .subclass-page {
+  border-left: 2px solid rgba(139, 112, 48, 0.45);
+  -webkit-box-shadow: inset 1px 0 0 rgba(255, 241, 218, 0.35);
+  box-shadow: inset 1px 0 0 rgba(255, 241, 218, 0.35);
+}
+#subclass-window .subclass-page:not(.current):hover { background: rgba(61, 43, 18, 0.05); }
+#subclass-window .subclass-page.current {
+  background: rgba(224, 137, 0, 0.13);
+  -webkit-box-shadow: inset 0 3px 0 #e08900;
+  box-shadow: inset 0 3px 0 #e08900;
+}
+#subclass-window .subclass-about {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 30px 6px 20px;
+  overflow: hidden auto;
+}
+#subclass-window .subclass-title {
+  color: #2a1c10;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+#subclass-window .subclass-role {
+  margin-top: 2px;
+  color: #3d2b12;
+  font-size: 13px;
+  font-weight: 700;
+}
+#subclass-window .subclass-text {
+  margin: 16px 0 0;
+  color: #5a4220;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+#subclass-window .subclass-pick {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  margin-top: 10px;
+}
+#subclass-window .subclass-note {
+  color: #6b5232;
+  font-size: 12.5px;
+}
+#subclass-window .subclass-pick > .subclass-note { flex: 0 0 100%; }
+#subclass-window .subclass-activate {
+  width: 160px;
+  height: 30px;
+  font-size: 13px;
+}
+#subclass-window .subclass-active {
+  color: #3d2b12;
+  font-size: 15px;
+  font-weight: 700;
+}
+#subclass-window .subclass-cost {
+  display: inline-flex;
+  gap: 5px;
+  vertical-align: middle;
+}
+#subclass-window :is(.subclass-about, .subclass-strip, .talent-scroll)::-webkit-scrollbar { width: 4px; height: 4px; }
+#subclass-window :is(.subclass-about, .subclass-strip, .talent-scroll)::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #ffab25 0%, #e08900 100%);
+  border: 1px solid #b87100;
+  border-radius: 4px;
+}
+#subclass-window :is(.subclass-about, .subclass-strip, .talent-scroll)::-webkit-scrollbar-track {
+  background: rgba(101, 59, 29, 0.35);
+  border-radius: 4px;
+}
+/* With talents: the subclasses by name, as the shop's tabs (their colors are with the popup buttons above). The active one
+   has a check. */
+#subclass-window .talent-trees {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+#subclass-window .talent-tree {
+  min-width: 80px;
+  height: 25px;
+  padding: 0 10px;
+  box-sizing: border-box;
+  outline: none;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+  cursor: pointer;
+}
+#subclass-window .talent-tree.current::before { content: "\2713\00a0"; }
+/* What the one looked at is. Two lines whether it needs them or not: the window keeps its size from one to the next. */
+#subclass-window .subclass-strip {
+  flex: none;
+  height: 32px;
+  margin: 6px 12px 2px;
+  overflow-y: auto;
+  color: #5a4220;
+  font-size: 12px;
+  line-height: 16px;
+}
+#subclass-window .subclass-strip strong { color: #3d2b12; }
+#subclass-window .talent-page .subclass-pick { margin: 0; }
+#subclass-window .talent-page .subclass-pick > .subclass-note { flex: none; }
+
+/* The tree (js/core/talenttab.ts) under them. A square teaches a spell, a circle is always on, an octagon
+   is a pick between two. What is taken is gold, what can be taken green, what is closed faded. */
+#subclass-window.talents {
+  width: max(420px, calc(var(--tree, 0px) + 86px));
+  top: 9%;
+  max-height: calc(88vh / var(--ui-scale, 1));
+}
+#subclass-window .talent-page {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 2px 5px 0;
+}
+#subclass-window .talent-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  min-height: 30px;
+  margin: 2px 12px 0;
+}
+#subclass-window .talent-points {
+  margin-left: auto;
+  color: #3d2b12;
+  font-size: 13px;
+  font-weight: 700;
+}
+#subclass-window .talent-scroll {
+  flex: 0 1 auto;
+  min-height: 160px;
+  padding: 0 4px;
+  overflow: auto;
+}
+#subclass-window .talent-field {
+  position: relative;
+  margin: 0 auto;
+}
+#subclass-window .talent-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+#subclass-window .talent-lines line {
+  stroke: rgba(61, 43, 18, 0.28);
+  stroke-width: 2;
+}
+#subclass-window .talent-lines line.lit { stroke: #4f7d2c; }
+#subclass-window .talent-lines line.taken { stroke: #a85a00; }
+/* Whose talents stand under it: the class's or the subclass's own. */
+#subclass-window .talent-heading {
+  position: absolute;
+  color: #3d2b12;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  pointer-events: none;
+  -webkit-transform: translate(-50%, -100%);
+  transform: translate(-50%, -100%);
+}
+#subclass-window .talent-gate {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 0;
+  border-top: 2px dashed rgba(160, 71, 58, 0.6);
+}
+#subclass-window .talent-gate.open { border-top-color: rgba(139, 112, 48, 0.3); }
+#subclass-window .talent-gate span {
+  position: absolute;
+  top: -10px;
+  left: 0;
+  padding: 1px 7px;
+  border-radius: 8px;
+  background: #a0473a;
+  color: #fff1da;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+}
+#subclass-window .talent {
+  --edge: #7d6a48;
+  --size: 32px;
+  position: absolute;
+  display: flex;
+  width: var(--size);
+  height: var(--size);
+  box-sizing: border-box;
+  padding: 2px;
+  background: var(--edge);
+  border-radius: 6px;
+  -webkit-transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%);
+}
+#subclass-window .talent-passive { border-radius: 50%; }
+#subclass-window .talent-choice {
+  gap: 1px;
+  width: calc(var(--size) * 1.5);
+  border-radius: 0;
+}
+#subclass-window .talent-choice {
+  -webkit-clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+  clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px);
+}
+#subclass-window .talent.open { --edge: #5f9a35; }
+#subclass-window .talent.taken { --edge: #e08900; }
+#subclass-window .talent-pick {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: #3d2b12;
+  cursor: pointer;
+}
+#subclass-window .talent-passive .talent-pick { border-radius: 50%; }
+#subclass-window .talent-choice .talent-pick { border-radius: 0; }
+#subclass-window .talent-choice .talent-pick:first-child {
+  -webkit-clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+  clip-path: polygon(7px 0, 100% 0, 100% 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+}
+#subclass-window .talent-choice .talent-pick:nth-child(2) {
+  -webkit-clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%);
+}
+#subclass-window .talent-pick img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+#subclass-window .talent-pick:hover img { filter: brightness(1.2); }
+#subclass-window .talent:not(.taken) .talent-pick img { filter: saturate(0.55); }
+#subclass-window .talent.open .talent-pick img { filter: none; }
+#subclass-window .talent.closed .talent-pick img,
+#subclass-window .talent-pick.other img { filter: grayscale(1) brightness(0.75); }
+#subclass-window .talent.closed { --edge: #a39271; }
+#subclass-window .talent-rank {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #2a1c10;
+  color: #fff1da;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 13px;
+  text-shadow: none;
+  pointer-events: none;
+}
+#subclass-window .talent.open .talent-rank { color: #b5e08a; }
+#subclass-window .talent.full .talent-rank { color: #ffb946; }
+#subclass-window .talent-choice .talent-rank {
+  right: 50%;
+  bottom: 0;
+  -webkit-transform: translateX(50%);
+  transform: translateX(50%);
+}
+#subclass-window :is(.talent-rank, .talent-about, .talent-gate span)[hidden] { display: none; }
+#subclass-window .talent-about {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 4px;
+  border-top: 1px solid rgba(139, 112, 48, 0.45);
+}
+#subclass-window .talent-about-words {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  color: #2a1c10;
+  font-size: 13px;
+}
+#subclass-window .talent-about-text {
+  color: #5a4220;
+  white-space: pre-wrap;
+}
+#subclass-window .talent-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 34px;
+}
+/* A finger needs them bigger (the cells too: js/core/talenttab.ts). */
+@media (hover: none) and (pointer: coarse) {
+  #subclass-window.talents {
+    top: 3%;
+    max-height: 94vh;
+  }
+  #subclass-window .talent { --size: 44px; }
+}
+/* Too narrow for all of them: a page fills the window, and the others are a swipe away. */
+@media (max-width: 760px) {
+  #subclass-window .subclass-pages {
+    overflow: auto hidden;
+    scroll-snap-type: x mandatory;
+  }
+  #subclass-window .subclass-page {
+    flex: 0 0 min(100%, 300px);
+    scroll-snap-align: start;
+  }
+  #subclass-window .subclass-strip { height: 48px; }
+}
+/* Too low for the whole page: what it is scrolls. The button always shows. */
+@media (max-height: 560px) {
+  #subclass-window {
+    top: 6px;
+    max-height: calc(100vh / var(--ui-scale, 1) - 12px);
+    padding: 0 8px 4px;
+  }
+  #subclass-window .subclass-page { padding: 8px 12px 6px; }
+  #subclass-window .subclass-about { padding: 6px 4px 4px; }
+  #subclass-window .subclass-title { font-size: 18px; }
+  #subclass-window .subclass-text {
+    margin-top: 4px;
+    font-size: 13px;
+  }
+  #subclass-window .subclass-pick { margin-top: 4px; }
+}
+
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .item-frame[data-quality="common"],
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .item-frame:not([data-quality]) {
   border-color: rgba(61, 43, 18, 0.35);
   background: rgba(255, 249, 235, 0.45);
 }
@@ -14060,6 +14648,20 @@ body.ios-device #inventory .currency-amount {
   left: auto;
   right: auto;
   bottom: auto;
+}
+
+/* The class over the level, and under it the subclass and role. */
+#stats-screen-class {
+  margin-bottom: 4px;
+  overflow: hidden;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The level: "Level" and the number on one line, then the heading over the stats on its own line under them. */

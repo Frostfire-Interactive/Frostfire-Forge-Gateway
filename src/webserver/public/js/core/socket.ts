@@ -19,8 +19,8 @@ import { setTornadoes } from "./tornado.ts";
 import { setupItemTooltip, removeItemTooltip, hideItemTooltip, setupSpellTooltip } from "./tooltip.ts";
 import { BIND_CONFIRM, equipData, needsBindConfirm, rowOf } from "./inventoryrows.ts";
 import { confirmDialog } from "./toolkit.js";
-import { saveHotbarConfiguration, startPersistentSpellCooldown } from "./ui.js";
-import { selfPrediction, moveData as numberedMove, takesUnnumbered } from "./selfpredict.ts";
+import { endSpellCooldown, hotbarSaves, replaceHotbar, startPersistentSpellCooldown } from "./ui.js";
+import { selfPrediction, moveData as numberedMove, selfCharging, takesUnnumbered } from "./selfpredict.ts";
 import { sampleTime, pushSample, pushEcho, setServerTickRate, noteBatch, seedSamples, resetClockEpoch, lastRenderTime, renderHeadroom, getClockOffset, getTickMs, TELEPORT_PX } from "./movementsmoothing.ts";
 import { renderMessageParts } from "./itemlinks.ts";
 import { keepReconnecting, reconnectDelay } from "./reconnect.ts";
@@ -45,6 +45,11 @@ import { setMailboxes, showMail, mailSent, setUnreadMail, closeMail, refreshMail
 import { setCraftStations, showCraftRecipes, craftProgress, craftResult } from "./crafting.ts";
 import { setProfessions } from "./professions.ts";
 import { showTrainer, refreshTrainer } from "./trainer.ts";
+import { inspectClass, onSubclass, onTalents, showSheetClass } from "./subclasswindow.ts";
+import { setPartyRoles } from "./partyroles.ts";
+import { showResource } from "./resourcebar.ts";
+import { setClassLooksMax } from "./classlooks.ts";
+import { withEndTimes } from "./effecttime.ts";
 import { applyGatherSpawn, applyGatherDespawn, clearGatherNodes, heldGatherNodes, dropGatherNodesNotResent } from "./gathering.ts";
 import { applyFishing, chooseActivity, clearFishing } from "./fishing.ts";
 import { applyTimingBar, closeTimingBar } from "./timingbar.ts";
@@ -56,7 +61,7 @@ import { setTileReflect } from "./reflection.ts";
 import { rememberVisit } from "./visitedmaps.ts";
 import { startItemCooldown, refreshHotbarItems, clearItemCooldowns } from "./consumables.ts";
 import { clearStandingNotifications, showNotification } from "./notifications.ts";
-import { blockedWhileLoggingOut, endLogoutCountdown, isLoggingOut, startLogoutCountdown } from "./logoutcountdown.ts";
+import { blockedWhileLoggingOut, endLogoutCountdown, isLoggingOut, logoutCloseMode, startLogoutCountdown } from "./logoutcountdown.ts";
 import { updateFriendOnlineStatus } from "./friends.js";
 import loadMap, { isChunkCached } from "./map.ts";
 import {
@@ -115,7 +120,7 @@ import { planSelfSpawn } from "./selfspawn.ts";
 import { layerSheetsChanged } from "./layersheets.ts";
 import { setWorldMap } from "./worldmapdata.js";
 import { setPartyPlaces } from "./partyplaces.js";
-import { MAX_PREDICT_MS, GapLog, MAX_GAP_UPDATES, GAP_DONE_WAIT_MS, speedMultiplierOf, setClientSpeeds, startEase, planHandoffDone, madeUpPoint, planPaceArm, planStopPace, hasAnchor, HandoffSettle, HandoffPace, KeptWalkDating, clearHeld, heldDirection, gapDirection, advanceSelf, beginPoint } from "./handoffwalk.ts";
+import { raiseSolid, lowerSolid, clearSolids, MAX_PREDICT_MS, GapLog, MAX_GAP_UPDATES, GAP_DONE_WAIT_MS, speedMultiplierOf, setClientSpeeds, startEase, planHandoffDone, madeUpPoint, planPaceArm, planStopPace, hasAnchor, HandoffSettle, HandoffPace, KeptWalkDating, clearHeld, heldDirection, gapDirection, advanceSelf, beginPoint } from "./handoffwalk.ts";
 import { doneFacing, doneSend, doneWalk, walkAtSwitch } from "./resumesend.ts";
 import { stopAfterMapLoad } from "./mapstop.ts";
 import { leaveHold, type Leave } from "./leavehold.ts";
@@ -316,6 +321,8 @@ function rebuildInventoryGrid() {
 function sendRequest(data: any) {
   // A logout counting down: moves, casts and activities are not sent (logoutcountdown.ts); the server refuses them too.
   if (blockedWhileLoggingOut(data?.type)) return;
+  // Someone who cannot stop: the engine takes no stop, so the walk here goes on too.
+  if (data?.type === "MOVEXY" && String(data.data).toUpperCase() === "ABORT" && selfCharging(Array.from(cache.players).find((player: any) => player.id === cachedPlayerId), Date.now())) return;
   // Every walk input is numbered while the walk is played here (selfpredict.ts), whichever part of the game sends it
   // (keys, the stick, a stop on chat focus or a stealth change, the handoff): the walk here follows it too.
   if (data?.type === "MOVEXY" && typeof data.data === "string" && selfPrediction.active) {
@@ -349,6 +356,18 @@ function cancelLogout(): void {
 /** A countdown begins standing still: the server stops the walk, and the keys held start no other. */
 function stopMovementForLogout(): void {
   pressedKeys.clear();
+}
+
+/** The logout happened: to the character list, or to the start page. */
+function loggedOut(mode: "logout" | "character"): void {
+  endLogoutCountdown();
+  if (mode === "character") {
+    void leaveForCharacterList();
+    return;
+  }
+  closeHandled = true;
+  transportReady = false;
+  window.location.href = "/";
 }
 
 async function leaveForCharacterList(): Promise<void> {
@@ -1704,6 +1723,12 @@ async function handleSocketClose(info: any) {
 
   const rawCode = info?.closeCode ?? 1;
   const parsed = decodeCloseReason(info?.reason || "");
+  // The node closed after a logout whose LOGOUT_DONE was not read: the close can overtake it.
+  const loggedOutBy = logoutCloseMode(parsed.reason);
+  if (loggedOutBy) {
+    loggedOut(loggedOutBy);
+    return;
+  }
   const displayCode = parsed.code !== 0 && parsed.code !== 1 ? parsed.code : rawCode;
   const wasUnexpected = rawCode !== 0;
 
@@ -1742,6 +1767,7 @@ function clearMapEntities(): void {
   walkedBeforeMade.clear();
   if (cache?.projectiles) cache.projectiles = [];
   cache.activeGroundAoeZones = {};
+  clearSolids();
   cache.groundAoeCastingPreviews = {};
   cache.groundTargetingSpell = null;
   document.body.style.cursor = '';
@@ -2212,6 +2238,13 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "GROUND_AOE_SPAWN": {
       if (!data || !data.id) break;
+      const drift = data.drift ? { x: Number(data.drift.x) || 0, y: Number(data.drift.y) || 0 } : null;
+      const there = cache.activeGroundAoeZones[data.id];
+      // (one that drifts and turns: only its place and its way are new)
+      if (there && (drift || there.drift)) {
+        Object.assign(there, { x: data.x, y: data.y, drift });
+        break;
+      }
       cache.activeGroundAoeZones[data.id] = {
         id: data.id,
         spell: data.spell,
@@ -2223,14 +2256,19 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         duration: data.duration,
         damageType: data.damageType,
         particles: spellParticles(data.particles),
+        follows: !!data.follows,
+        drift,
+        solid: Number(data.solid) || 0,
         createdAt: performance.now(),
       };
+      if (Number(data.solid) > 0) raiseSolid(String(data.id), Number(data.x), Number(data.y), Number(data.solid));
       delete cache.groundAoeCastingPreviews[data.casterId];
       break;
     }
     case "GROUND_AOE_DESPAWN": {
       if (!data || !data.id) break;
       delete cache.activeGroundAoeZones[data.id];
+      lowerSolid(String(data.id));
       // Also remove matching casting preview
       for (const key in cache.groundAoeCastingPreviews) {
         if (cache.groundAoeCastingPreviews[key].casterId + "_casting" === data.id ||
@@ -2791,6 +2829,14 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       import("./mapmarkers.js").then((m) => m.setMapMarkers(data));
       break;
     }
+    case "SPELL_COOLDOWN": {
+      // A cooldown of one spell is not what its cast said: it is ready early, or goes on after that.
+      if (!data?.spell) break;
+      const left = Number(data.remaining) || 0;
+      if (left > 0) startPersistentSpellCooldown(String(data.spell), left);
+      else endSpellCooldown(String(data.spell));
+      break;
+    }
     case "COOLDOWNS_RESET": {
       // An admin ended every cooldown of this player: spells, the spell lockout and items.
       pendingSpellCooldowns = null;
@@ -3299,10 +3345,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         // Sync effects from spawn data when provided (vanish, etc.)
         if (Array.isArray(data.effects) && data.effects.length > 0) {
           const nowMs = Date.now();
-          existingByUsername.activeEffects = data.effects.map((e: any) => ({
-            ...e,
-            endTime: nowMs + (Number(e.remaining) || 0) * 1000,
-          }));
+          existingByUsername.activeEffects = withEndTimes(data.effects, nowMs, spellParticles);
         }
         if (data.id === cachedPlayerId && loaded) {
           const pendingWeather = (window as any).__pendingWeather;
@@ -3333,10 +3376,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         }
         if (Array.isArray(data.effects) && data.effects.length > 0) {
           const nowMs = Date.now();
-          existingInPending.activeEffects = data.effects.map((e: any) => ({
-            ...e,
-            endTime: nowMs + (Number(e.remaining) || 0) * 1000,
-          }));
+          existingInPending.activeEffects = withEndTimes(data.effects, nowMs, spellParticles);
         }
       }
 
@@ -4390,6 +4430,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         setGameLooks(envelope?.["settings"]?.looks);
         setLootList(envelope?.["settings"]);
         setEffectParticlesMax(envelope?.["settings"]?.effectParticlesMax);
+        setClassLooksMax(envelope?.["settings"]?.classLooksMax);
         setShadowStrength(envelope?.["settings"]?.shadows);
         setZoomLimits(envelope?.["settings"]?.zoom);
         setNameSize(envelope?.["settings"]?.nameSize);
@@ -4427,14 +4468,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     // The logout happens: the node closes the connection next, which is not a lost connection.
     case "LOGOUT_DONE": {
-      endLogoutCountdown();
-      if (data?.mode === "character") {
-        void leaveForCharacterList();
-      } else {
-        closeHandled = true;
-        transportReady = false;
-        window.location.href = "/";
-      }
+      loggedOut(data?.mode === "character" ? "character" : "logout");
       break;
     }
     case "LOGIN_FAILED":
@@ -4474,7 +4508,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           hotbarChanged = true;
         });
       }
-      if (hotbarChanged) saveHotbarConfiguration();
+      if (hotbarChanged) hotbarSaves.spellsLeft();
 
       if (spellsArray.length > 0) {
 
@@ -4504,6 +4538,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
             ground_aoe: spell.ground_aoe,
             ground_duration: spell.ground_duration,
             can_move: spell.can_move,
+            walk_during: spell.walk_during,
           };
 
           createSpellIconImage(spell.spriteUrl, (iconImage) => {
@@ -4583,6 +4618,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
 
           if (matchingSpell) {
             createSpellIconImage(matchingSpell.spriteUrl, (iconImage) => {
+              // (the slot may hold something else by the time the icon is here)
+              if (hotbarSlot.dataset.spellName !== spellName) return;
               const existingKey = hotbarSlot.querySelector(".hotbar-key");
               hotbarSlot.innerHTML = "";
               if (existingKey) hotbarSlot.appendChild(existingKey);
@@ -4605,6 +4642,27 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         pendingSpellLockout = 0;
       }
 
+      break;
+    }
+    case "HOTBAR": {
+      replaceHotbar(data?.hotbar ?? null);
+      break;
+    }
+    case "TALENTS": {
+      onTalents(data ?? null);
+      break;
+    }
+    case "SUBCLASS": {
+      onSubclass(data ?? null);
+      break;
+    }
+    case "RESOURCE": {
+      showResource(data ?? null);
+      break;
+    }
+    case "PARTY_ROLES": {
+      setPartyRoles(data);
+      showSheetClass();
       break;
     }
     case "LEARN_SPELL": {
@@ -4630,6 +4688,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
             charge_distance: spell.charge_distance,
             teleport_behind: spell.teleport_behind,
             can_move: spell.can_move,
+            walk_during: spell.walk_during,
           };
 
       const slot = document.createElement("div");
@@ -4679,6 +4738,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       hotbarSlots.forEach((s) => {
         if (s.dataset.spellName === spell.name) {
           createSpellIconImage(spell.spriteUrl, (img) => {
+            if (s.dataset.spellName !== spell.name) return;
             const existingKey = s.querySelector(".hotbar-key");
             s.innerHTML = "";
             if (existingKey) s.appendChild(existingKey);
@@ -5545,6 +5605,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       setGameLooks(data?.looks);
       setLootList(data);
       setEffectParticlesMax(data?.effectParticlesMax);
+      setClassLooksMax(data?.classLooksMax);
       setShadowStrength(data?.shadows);
       setZoomLimits(data?.zoom);
       setNameSize(data?.nameSize);
@@ -6092,6 +6153,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       }
 
       statUI.setAttribute("data-id", data.id);
+      inspectClass(data.id, data.role);
 
       statUI.style.display = "block";
 
@@ -6293,23 +6355,18 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
 
       if (effectsTargetId === cachedPlayerId) {
         updateBuffBar(effectsList);
+        cache.ownSpells = new Set(effectsList.map((e: any) => String(e?.spell ?? "")).filter(Boolean));
       }
 
       const effectsTarget = Array.from(cache.players).find((p: any) => p.id === effectsTargetId)
         || (cache.pendingPlayers?.get(effectsTargetId) as any);
       if (effectsTarget) {
         const nowMs = Date.now();
-        effectsTarget.activeEffects = effectsList.map((e: any) => ({
-          ...e,
-          endTime: nowMs + (Number(e.remaining) || 0) * 1000,
-        }));
+        effectsTarget.activeEffects = withEndTimes(effectsList, nowMs);
         effectsTarget.isVanished = effectsList.some((e: any) => e.id?.startsWith && e.id.startsWith("vanish:"));
       } else if (!cache.pendingEffects.has(effectsTargetId)) {
         const nowMs = Date.now();
-        cache.pendingEffects.set(effectsTargetId, effectsList.map((e: any) => ({
-          ...e,
-          endTime: nowMs + (Number(e.remaining) || 0) * 1000,
-        })));
+        cache.pendingEffects.set(effectsTargetId, withEndTimes(effectsList, nowMs));
       }
       break;
     }

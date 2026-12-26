@@ -23,10 +23,10 @@ export function middleOf(player: any, y: number): number {
 export function scaleBody(context: CanvasRenderingContext2D, player: any, x: number, y: number): void {
   const size = sizeOf(player);
   if (size === 1) return;
-  const at = Math.round(x), soles = Math.round(y) + SOLES;
-  context.translate(at, soles);
+  const soles = y + SOLES;
+  context.translate(x, soles);
   context.scale(size, size);
-  context.translate(-at, -soles);
+  context.translate(-x, -soles);
 }
 
 /** Where a player of the usual size would stand for the pointer to be on the same part of the body. */

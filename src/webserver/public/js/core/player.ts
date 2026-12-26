@@ -9,9 +9,11 @@ import { updateXp } from "./xp.js";
 import { drawSpeech } from "./chat.js";
 import { getCachedImage } from "./images.js";
 import { config } from "../web/global.js";
-import { unzoomAbout, worldZoom } from "./worldzoom.js";
+import { snapWorld, unzoomAbout, worldZoom } from "./worldzoom.js";
 import { initializeLayeredAnimation, wornExtras } from "./layeredAnimation.js";
 import { getVisibleLayersSorted } from "./layeredAnimation.js";
+import { bodyNow, bodyOf } from "./bodylook.js";
+import { hidesLook } from "./classlooks.js";
 import { drawLayers } from "./layercanvas.js";
 import { formatDuration } from "./tooltip.js";
 import { NUMBER_FONT, TEXT_FONT } from "./fonts.js";
@@ -23,6 +25,9 @@ import { BAR_LENGTH, fillBar, inScreenPixels, nameFont, nameLine, titleFont, tit
 import { drawCharacterShadow, figureOf } from "./charactershadow.js";
 import { carries, drawHand, headUpOf } from "./carry.js";
 import { middleOf, raisedBy, scaleBody, sizeOf } from "./playersize.js";
+import { isPermanent, withEndTimes } from "./effecttime.js";
+import { spellParticles } from "./particleregistry.js";
+import { longestStun } from "./stunmark.js";
 
 // A ghost floats: lifted GHOST_FLOAT_BASE px off the ground, bobbing GHOST_FLOAT_BOB px more over GHOST_FLOAT_PERIOD_MS.
 const GHOST_FLOAT_BASE = 4;
@@ -157,9 +162,11 @@ async function createPlayer(data: any) {
       if (!Array.isArray(this.activeEffects) || this.activeEffects.length === 0) return;
 
       const now = Date.now();
-      // Buffs first, then debuffs. Visual-only effects excluded, and what an item gave: it lasts long, and is in the buff bar.
+      // While the player's own character is stunned, the large mark of the stun stands here. The buff bar has them all.
+      if (this.id === cachedPlayerId && longestStun(this.activeEffects.filter((e: any) => e.endTime > now), now, null)) return;
+      // Buffs first, then debuffs. Visual-only effects excluded, and what an item gave or never ends: it is in the buff bar.
       const active = this.activeEffects
-        .filter((e: any) => !e.isVisual && e.kind !== "item" && e.endTime > now)
+        .filter((e: any) => !e.isVisual && e.kind !== "item" && !isPermanent(e) && e.endTime > now)
         .sort((a: any, b: any) => (a.isDebuff ? 1 : 0) - (b.isDebuff ? 1 : 0))
         .slice(0, 10);
       if (active.length === 0) return;
@@ -401,6 +408,10 @@ async function createPlayer(data: any) {
       this.renderLayeredAnimation(context);
       context.restore();
     },
+    /** How buffs change the character's own look now, or null. */
+    bodyLook: function () {
+      return bodyNow(this, hidesLook(this) ? null : bodyOf(this.activeEffects));
+    },
     renderLayeredAnimation: function (context: CanvasRenderingContext2D) {
       if (!this.layeredAnimation) return;
 
@@ -416,9 +427,9 @@ async function createPlayer(data: any) {
       // A ghost floats: drawn lifted off the ground, bobbing up and down (its shadow stays on the ground, show()).
       const lift = this.isGhost ? ghostLift(this.id) : 0;
       // Dragged by an admin: hung by the head, swinging about the hand, or squashed where they were dropped (carry.ts).
-      const carry = carries.pose(this.id, this.renderPosition.x, this.renderPosition.y, performance.now());
+      const carry = carries.pose(this.id, (this.walksAt ?? this.renderPosition).x, (this.walksAt ?? this.renderPosition).y, performance.now());
       if (carry) {
-        const x = Math.round(this.renderPosition.x), y = Math.round(this.renderPosition.y);
+        const { x, y } = this.renderPosition;
         const pin = carry.lift > 0 ? y - headUpOf(this.layeredAnimation.layers?.head) : y + PLAYER_FEET;
         context.translate(x, pin - carry.lift);
         context.rotate(carry.angle);
@@ -437,13 +448,28 @@ async function createPlayer(data: any) {
         context.shadowBlur = 6 + 4 * ghostPulse;
       }
 
-      drawLayers(context, layers, this.renderPosition.x, this.renderPosition.y, { ghostTint, lift });
+      drawLayers(context, layers, this.renderPosition.x, this.renderPosition.y, { ghostTint, lift, body: this.bodyLook(), host: this });
 
       context.restore();
       // The hand over their head.
       if (carry && carry.hand > 0) drawHand(context, this.renderPosition.x, this.renderPosition.y - headUpOf(this.layeredAnimation.layers?.head) - carry.handLift, carry);
     },
+    /** Where they are while they are drawn, not put on a pixel. */
+    walksAt: null as null | { x: number; y: number },
+    /** Draws them, all of it (figure, shadow, name, bars) from one place on a whole pixel of the screen: each rounded by
+     *  itself, they stepped at different moments and the name shook under the player. */
     show: function (context: CanvasRenderingContext2D, currentPlayer?: any) {
+      const at = this.renderPosition;
+      this.walksAt = at;
+      this.renderPosition = { x: snapWorld(at.x), y: snapWorld(at.y) };
+      try {
+        this.drawAll(context, currentPlayer);
+      } finally {
+        this.renderPosition = at;
+        this.walksAt = null;
+      }
+    },
+    drawAll: function (context: CanvasRenderingContext2D, currentPlayer?: any) {
 
       // Moves the whole nameplate (name, guild, bars, level) down from its place just under the feet.
       const uiOffset = 0;
@@ -451,7 +477,7 @@ async function createPlayer(data: any) {
       // A floating ghost's shadow is smaller and fainter the higher it is.
       const height = this.isGhost ? ghostLift(this.id) / (GHOST_FLOAT_BASE + GHOST_FLOAT_BOB) : Math.min(1, carries.height(this.id, performance.now()) / 30);
       const size = sizeOf(this);
-      drawCharacterShadow(context, this.renderPosition.x, this.renderPosition.y + 16, 15 * size * (1 - 0.3 * height), 5 * size * (1 - 0.3 * height), 1 - 0.5 * height,
+      drawCharacterShadow(context, this.renderPosition.x, this.renderPosition.y + 16, 15 * size * (1 - 0.3 * height), 5 * size * (1 - 0.3 * height), (1 - 0.5 * height) * (1 - (this.bodyLook()?.clear ?? 0)),
         this.layeredAnimation && !this.isGhost ? figureOf(getVisibleLayersSorted(this.layeredAnimation), 16 - middleOf(this, 0), size) : []);
 
       context.globalAlpha = 1;
@@ -523,10 +549,9 @@ async function createPlayer(data: any) {
       }
 
       // Drawn once with its stroke and shadow and kept as an image (nameplatecache.ts): each frame only stamps it.
-      // Under the figure, which is drawn on whole world pixels: the name goes with it.
       const zoom = worldZoom();
-      const plateX = Math.round(this.renderPosition.x);
-      const plateTop = Math.round(this.renderPosition.y) + PLAYER_FEET + UNDER_PLAYER_FEET + uiOffset;
+      const plateX = this.renderPosition.x;
+      const plateTop = this.renderPosition.y + PLAYER_FEET + UNDER_PLAYER_FEET + uiOffset;
       let nameHalf = 0;
       inScreenPixels(context, plateX, plateTop, zoom, () => {
         // (the image has its shadow in it: stamped with one more it stood in a dark smudge)
@@ -668,10 +693,7 @@ async function createPlayer(data: any) {
       player.isVanished = pendingList.some((e: any) => e.id?.startsWith && e.id.startsWith("vanish:"));
     } else if (Array.isArray(data.effects) && data.effects.length > 0) {
       const nowMs = Date.now();
-      player.activeEffects = data.effects.map((e: any) => ({
-        ...e,
-        endTime: nowMs + (Number(e.remaining) || 0) * 1000,
-      }));
+      player.activeEffects = withEndTimes(data.effects, nowMs, spellParticles);
       player.isVanished = data.effects.some((e: any) => e.id?.startsWith && e.id.startsWith("vanish:"));
     }
   }

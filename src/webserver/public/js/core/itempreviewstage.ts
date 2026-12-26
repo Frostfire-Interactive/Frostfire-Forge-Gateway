@@ -239,7 +239,7 @@ export class PreviewStage {
         const ctx = canvas.getContext("2d")!;
         ctx.imageSmoothingEnabled = false;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        drawLayers(ctx, layers, this.extent.left, this.extent.top);
+        drawLayers(ctx, layers, Math.round(this.extent.left), Math.round(this.extent.top));
       }
       if (tile.cell.id === this.large?.id) this.large.onFrame(frameWords(tile.anim.layers));
     }
