@@ -2661,6 +2661,8 @@ function animationLoop(stamp?: number) {
   ctx.translate(offsetX, offsetY);
   ctx.imageSmoothingEnabled = false;
 
+  const castNow = performance.now();
+  for (const p of visiblePlayers) p.endCast(castNow);
   const bubbleCtx = upperLayer ?? ctx;
   if (bubbleCtx !== ctx) {
     bubbleCtx.save();
@@ -2721,7 +2723,7 @@ function animationLoop(stamp?: number) {
     const raised = raisedBy(p);
     const artTop = spriteArtTop(p.layeredAnimation ?? null, null, middleOf(p, p.renderPosition.y), sizeOf(p)) ?? p.renderPosition.y - raised - 28;
     let tipY = artTop - ARROW_GAP;
-    if (p.castingSpell) tipY = Math.min(tipY, p.renderPosition.y - raised - 40);
+    if (p.castingSpell && p.id !== cachedPlayerId) tipY = Math.min(tipY, p.renderPosition.y - raised - 40);
     drawTargetArrow(bubbleCtx, p.renderPosition.x, tipY, TARGET_ARROWS.player);
   }
   const targetCreatureId = parseCreatureTarget(cache.targetId);

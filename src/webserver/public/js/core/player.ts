@@ -243,8 +243,9 @@ async function createPlayer(data: any) {
       context.restore();
     },
     showChat: function (context: CanvasRenderingContext2D) {
-      // (over the cast bar and the spell's name while there is one)
-      if (this.chat) drawSpeech(context, this.chat, this.renderPosition.x, this.renderPosition.y - raisedBy(this) - (this.castingSpell ? 50 : 20), this.chatType === "party" ? "#86b3ff" : "white");
+      // (over the cast bar and the spell's name while they are over this head: one's own are at the hotbar)
+      const barOverHead = this.castingSpell && this.id !== cachedPlayerId;
+      if (this.chat) drawSpeech(context, this.chat, this.renderPosition.x, this.renderPosition.y - raisedBy(this) - (barOverHead ? 50 : 20), this.chatType === "party" ? "#86b3ff" : "white");
     },
     showDamageNumbers: function (context: CanvasRenderingContext2D) {
       const now = performance.now();
@@ -320,12 +321,17 @@ async function createPlayer(data: any) {
       context.strokeStyle = "black";
       context.lineWidth = 1;
     },
+    /** Forgets a cast whose time is over. Asked every frame of everyone, whether their cast bar is over their head or not. */
+    endCast: function (now: number) {
+      if (!this.castingSpell) return;
+      const elapsed = now - this.castingStartTime;
+      if (this.castingInterrupted ? elapsed < 1500 : elapsed < this.castingDuration) return;
+      this.castingSpell = null;
+      this.castingInterrupted = false;
+      this.castingInterruptedProgress = undefined;
+    },
     showCastbar: function (context: CanvasRenderingContext2D) {
       if (!this.castingSpell) return;
-      if (this.castingDuration === 0 && !this.castingInterrupted) {
-        this.castingSpell = null;
-        return;
-      }
 
       const now = performance.now();
       const elapsed = now - this.castingStartTime;
@@ -389,14 +395,6 @@ async function createPlayer(data: any) {
       context.fillText(this.castingSpell, this.renderPosition.x, barY - 5);
       context.shadowColor = "transparent";
       context.shadowBlur = 0;
-
-      if (this.castingInterrupted && elapsed >= 1500) {
-        this.castingSpell = null;
-        this.castingInterrupted = false;
-        this.castingInterruptedProgress = undefined;
-      } else if (!this.castingInterrupted && progress >= 1) {
-        this.castingSpell = null;
-      }
     },
     renderAnimation: function (context: CanvasRenderingContext2D) {
 
