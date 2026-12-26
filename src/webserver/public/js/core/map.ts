@@ -3,8 +3,8 @@ import { recordChunkLoadTime, clearChunkTracking } from "./renderer.js";
 import pako from "../libs/pako.js";
 import { computeLayerCuts } from "./layercuts.js";
 import { setMap } from "./glmap/index.js";
-import { setMap as setMapMobile } from "./glmap-mobile/index.js";
-import { MOBILE_RENDERER } from "./renderpath.js";
+import { PHONE } from "./renderpath.js";
+import { tilesetBitmaps } from "./tilesetpictures.js";
 import { applyWorldTransform } from "./worldzoom.js";
 import { frameSize } from "./cutsceneframe.js";
 import { zonesLoaded } from "./areazones.js";
@@ -36,8 +36,6 @@ interface ChunkData {
 
 const tilesetImageCache = new Map<string, Promise<HTMLImageElement>>();
 const TILESET_IMAGE_CACHE_MAX = 8;
-
-const tilesetBitmaps = new WeakMap<HTMLImageElement, ImageBitmap>();
 
 export default async function loadMap(metadata: any): Promise<boolean> {
     if (!(window as any).__suppressLoadingScreen) {
@@ -194,17 +192,10 @@ export default async function loadMap(metadata: any): Promise<boolean> {
       }
     }
 
-    // Build the GPU tile atlas for this map's tilesets.
-    if (MOBILE_RENDERER) {
-      // Mobile packs the atlas from the <img> elements (no ImageBitmaps).
-      setMapMobile(window.mapData, images.map((img) =>
-        img && img.complete && img.naturalWidth > 0 ? img : null
-      ));
-    } else {
-      setMap(window.mapData, images.map((img) =>
-        img && img.complete && img.naturalWidth > 0 ? (tilesetBitmaps.get(img) ?? img) : null
-      ));
-    }
+    // The map renderer takes the tiles from these pictures.
+    setMap(window.mapData, images.map((img) =>
+      img && img.complete && img.naturalWidth > 0 ? (tilesetBitmaps.get(img) ?? img) : null
+    ));
 
     const { initializeCamera } = await import('./renderer.js');
     initializeCamera(spawnX, spawnY);
@@ -317,8 +308,7 @@ export default async function loadMap(metadata: any): Promise<boolean> {
     canvas.style.left = "0";
     canvas.style.right = "0";
     canvas.style.bottom = "0";
-    // Mobile: the map is drawn by #map-below underneath this canvas.
-    canvas.style.backgroundColor = MOBILE_RENDERER ? "transparent" : "#000000";
+    canvas.style.backgroundColor = "#000000";
 
     canvas.style.width = displayWidth + "px";
     canvas.style.height = displayHeight + "px";
@@ -444,8 +434,8 @@ export async function loadTilesets(tilesets: any[]): Promise<HTMLImageElement[]>
         }, 15000);
       });
 
-      // Mobile packs the atlas from the <img> element instead.
-      if (!MOBILE_RENDERER) {
+      // (a phone has no memory to spare for a second copy: there the tiles come from the <img> element)
+      if (!PHONE) {
         try {
           tilesetBitmaps.set(image, await createImageBitmap(blob));
         } catch {

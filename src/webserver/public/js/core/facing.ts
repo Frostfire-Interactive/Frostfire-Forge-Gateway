@@ -13,6 +13,9 @@ export function facingOf(animation: unknown, last: Facing = "down"): Facing {
   return end === "up" || end === "down" ? end : last;
 }
 
+/** The side of a character that is seen from behind them, north to south. */
+export const otherWay = (facing: Facing): Facing => (facing === "up" ? "down" : facing === "down" ? "up" : facing);
+
 /** A particle's directions as the server sent them, or null when it has none. */
 export function directionsOf(raw: any): Directions | null {
   if (!raw || typeof raw !== "object") return null;

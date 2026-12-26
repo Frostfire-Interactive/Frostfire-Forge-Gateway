@@ -16,8 +16,8 @@ export function frameCanvas<C>(frame: object, ghostTint: boolean, make: () => C)
 }
 
 /** Draws a character's layers, each at the frame it is on, with the middle of the frames at (x, y): in the world (player.ts) and in the item preview.
- *  `body`: how buffs change the look of `host`, whose layers they are. */
-export function drawLayers(context: CanvasRenderingContext2D, layers: AnimationLayer[], x: number, y: number, { ghostTint = false, lift = 0, body = null, host = layers }: { ghostTint?: boolean; lift?: number; body?: ShownBody | null; host?: object } = {}): void {
+ *  `body`: how buffs change the look of `host`, whose layers they are; `still`: this is a second picture of them (bodylook.ts). */
+export function drawLayers(context: CanvasRenderingContext2D, layers: AnimationLayer[], x: number, y: number, { ghostTint = false, lift = 0, body = null, host = layers, still = false }: { ghostTint?: boolean; lift?: number; body?: ShownBody | null; host?: object; still?: boolean } = {}): void {
   const parts: BodyPart[] = [];
   for (const layer of layers) {
     if (layer.frames.length === 0) continue;
@@ -55,5 +55,5 @@ export function drawLayers(context: CanvasRenderingContext2D, layers: AnimationL
     if (body) parts.push({ image: layerCanvas, x: left, y: top, width: frame.width, height: frame.height, head: layer.type === "head" });
     else context.drawImage(layerCanvas, x + left, y + top);
   }
-  if (body) drawBody(context, host, parts, body, x, y);
+  if (body) drawBody(context, host, parts, body, x, y, 1, still);
 }

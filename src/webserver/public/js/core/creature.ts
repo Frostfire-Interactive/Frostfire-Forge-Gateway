@@ -512,7 +512,9 @@ export function stepCreatures(isInView: (x: number, y: number) => boolean): Crea
 /** Combat text over creatures and players; drawn after every character so none of them covers it. */
 export function drawFloatingTexts(
   ctx: CanvasRenderingContext2D,
-  playerPosition: (playerId: string) => { x: number; y: number } | null
+  playerPosition: (playerId: string) => { x: number; y: number } | null,
+  /** Draws what is over a player as they are drawn (renderer.ts withPlayer). */
+  over: (playerId: string, draw: () => void) => void = (_, draw) => draw(),
 ): void {
   if (floatingTexts.length === 0) return;
   const now = performance.now();
@@ -544,9 +546,13 @@ export function drawFloatingTexts(
     // One size on the screen at any zoom, rising from the anchor.
     ctx.save();
     unzoomAbout(ctx, anchor.x, anchor.y);
-    ctx.strokeText(t.text, x, y);
-    ctx.fillStyle = t.color;
-    ctx.fillText(t.text, x, y);
+    const write = () => {
+      ctx.strokeText(t.text, x, y);
+      ctx.fillStyle = t.color;
+      ctx.fillText(t.text, x, y);
+    };
+    if (t.playerId) over(t.playerId, write);
+    else write();
     ctx.restore();
   }
   ctx.restore();
@@ -580,7 +586,8 @@ function creatureBody(c: CreatureView): ShownBody | null {
   return bodyNow(c, bodyOf(c.auras?.filter((aura) => aura.body && aura.remainingMs > since)));
 }
 
-function drawCreatureSprite(ctx: CanvasRenderingContext2D, c: CreatureView): number {
+/** `turned`: its layers seen from the other side. `still`: a second picture of it (bodylook.ts). */
+function drawCreatureSprite(ctx: CanvasRenderingContext2D, c: CreatureView, turned: any[] | null = null, still = false): number {
   const scale = c.scale > 0 ? c.scale : 1;
   const body = creatureBody(c);
   const parts: BodyPart[] = [];
@@ -601,7 +608,7 @@ function drawCreatureSprite(ctx: CanvasRenderingContext2D, c: CreatureView): num
   };
 
   if (c.anim) {
-    const layers = getVisibleLayersSorted(c.anim);
+    const layers = turned ?? getVisibleLayersSorted(c.anim);
     let height = 0;
     ctx.imageSmoothingEnabled = false;
     for (const layer of layers) {
@@ -611,17 +618,24 @@ function drawCreatureSprite(ctx: CanvasRenderingContext2D, c: CreatureView): num
       draw(frame.imageElement, frame.width, frame.height, frame.offset?.x || 0, frame.offset?.y || 0, layer.type === "head");
       height = Math.max(height, frame.height * scale);
     }
-    if (body) drawBody(ctx, c, parts, body, x, y, scale);
+    if (body) drawBody(ctx, c, parts, body, x, y, scale, still);
     return height;
   }
   const img = c.staticImage;
   if (img?.complete && img.naturalWidth > 0) {
     ctx.imageSmoothingEnabled = false;
     draw(img, img.width, img.height, 0, 0);
-    if (body) drawBody(ctx, c, parts, body, x, y, scale);
+    if (body) drawBody(ctx, c, parts, body, x, y, scale, still);
     return img.height * scale;
   }
   return 0;
+}
+
+/** A creature once more, for its reflection. */
+export function drawCreatureAgain(ctx: CanvasRenderingContext2D, c: CreatureView, turned: any[] | null): void {
+  ctx.globalAlpha = fadeOf(c);
+  drawCreatureSprite(ctx, c, turned, true);
+  ctx.globalAlpha = 1;
 }
 
 /** Longest edge of a corpse skeleton, matching player death markers. */

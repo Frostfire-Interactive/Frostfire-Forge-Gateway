@@ -1,5 +1,5 @@
-/** One debuff icon under the target frame. */
-export interface FrameDebuff {
+/** One icon under the target frame, of a buff or a debuff. */
+export interface FrameEffect {
   /** The effect's id: one icon per effect, kept between frames. */
   id: string;
   /** The spell it comes from. */
@@ -12,20 +12,20 @@ export interface FrameDebuff {
   effect: any;
 }
 
-/** Most debuff icons the target frame shows. */
-export const MAX_FRAME_DEBUFFS = 10;
+/** Most icons in each of the two rows. */
+export const MAX_FRAME_EFFECTS = 10;
 
 /**
- * The debuffs a player's target frame shows, from the player's active effects: running, not visual only,
+ * The buffs or the debuffs a player's target frame shows, from the player's active effects: running, not visual only,
  * the ones running out soonest first.
  */
-export function frameDebuffs(effects: unknown, now: number, iconOf: (effect: any) => string): FrameDebuff[] {
+export function frameEffects(effects: unknown, debuffs: boolean, now: number, iconOf: (effect: any) => string): FrameEffect[] {
   if (!Array.isArray(effects)) return [];
   return effects
-    .filter((e: any) => e && e.isDebuff === true && !e.isVisual && Number(e.endTime) > now)
+    .filter((e: any) => e && (e.isDebuff === true) === debuffs && !e.isVisual && Number(e.endTime) > now)
     // (two that never end, permanent ones, are equal)
     .sort((a: any, b: any) => Number(a.endTime) - Number(b.endTime) || 0)
-    .slice(0, MAX_FRAME_DEBUFFS)
+    .slice(0, MAX_FRAME_EFFECTS)
     .map((e: any) => ({
       id: String(e.id ?? e.spell ?? ""),
       spell: String(e.spell ?? ""),

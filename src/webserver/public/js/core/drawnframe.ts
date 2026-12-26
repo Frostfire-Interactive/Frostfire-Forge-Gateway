@@ -3,7 +3,8 @@
 
 const parts: ((now: number) => void)[] = [];
 
-/** Has `draw` called after each frame of the game. */
+/** Has `draw` called after each frame of the game, or before it where WebGL draws the world: the map for the minimap is drawn on
+ *  the game's own canvas then, and the frame goes over it (renderer.ts). */
 export const afterFrame = (draw: (now: number) => void): void => void parts.push(draw);
 
 /** The game's frame is drawn (renderer.ts). */

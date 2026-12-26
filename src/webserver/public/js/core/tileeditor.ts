@@ -5,8 +5,6 @@ import { canvas, ctx } from "./ui.js";
 import { clearEditorOverlays, editorOverlays } from "./editoroverlays.js";
 import { ensureChunkForTile, parseChunkKey, clearChunkFromCache } from "./map.js";
 import { invalidateChunk } from "./glmap/index.js";
-import { invalidateChunk as invalidateChunkMobile } from "./glmap-mobile/index.js";
-import { MOBILE_RENDERER } from "./renderpath.js";
 import { panEditorCamera } from "./renderer.js";
 import { TilePreviewCache } from "./tilepreviewcache.js";
 import { getTileSounds, loadTileSounds, onTileSounds, tilesetKey } from "./tilesounds.js";
@@ -359,8 +357,7 @@ class TileEditor {
         }
       }
 
-      if (MOBILE_RENDERER) invalidateChunkMobile(chunkData);
-      else invalidateChunk(chunkData);
+      invalidateChunk(chunkData);
       this.editRevision++;
     }
 
@@ -2485,8 +2482,7 @@ class TileEditor {
     this.modifiedChunkKeys.add(chunkKey);
     const chunk = window.mapData.loadedChunks.get(chunkKey);
     if (!chunk) return;
-    if (MOBILE_RENDERER) invalidateChunkMobile(chunk);
-    else invalidateChunk(chunk);
+    invalidateChunk(chunk);
     this.editRevision++;
   }
 

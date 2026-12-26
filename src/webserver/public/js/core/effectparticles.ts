@@ -2,8 +2,8 @@
 // those already out live on until they have faded.
 
 import { particlePool } from "./particlesprites.js";
-import { updateSourceParticle } from "./sourceparticles.js";
-import { facingOf, type Facing } from "./facing.js";
+import { drawSourceParticle, reachOfParticle, updateSourceParticle } from "./sourceparticles.js";
+import { facingOf, otherWay, type Facing } from "./facing.js";
 import { scaleBody, sizeOf } from "./playersize.js";
 import { withoutSpriteView } from "./spriteview.js";
 
@@ -77,6 +77,32 @@ function updateWorn(particle: Particle, source: EffectSource, context: CanvasRen
   scaleBody(context, source.wornBy, source.position.x, source.position.y);
   withoutSpriteView(() => updateSourceParticle(particle, source, context, deltaTime));
   context.restore();
+}
+
+/** Where a particle with this zIndex is drawn: over the characters, or under them all. */
+export const EFFECT_Z = 3;
+
+/** Draws what a source on a character shows once more, for their reflection: what lies under them, or what lies over them. `turned`:
+ *  they are seen from the other side. */
+export function drawAgain(source: EffectSource, context: CanvasRenderingContext2D, over: boolean, turned: boolean): void {
+  context.save();
+  if (source.wornBy) scaleBody(context, source.wornBy, source.position.x, source.position.y);
+  const facing = source.facing && turned ? otherWay(source.facing) : source.facing;
+  // (where they are mirrored to says nothing about whether they are on the screen)
+  withoutSpriteView(() => {
+    for (const particle of source.particles) if ((particle.zIndex || EFFECT_Z) >= EFFECT_Z === over) drawSourceParticle(particle, source, context, facing);
+  });
+  context.restore();
+}
+
+/** How far to the sides of (x, y), over it and under it what a source shows reaches, no further than `most`. */
+export function reachOf(source: EffectSource, x: number, y: number, most: number): { across: number; up: number; down: number } {
+  const reach = { across: 0, up: 0, down: 0 }, size = source.wornBy ? sizeOf(source.wornBy) : 1;
+  for (const particle of source.particles) {
+    const one = reachOfParticle(particle, source, x, y);
+    for (const side of ["across", "up", "down"] as const) reach[side] = Math.min(most, Math.max(reach[side], one[side] * size));
+  }
+  return reach;
 }
 
 /**

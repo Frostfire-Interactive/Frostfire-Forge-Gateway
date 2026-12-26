@@ -1,17 +1,19 @@
 import { clearLayer } from "./layerclear.js";
 import { flickerAt } from "./particlelife.js";
-import { lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx, lightLiftCanvas, lightLiftCtx } from "./ui.js";
+import { lightCanvas, lightCtx as pageLightCtx, lightDodgeCanvas, lightDodgeCtx as pageDodgeCtx, lightLiftCanvas, lightLiftCtx } from "./ui.js";
 import { getNightFactor, getAmbientLevel } from "./ambience.js";
 import Cache from "./cache.js";
 import { npcFadeOf } from "./npc.js";
 import { particleBrightness } from "./particlesprites.js";
-import { setGlowing, takeGlows, takeLights, takePaints, type GlowDraw } from "./glowqueue.js";
+import { setGlowing, takeGlows, takeLights, takePaints, type GlowDraw, type ScenePaint } from "./glowqueue.js";
 import { groundLight } from "./groundlight.js";
 import { CELL, LightField } from "./lightfield.js";
 import { spillPixels, exactGain } from "./spilllight.js";
 import { castBySun, type CastLight } from "./castshadow.js";
 import { setShadowScene } from "./charactershadow.js";
 import { getShadowParams, SUN_SHADOW_ALPHA } from "./shadows.js";
+import { worldContext } from "./gamecanvas.js";
+import type { WorldContext } from "./glworld/context.js";
 import { layGrain, smoothContext } from "./smoothcanvas.js";
 
 const cache = Cache.getInstance();
@@ -82,6 +84,23 @@ export function coverGlows(by: HTMLCanvasElement | null): void {
   covers = by;
 }
 
+/** The same where WebGL draws the world: they are on its layer "covers". */
+let worldCovers = false;
+export function coverWorldGlows(by: boolean): void {
+  worldCovers = by;
+}
+
+/** Which of the layers with light there are, where WebGL draws the world (glworld/layers.ts). They are kept until they are drawn anew. */
+const lit = { dodge: false, lift: false, light: false };
+export const litLayers = (): Readonly<typeof lit> => lit;
+
+/** Draws glows on the layer that is drawn on, those on the local player on whole pixels as they are. */
+function drawGlowsIn(world: WorldContext, glows: GlowDraw[], night: number): void {
+  const on = world as unknown as CanvasRenderingContext2D;
+  drawGlowsOn(on, glows.filter((g) => !g.own), night);
+  world.still(() => drawGlowsOn(on, glows.filter((g) => g.own), night));
+}
+
 function drawGlows(ctx: CanvasRenderingContext2D, glows: GlowDraw[], night: number): void {
   const cut = covers;
   covers = null;
@@ -119,7 +138,7 @@ function drawGlowsOn(ctx: CanvasRenderingContext2D, glows: GlowDraw[], night: nu
   for (const g of glows) {
     if (g.m !== last) ctx.setTransform(last = g.m);
     ctx.globalAlpha = Math.min(1, g.a * night);
-    if (g.from) ctx.drawImage(g.img, g.from.x, g.from.y, g.from.size, g.from.size, g.x, g.y, g.w, g.h);
+    if (g.from) ctx.drawImage(g.img, g.from.x, g.from.y, g.from.size, g.from.high ?? g.from.size, g.x, g.y, g.w, g.h);
     else ctx.drawImage(g.img, g.x, g.y, g.w, g.h);
   }
 }
@@ -344,30 +363,52 @@ function startLift(game: HTMLCanvasElement, base: DOMMatrix, offsetX: number, of
   ctx.translate(offsetX, offsetY);
 }
 
+function drawPaints(ctx: CanvasRenderingContext2D, paints: ScenePaint[], night: number): void {
+  ctx.globalCompositeOperation = "source-over";
+  for (const p of paints) {
+    ctx.setTransform(p.m);
+    ctx.globalAlpha = Math.min(1, night * 1.5); // (a storm counts as half a night, and is nearly as dark)
+    p.paint(ctx);
+  }
+  ctx.globalAlpha = 1;
+}
+
 export function renderLightMap(game: HTMLCanvasElement, base: DOMMatrix, offsetX: number, offsetY: number) {
   // this frame's glowing particle draws, taken (emptied) even when the night is off so the queue never grows
   const glows = takeGlows(), lights = takeLights(), paints = takePaints();
+  // (WebGL has layers of its own for them, all drawn on with the one context)
+  const world = worldContext(), drawn = world as unknown as CanvasRenderingContext2D | null;
+  const lightCtx = drawn ?? pageLightCtx, lightDodgeCtx = drawn ?? pageDodgeCtx;
   if (!lightCtx) return;
 
   const night = getNightFactor();
   setGlowing(night >= 0.01);
-  matchGameCanvas(game, lightCanvas);
-  // (by day nothing is drawn on them, and they leave the page)
-  clearLayer(lightCtx);
-  if (lightDodgeCtx) {
-    matchGameCanvas(game, lightDodgeCanvas);
-    clearLayer(lightDodgeCtx);
+  if (world) lit.dodge = lit.lift = lit.light = false;
+  else {
+    matchGameCanvas(game, lightCanvas);
+    // (by day nothing is drawn on them, and they leave the page)
+    clearLayer(lightCtx);
+    if (lightDodgeCtx) {
+      matchGameCanvas(game, lightDodgeCanvas);
+      clearLayer(lightDodgeCtx);
+    }
   }
 
   const casting: CastLight[] = [];
   setShadowScene({ lights: casting, night, sun: castBySun(getShadowParams(), SUN_SHADOW_ALPHA) });
-  if (lightLiftCanvas && night < 0.01) lightLiftCanvas.style.display = "none";
-  if (night < 0.01) return;
+  if (!world && lightLiftCanvas && night < 0.01) lightLiftCanvas.style.display = "none";
+  if (night < 0.01) { if (world) worldCovers = false; return; }
 
   // world coordinates, as the game canvas draws them: its base transform, then the camera offset
-  lightCtx.setTransform(base);
-  lightCtx.translate(offsetX, offsetY);
-  lightCtx.globalCompositeOperation = "lighter";
+  const place = (ctx: CanvasRenderingContext2D) => {
+    ctx.setTransform(base);
+    ctx.translate(offsetX, offsetY);
+  };
+  if (world) world.save();
+  else {
+    place(lightCtx);
+    lightCtx.globalCompositeOperation = "lighter";
+  }
 
   // the visible world rectangle (the base transform may zoom), for culling
   const inv = base.inverse();
@@ -376,9 +417,13 @@ export function renderLightMap(game: HTMLCanvasElement, base: DOMMatrix, offsetX
 
   let spillDrawn = 0;
   const table = emissiveTable();
-  if (lightDodgeCtx && lightLayers.spill && table.size && window.mapData?.loadedChunks) {
-    lightDodgeCtx.setTransform(base);
-    lightDodgeCtx.translate(offsetX, offsetY);
+  const spills = !!lightDodgeCtx && lightLayers.spill && table.size > 0 && !!window.mapData?.loadedChunks;
+  if (world && (spills || lights.length)) {
+    world.onto("dodge", true);
+    world.globalCompositeOperation = "source-over";
+  }
+  if (lightDodgeCtx && spills) {
+    place(lightDodgeCtx);
     lightDodgeCtx.imageSmoothingEnabled = true;
     lightDodgeCtx.globalAlpha = 1; // the field is computed for the ambience level: no night scaling on top
     const tw = window.mapData.tilewidth || 16, th = window.mapData.tileheight || 16, level = getAmbientLevel(), s = SPILL_SCALE;
@@ -404,6 +449,7 @@ export function renderLightMap(game: HTMLCanvasElement, base: DOMMatrix, offsetX
     lightDodgeCtx.globalAlpha = 1;
   }
 
+  lit.dodge = spillDrawn > 0 || lights.length > 0;
   lastFrame = { spillDrawn, glowsQueued: glows.length, particlesDrawn: 0 };
 
   const sources: Array<{ src: any; offX: number; offY: number }> = [];
@@ -447,12 +493,48 @@ export function renderLightMap(game: HTMLCanvasElement, base: DOMMatrix, offsetX
     thrown.push({ x: sx, y: sy, radius, wash: WASH_PEAK * intensity, color: [r, gr, b], lift: best.ground_light > 0 ? best.ground_light * shown : 0, ink: best.color || "#ffffff" });
   }
   const view = [viewL, viewT, viewR, viewB] as const, lifted = !!lightLiftCtx && thrown.some((t) => t.lift > 0);
+  const fillWash = () => { for (const t of thrown) wash.add(t.x, t.y, t.radius, t.wash, t.color, WASH_STEEP); };
+  const fillLift = () => { for (const t of thrown) if (t.lift > 0) lift.add(t.x, t.y, t.radius, t.lift, liftInk(t.ink), LIFT_STEEP); };
+  if (world) {
+    const cut = worldCovers;
+    worldCovers = false;
+    if (lifted) {
+      world.onto("lift", true);
+      world.globalCompositeOperation = "source-over";
+      renewField(lift, now, view, fillLift);
+      place(lightCtx);
+      drawField(lightCtx, lift);
+    }
+    world.onto("light", true);
+    world.imageSmoothingEnabled = true;
+    world.globalCompositeOperation = "lighter";
+    if (cut && lightLayers.particles) {
+      // (first those that something may cover, less what covers them)
+      drawGlowsIn(world, glows.filter((g) => g.under), night);
+      world.lay("covers", "destination-out");
+    }
+    if (thrown.length) {
+      renewField(wash, now, view, fillWash);
+      place(lightCtx);
+      drawField(lightCtx, wash);
+    }
+    if (lightLayers.particles) {
+      drawGlowsIn(world, cut ? glows.filter((g) => !g.under) : glows, night);
+      lastFrame.particlesDrawn = glows.length;
+    }
+    drawPaints(lightCtx, paints, night);
+    lit.lift = lifted;
+    lit.light = thrown.length + glows.length + paints.length > 0;
+    world.restore();
+    world.onto("scene");
+    return;
+  }
   if (thrown.length) {
-    renewField(wash, now, view, () => { for (const t of thrown) wash.add(t.x, t.y, t.radius, t.wash, t.color, WASH_STEEP); });
+    renewField(wash, now, view, fillWash);
     drawField(lightCtx, wash);
   }
   if (lifted) {
-    renewField(lift, now, view, () => { for (const t of thrown) if (t.lift > 0) lift.add(t.x, t.y, t.radius, t.lift, liftInk(t.ink), LIFT_STEEP); });
+    renewField(lift, now, view, fillLift);
     startLift(game, base, offsetX, offsetY);
     drawField(lightLiftCtx!, lift);
   }
@@ -464,13 +546,7 @@ export function renderLightMap(game: HTMLCanvasElement, base: DOMMatrix, offsetX
     lastFrame.particlesDrawn = glows.length;
   }
 
-  lightCtx.globalCompositeOperation = "source-over";
-  for (const p of paints) {
-    lightCtx.setTransform(p.m);
-    lightCtx.globalAlpha = Math.min(1, night * 1.5); // (a storm counts as half a night, and is nearly as dark)
-    p.paint(lightCtx);
-  }
-  lightCtx.globalAlpha = 1;
+  drawPaints(lightCtx, paints, night);
 
   layGrain(lightCtx, 1 / 255, "all");
   if (lifted) layGrain(lightLiftCtx!, 0.06, "lit");

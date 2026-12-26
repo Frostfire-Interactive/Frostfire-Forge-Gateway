@@ -561,10 +561,11 @@ function createNPC(data: any) {
   return npc as any;
 }
 
-/** Puts an NPC that walks a path where it is now, facing the way it goes, in its walk or stand pose. */
-export function stepNpcWalk(npc: any): void {
+/** Puts an NPC that walks a path where it is now, facing the way it goes, in its walk or stand pose. `at`: the time of the
+ *  frame it is drawn in (frameclock.ts), by performance.now(). */
+export function stepNpcWalk(npc: any, at: number = performance.now()): void {
   if (!npc?.walk) return;
-  const pose = poseAt(npc.walk, npc.walkAnchor, serverNowMs(), npc.id);
+  const pose = poseAt(npc.walk, npc.walkAnchor, serverNowMs() - (performance.now() - at), npc.id);
   const away = isAway(pose, (window as any).mapData?.name);
   // Back through a door: it fades in as one that just came.
   if (npc.away && !away) npc.shownAt = 0;

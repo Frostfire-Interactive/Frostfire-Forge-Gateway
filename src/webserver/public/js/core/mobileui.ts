@@ -2,6 +2,8 @@ import Cache from "./cache.js";
 import { cachedPlayerId } from "./socket.js";
 import controlPanel from "./controlpanel.js";
 import { ACTIONS, getKey } from "./keybinds.js";
+import { canOpenSubclasses } from "./subclasswindow.js";
+import "./notch.js";
 
 // State management
 let isMenuOpen = false;
@@ -40,9 +42,17 @@ function showAdminEntries() {
   if (changed) calculateRadialPositions();
 }
 
+/** Greys out what the player cannot open yet: the specialization window, until their class has its subclasses. */
+export function greyOutClosed() {
+  radialItems.forEach((item) => {
+    if (item.getAttribute('data-action') === 'subclass') (item as HTMLButtonElement).disabled = !canOpenSubclasses();
+  });
+}
+
 function openRadialMenu() {
   if (!radialMenu || !radialOverlay || !radialMenuBtn) return;
   showAdminEntries();
+  greyOutClosed();
   isMenuOpen = true;
   radialMenu.classList.remove('hidden', 'closing');
   radialMenu.classList.add('active');

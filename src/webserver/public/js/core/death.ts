@@ -1,9 +1,12 @@
+import { textShadowCss } from "./textshadow.js";
 import { sendRequest, cachedPlayerId } from "./socket.js";
 import Cache from "./cache.js";
 import { SKELETON_TTL_MS, getScreenView, worldToScreenCss } from "./skeletons.js";
 import { worldToScreen } from "./worldzoom.js";
 import { cutsceneHoldsInput } from "./cutscenehold.js";
 import { healerName } from "./gamelooks.js";
+import { worldContext } from "./gamecanvas.js";
+import type { Grey } from "./glworld/passes.js";
 import { setSpiritHealer, spiritHealerHere } from "./spirithealer.js";
 
 // Whether this device uses the zoomed-out mobile viewport (mirrors map.ts).
@@ -46,12 +49,17 @@ function syncGreyscale(): void {
     : isTouchViewport()
       ? "grayscale(1)"
       : "grayscale(1) blur(0.5px) sepia(0.4) hue-rotate(185deg) saturate(2.2)";
+  syncWisps();
+  // (WebGL takes the colors away as it draws)
+  if (worldContext()) return;
   const canvas = document.getElementById("game") as HTMLCanvasElement | null;
   if (canvas) canvas.style.filter = filter;
   const above = document.getElementById("game-above") as HTMLCanvasElement | null;
   if (above) above.style.filter = filter;
-  syncWisps();
 }
+
+/** What WebGL does to the world's colors for one who is dead (see syncGreyscale), or null. */
+export const worldGrey = (): Grey | null => (!(selfDead || selfGhost) ? null : isTouchViewport() ? "plain" : "ghostly");
 
 export function setSelfDead(dead: boolean): void {
   selfDead = dead;
@@ -320,7 +328,7 @@ function updateCorpseEdge(m: { x: number; y: number }, pos: { x: number; y: numb
     distEl.textContent = label;
     distEl.style.cssText =
       "margin-top:4px;font:bold 12px 'Comic Relief',sans-serif;color:#FFD9D9;" +
-      "text-shadow:1px 1px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000;";
+      textShadowCss("1px 1px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000");
   }
 }
 

@@ -5,9 +5,10 @@ import { applyWindVelocity } from "./windphysics.ts";
 import { carryByWind, resetWind } from "./particlewind.ts";
 import { windGust } from "./windgust.ts";
 import { liveWind } from "./liveweather.ts";
-import { spotFor } from "./facing.ts";
+import { spotFor, type Facing } from "./facing.ts";
 import { startWithin } from "./particlespread.ts";
 
+/** Gives off, moves and draws what a source shows of one particle. */
 export function updateSourceParticle(particle: Particle, entity: any, context: CanvasRenderingContext2D, deltaTime: number): void {
 
       if (!entity.particleArrays) {
@@ -37,16 +38,7 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
       if (particle.static_light) {
         for (const p of particleArray) particlePool.release(p);
         particleArray.length = 0;
-        if (spot === null || (entity.live && !entity.live.has(particle.name || ''))) return;
-        const sprite = particleSprites(particle)();
-        const x = entity.position.x + Number(spot?.x ?? base?.x ?? 0), y = entity.position.y + Number(spot?.y ?? base?.y ?? 0) + hoverAt(particle, performance.now() / 1000);
-        const shine = (particle.opacity ?? 1) * (particle.flicker ? flickerAt(Number(entity.id) || 0, performance.now() / 1000, particle.flicker).level : 1);
-        context.globalCompositeOperation = sprite.blend;
-        context.globalAlpha = shine;
-        if (shine > 0.003) drawSprite(context, sprite, x, y);
-        if ((particle.glow_intensity || 0) > 0) queueSprite(context.getTransform(), sprite, x, y, shine);
-        context.globalCompositeOperation = 'source-over';
-        context.globalAlpha = 1;
+        drawSourceParticle(particle, entity, context);
         return;
       }
       entity.lastEmitTime[particle.name || ''] += clampedDelta * 1000;
@@ -91,9 +83,6 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         return;
       }
 
-      const entityPosX = entity.position.x;
-      const entityPosY = entity.position.y;
-
       // Only apply wind if particle is affected by weather
       let windSpeed = 0;
       let windDirection = null;
@@ -113,19 +102,6 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
       // Velocity caps based on base particle velocity, wind can push beyond this
       const maxVelX = Math.abs(particle.velocity?.x || 0) || 1;
       const maxVelY = Math.abs(particle.velocity?.y || 0) || 1;
-      const particleOpacity = particle.opacity;
-      const glowIntensity = particle.glow_intensity || 0;
-
-      context.globalCompositeOperation = 'lighter';
-      // Clear any stray shadow state from earlier draws so it can't re-blur the sprite.
-      context.shadowColor = 'transparent';
-      context.shadowBlur = 0;
-
-      const spriteOf = particleSprites(particle), hover = hoverAt(particle, seconds);
-      const lean = particle.flicker ? flickerAt(Number(entity.id) || 0, seconds, particle.flicker) : null;
-      context.globalCompositeOperation = spriteOf().blend; // a Normal blend or an image is laid over what is behind, not added as light
-      // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
-      let glowMatrix: DOMMatrix | null = null;
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
@@ -160,24 +136,75 @@ export function updateSourceParticle(particle: Particle, entity: any, context: C
         p.localposition.x += p.velocity.x * physDelta;
         p.localposition.y += p.velocity.y * physDelta;
         if (windSpeed > 0) carryByWind(p, windSpeed, windDirection, gust, physDelta, seconds);
+      }
+      drawSourceParticle(particle, entity, context);
+}
 
-        if (spot === null) continue; // not seen from this side: it lives on, for when they turn back
+/** Draws what is out of one particle of a source, as it is now. `facing`: the way its wearer is seen, when it is not the way they
+ *  face (their reflection, reflection.ts). */
+export function drawSourceParticle(particle: Particle, entity: any, context: CanvasRenderingContext2D, facing: Facing | undefined = entity.facing): void {
+      const spot = spotFor(particle, facing);
+      if (spot === null) return; // not seen from this side: it lives on, for when they turn back
+      const seconds = performance.now() / 1000, glows = (particle.glow_intensity || 0) > 0;
+      const lean = particle.flicker ? flickerAt(Number(entity.id) || 0, seconds, particle.flicker) : null;
 
-        let alpha = shownAt(p.lifetime, p.currentLife, particle.fade_in) * particleOpacity;
+      if (particle.static_light) {
+        if (entity.live && !entity.live.has(particle.name || '')) return;
+        const sprite = particleSprites(particle)(), base = spot ?? particle.localposition;
+        const x = entity.position.x + Number(base?.x ?? 0), y = entity.position.y + Number(base?.y ?? 0) + hoverAt(particle, seconds);
+        const shine = (particle.opacity ?? 1) * (lean?.level ?? 1);
+        context.globalCompositeOperation = sprite.blend;
+        context.globalAlpha = shine;
+        if (shine > 0.003) drawSprite(context, sprite, x, y);
+        if (glows) queueSprite(context.getTransform(), sprite, x, y, shine);
+        context.globalCompositeOperation = 'source-over';
+        context.globalAlpha = 1;
+        return;
+      }
+
+      const particles = entity.particleArrays?.[particle.name || ''];
+      if (!particles?.length) return;
+      // Clear any stray shadow state from earlier draws so it can't re-blur the sprite.
+      context.shadowColor = 'transparent';
+      context.shadowBlur = 0;
+
+      const spriteOf = particleSprites(particle), hover = hoverAt(particle, seconds);
+      context.globalCompositeOperation = spriteOf().blend; // a Normal blend or an image is laid over what is behind, not added as light
+      // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
+      let glowMatrix: DOMMatrix | null = null;
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        let alpha = shownAt(p.lifetime, p.currentLife, particle.fade_in) * particle.opacity;
 
         if (lean) alpha *= lean.level;
         context.globalAlpha = alpha;
 
         const particleSprite = spriteOf(p);
 
-        const cx = entityPosX + (spot?.x ?? 0) + p.localposition.x + swayOf(lean, particle.size || 5, p.lifetime, p.currentLife);
-        const cy = entityPosY + (spot?.y ?? 0) + p.localposition.y + hover;
+        const cx = entity.position.x + (spot?.x ?? 0) + p.localposition.x + swayOf(lean, particle.size || 5, p.lifetime, p.currentLife);
+        const cy = entity.position.y + (spot?.y ?? 0) + p.localposition.y + hover;
         if (alpha > 0.003) drawSprite(context, particleSprite, cx, cy);
-        if (glowIntensity > 0) queueSprite(glowMatrix ??= context.getTransform(), particleSprite, cx, cy, alpha);
+        if (glows) queueSprite(glowMatrix ??= context.getTransform(), particleSprite, cx, cy, alpha);
       }
 
       // Reset blend mode
       context.globalCompositeOperation = 'source-over';
 
       context.globalAlpha = 1;
+}
+
+/** How far to each side of (x, y) what is out of one particle of a source reaches, at most; 0 when nothing is. */
+export function reachOfParticle(particle: Particle, entity: any, x: number, y: number): { across: number; up: number; down: number } {
+  const reach = { across: 0, up: 0, down: 0 }, spot = spotFor(particle, entity.facing);
+  const out = particle.static_light ? [{ localposition: spot ? { x: 0, y: 0 } : particle.localposition }] : entity.particleArrays?.[particle.name || ''] ?? [];
+  if (spot === null || !out.length) return reach;
+  const half = particleSprites(particle)().half + Math.abs(hoverAt(particle, performance.now() / 1000));
+  for (const p of out) {
+    const px = entity.position.x + (spot?.x ?? 0) + Number(p.localposition?.x ?? 0) - x, py = entity.position.y + (spot?.y ?? 0) + Number(p.localposition?.y ?? 0) - y;
+    reach.across = Math.max(reach.across, Math.abs(px) + half);
+    reach.up = Math.max(reach.up, half - py);
+    reach.down = Math.max(reach.down, half + py);
+  }
+  return reach;
 }

@@ -1,3 +1,4 @@
+import { textShadowCss } from "./textshadow.js";
 import Cache from "./cache.js";
 import { cachedPlayerId } from "./socket.js";
 import { getScreenView, worldToScreenCss } from "./skeletons.js";
@@ -174,7 +175,7 @@ function showEdge(mark: QuestMark, pos: { x: number; y: number }, distance: numb
     const name = document.createElement("div");
     const dist = document.createElement("div");
     const text = "font:bold 11px 'Comic Relief',sans-serif;color:#FFF3C4;white-space:nowrap;" +
-      "text-shadow:1px 1px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000;";
+      textShadowCss("1px 1px 2px #000, -1px -1px 2px #000, 1px -1px 2px #000, -1px 1px 2px #000");
     name.style.cssText = `margin-top:2px;max-width:150px;overflow:hidden;text-overflow:ellipsis;${text}`;
     dist.style.cssText = text;
     el.append(questionMark(), name, dist);

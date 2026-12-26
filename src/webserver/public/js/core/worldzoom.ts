@@ -118,9 +118,13 @@ export function mapCenterOffsetX(): number {
  *  player's zoom eases: a map's edge the camera keeps in place (above the hotbar) would flick between two rows of
  *  pixels each frame. */
 export function snapWorld(v: number): number {
-  if (cinematic === null && !editing() && shown !== target) return v;
-  const z = canvasDpr() * worldZoom();
-  return Math.round(v * z) / z;
+  const z = snappedPixels();
+  return z > 0 ? Math.round(v * z) / z : v;
+}
+
+/** Screen pixels to a world px where the world is put on whole ones (snapWorld), 0 while it is not. */
+export function snappedPixels(): number {
+  return cinematic === null && !editing() && shown !== target ? 0 : canvasDpr() * worldZoom();
 }
 
 /** Where the world is moved to for a camera there. The camera is put on a pixel by itself, as whoever it follows is (player.ts
@@ -132,6 +136,30 @@ export function worldOffset(camX: number, camY: number): { x: number; y: number 
   };
 }
 
+/** How much of a screen pixel the world is from where worldOffset puts it, to the right and down: between pixels it is this much
+ *  further on. Put on whole ones alone, a walk goes 2, 2, 2 and then 3 pixels, a dozen jerks a second. To a side the camera has
+ *  not gone for a moment it is none: a world that stands still is as sharp as its art. */
+export function betweenPixels(camX: number, camY: number, now: number): { x: number; y: number } {
+  const z = snappedPixels();
+  return { x: partOf(gone.x, camX, z, now), y: partOf(gone.y, camY, z, now) };
+}
+
+/** After this long in one place the camera stands still. */
+const STILL_MS = 100;
+/** Where the camera last was to each side, and since when. */
+const gone = { x: { at: NaN, since: -Infinity }, y: { at: NaN, since: -Infinity } };
+
+function partOf(last: { at: number; since: number }, at: number, z: number, now: number): number {
+  if (at !== last.at) {
+    // (the first place it is seen at is not a step)
+    last.since = Number.isNaN(last.at) ? -Infinity : now;
+    last.at = at;
+  }
+  if (!(z > 0) || now - last.since >= STILL_MS) return 0;
+  const by = (snapWorld(at) - at) * z;
+  return Math.abs(by) < 0.004 ? 0 : by;
+}
+
 /** Eases the shown zoom towards the one asked for, once a frame: done before the camera is placed (renderer.ts), so the
  *  camera is placed for the zoom the frame is drawn at. Again at the same time it changes nothing. */
 export function stepWorldZoom(now = performance.now()): void {
@@ -140,7 +168,8 @@ export function stepWorldZoom(now = performance.now()): void {
     levelsFor = canvasDpr();
     target = nearestLevel(target);
   }
-  if (shown !== target) {
+  // (two fingers on the world hold it where they are)
+  if (shown !== target && !pinch) {
     const dt = lastStep ? Math.min(0.1, Math.max(0, now - lastStep) / 1000) : 0;
     shown += (target - shown) * (1 - Math.exp(-dt / EASE));
     if (Math.abs(target - shown) < 0.002) shown = target;
@@ -204,8 +233,39 @@ function step(direction: 1 | -1): void {
   setZoom(all[Math.min(all.length - 1, Math.max(0, i + direction))]!);
 }
 
-/** Ctrl + wheel and Ctrl + plus, minus and 0 on the game page. The browser's own page zoom stays off for them. */
+/** Two fingers on the world: how far apart they were as they came down, and the zoom shown then. */
+let pinch: { apart: number; from: number } | null = null, pinchedAt = -Infinity;
+/** Past this much closer or further apart, letting go takes the zoom at least one level on. */
+const PINCH_STEP = 1.12;
+
+/** Two fingers zoom, or did a moment ago: what they do as they are lifted is no tap. */
+export const pinching = (now = performance.now()): boolean => pinch !== null || now - pinchedAt < 350;
+
+function onPinch(event: TouchEvent): void {
+  // (only fingers on the world itself: the other may be on the joystick)
+  const on = Array.from(event.touches).filter((touch) => (touch.target as HTMLElement)?.id === "game");
+  if (on.length !== 2 || editing() || cinematic !== null) {
+    if (!pinch) return;
+    const { from } = pinch, by = shown / from, was = nearestLevel(from);
+    pinch = null;
+    pinchedAt = performance.now();
+    // the nearest level there is, at which the art is sharp: it eases to it
+    if (nearestLevel(shown) !== was || (by < PINCH_STEP && by > 1 / PINCH_STEP)) return setZoom(shown);
+    target = was;
+    return step(by > 1 ? 1 : -1);
+  }
+  const apart = Math.max(24, Math.hypot(on[0]!.clientX - on[1]!.clientX, on[0]!.clientY - on[1]!.clientY));
+  if (!pinch || event.type === "touchstart") {
+    pinch = { apart, from: shown };
+    return;
+  }
+  const all = levels();
+  shown = Math.min(all[all.length - 1]!, Math.max(all[0]!, pinch.from * (apart / pinch.apart)));
+}
+
+/** Two fingers on a touch screen, Ctrl + wheel and Ctrl + plus, minus and 0 on the game page. The browser's own page zoom stays off for them. */
 export function installWorldZoom(): void {
+  for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"] as const) window.addEventListener(type, onPinch, { passive: true });
   window.addEventListener("wheel", (event) => {
     if (!event.ctrlKey) return;
     // the page itself never zooms

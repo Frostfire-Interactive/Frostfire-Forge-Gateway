@@ -1,3 +1,7 @@
+import { cardWay } from "./glmap/context.js";
+import { worldContext } from "./gamecanvas.js";
+import { PHONE } from "./renderpath.js";
+
 type Level = "error" | "warn" | "info";
 
 const ENDPOINT = "/api/client-log";
@@ -30,6 +34,7 @@ function deviceReport(): string {
     `screen=${screen.width}x${screen.height}`,
     `dpr=${window.devicePixelRatio}`,
     `url=${location.pathname}`,
+    `renderer=${worldContext() ? (cardWay() ?? "none yet") : "2d"}${PHONE ? " (phone)" : ""}`,
   ];
   try {
     const gl = document.createElement("canvas").getContext("webgl2");
@@ -117,4 +122,5 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", () => void flush(true));
 
-export {};
+/** Says something in the server's log that is not wrong. */
+export const reportInfo = (message: string): void => enqueue("info", message);

@@ -1,6 +1,7 @@
 import { drawEyes, eyesIn, type Eyes } from "./bodyeyes.js";
 import { drawSmoke } from "./bodysmoke.js";
 import { glowsUnder, queueGlow } from "./glowqueue.js";
+import { placeOn, sizeOf, unscaleBody } from "./playersize.js";
 
 // How buffs change the character itself: colored all over, seen through, with light along its edge, flames about it and burning eyes. The server sends
 // it with an effect as `body` (its systems/bodylook.ts). It comes and goes over a moment, never at once.
@@ -228,9 +229,10 @@ function make(parts: BodyPart[], body: ShownBody, left: number, top: number, wid
 
 /**
  * Draws the parts of `host` as one picture, so what is behind shows through all of it alike, and not each part through the
- * others. Their places are px of the parts; `scale` and (x, y) put them on the canvas.
+ * others. Their places are px of the parts; `scale` and (x, y) put them on the canvas. `still`: a second picture of them, which
+ * leaves their smoke as it is.
  */
-export function drawBody(context: CanvasRenderingContext2D, host: object, parts: BodyPart[], body: ShownBody, x = 0, y = 0, scale = 1): void {
+export function drawBody(context: CanvasRenderingContext2D, host: object, parts: BodyPart[], body: ShownBody, x = 0, y = 0, scale = 1, still = false): void {
   if (parts.length === 0) return;
   const left = Math.floor(Math.min(...parts.map((p) => p.x))) - EDGE, top = Math.floor(Math.min(...parts.map((p) => p.y))) - EDGE;
   const width = Math.ceil(Math.max(...parts.map((p) => p.x + p.width))) - left + EDGE, height = Math.ceil(Math.max(...parts.map((p) => p.y + p.height))) - top + EDGE;
@@ -247,14 +249,18 @@ export function drawBody(context: CanvasRenderingContext2D, host: object, parts:
   const matrix = body.rim > 0 ? context.getTransform() : null;
   const { art } = made;
   // (as wide as the character: the pictures are made for a player)
-  const size = body.fire > 0 && art.feet > 0 ? Math.max(1, (art.feet - art.top) / 45) * scale : 0;
+  const size = body.fire > 0 && art.feet > 0 ? Math.max(1, (art.feet - art.top) / 45) * scale * sizeOf(host) : 0;
   const colors = { dark: body.flames, light: body.light, light2: body.light2 };
-  const middle = x + (left + (art.left + art.right) / 2) * scale, feet = y + (top + art.feet) * scale;
+  // (the smoke is of the world, not of the character: at another size too it stays where it was left)
+  const from = placeOn(host, x, y, x + (left + (art.left + art.right) / 2) * scale, y + (top + art.feet) * scale);
   const smoke = (front: boolean) => {
+    context.save();
+    unscaleBody(context, host, x, y);
     // (smoke and light are smooth, whatever the character is drawn as)
     context.imageSmoothingEnabled = true;
     context.globalAlpha = alpha * body.fire;
-    drawSmoke(context, host, colors, now, middle, feet, size, front);
+    drawSmoke(context, host, colors, now, from.x, from.y, size, front, still);
+    context.restore();
   };
   glowsUnder(true);
   if (size > 0) smoke(false);

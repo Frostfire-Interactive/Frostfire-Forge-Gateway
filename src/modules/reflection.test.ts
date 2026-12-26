@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { groundLayer, mirrorLine, posesFacingBack, reflectGids, reflectRuns, standingFeet, standingReflected, standingTiles, waterMask, waterPalette } from "../webserver/public/js/core/reflection.ts";
+import { cellKey as key, groundLayer, mirrorLine, posesFacingBack, reflectCells, reflectGids, softWater, standingFeet, standingReflected, standingTiles, waterMask, waterPalette } from "../webserver/public/js/core/reflection.ts";
 
 // layers: water at z 0, decorations at z 1, the layer sorted with the characters at z 2.5, roofs at z 3
 const cuts = [{ key: 1 }, { key: 2, player: true }, { key: 3 }];
@@ -23,7 +23,7 @@ describe("reflections", () => {
     expect(groundLayer(3, cuts)).toBe(false);
   });
 
-  test("a cell reflects when its top ground tile does, as runs along each row", () => {
+  test("a cell reflects when its top ground tile does, with that tile", () => {
     const map = mapWith([
       { name: "water", zIndex: 0, rows: [[1, 1, 1, 9], [1, 1, 1, 1]] },
       // a lily pad laid over the water, a tree sorted with the characters, a roof over everything
@@ -32,7 +32,9 @@ describe("reflections", () => {
       { name: "roofs", zIndex: 3, rows: [[0, 0, 0, 0], [0, 0, 0, 8]] },
       { name: "collision", zIndex: 5, rows: [[1, 1, 1, 1], [1, 1, 1, 1]] },
     ]);
-    expect(reflectRuns(map, new Set([1]), 0, 0, 3, 1)).toEqual([[0, 0, 0], [0, 2, 2], [1, 0, 3]]);
+    expect(reflectCells(map, new Set([1]), 0, 0, 3, 1)?.gids).toEqual(new Int32Array([1, 0, 1, 0, 1, 1, 1, 1]));
+    // (a rect that goes past the map)
+    expect(reflectCells(map, new Set([1, 9]), 2, -1, 5, 0)).toEqual({ x0: 2, y0: -1, across: 4, down: 2, gids: new Int32Array([0, 0, 0, 0, 1, 9, 0, 0]) });
   });
 
   test("mirrored about the feet over water below them, about the top of the head when the water lies only above them", () => {
@@ -45,8 +47,16 @@ describe("reflections", () => {
     expect(mirrorLine(98, 42, 0, above)).toBe(42);
     // the water's edge at the shoulders: the reflection still starts at the head, all of it over the water
     expect(mirrorLine(98, 42, 0, (_x, y) => y < 60)).toBe(42);
-    // the water's edge too far above the head: no reflection up there, down as usual
-    expect(mirrorLine(98, 42, 0, (_x, y) => y < 20)).toBe(98);
+    // the water's edge well above the head: the far end of the reflection reaches it
+    expect(mirrorLine(98, 42, 0, (_x, y) => y < 20)).toBe(42);
+    // too far for that: down, as usual
+    expect(mirrorLine(98, 42, 0, (_x, y) => y < -50)).toBe(98);
+    // water on both sides: the nearer
+    expect(mirrorLine(98, 42, 0, (_x, y) => y < 20 || y > 106)).toBe(98);
+    expect(mirrorLine(98, 42, 0, (_x, y) => y < 38 || y > 120)).toBe(42);
+    // a shore at a slant: water at the shoulder's side is enough
+    expect(mirrorLine(98, 42, 0, (x, y) => x >= 8 && y < 30)).toBe(98);
+    expect(mirrorLine(98, 42, 0, (x, y) => x >= 8 && y < 30, 12)).toBe(42);
     // no water near: down, as usual
     expect(mirrorLine(98, 50, 0, () => false)).toBe(98);
   });
@@ -96,13 +106,33 @@ describe("reflections", () => {
 
   test("nothing reflects without a list, or where no chunk is loaded", () => {
     const map = mapWith([{ name: "water", zIndex: 0, rows: [[1, 1, 1, 1], [1, 1, 1, 1]] }]);
-    expect(reflectRuns(map, new Set(), 0, 0, 3, 1)).toEqual([]);
-    expect(reflectRuns(map, new Set([1]), 4, 0, 7, 1)).toEqual([]);
+    expect(reflectCells(map, new Set(), 0, 0, 3, 1)).toBeNull();
+    expect(reflectCells(map, new Set([1]), 4, 0, 7, 1)).toBeNull();
+  });
+
+  test("the water's edge is softened, each px the mean of those round it, and open water is water all over", () => {
+    // 1: all water, 2: a shore tile, 0: land
+    const across = 9, down = 8, shore = new Uint8Array(16).map((_, i) => (i % 4) * 85);
+    const gids = new Int32Array(across * down).map((_, k) => { const x = k % across, y = Math.floor(k / across); return x + y < 4 ? 0 : x + y === 4 || (x === 7 && y === 6) ? 2 : 1; });
+    const W = across * 4, H = down * 4, alpha = new Uint8Array(W * H), soft = new Uint32Array(W * H);
+    softWater({ x0: 0, y0: 0, across, down, gids }, 4, 4, (gid) => (gid === 2 ? shore : null), alpha, soft);
+    const raw = (x: number, y: number) => {
+      if (x < 0 || y < 0 || x >= W || y >= H) return 0;
+      const gid = gids[Math.floor(y / 4) * across + Math.floor(x / 4)];
+      return gid === 1 ? 255 : gid === 2 ? shore[(y % 4) * 4 + (x % 4)]! : 0;
+    };
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) sum += raw(x + dx, y + dy);
+        expect(alpha[y * W + x]).toBe(raw(x, y));
+        expect(soft[y * W + x]! >>> 24).toBe(Math.round(sum / 9));
+      }
+    }
   });
 });
 
 describe("what stands by the water reflects too", () => {
-  const key = (tx: number, ty: number) => (ty + 32768) * 65536 + (tx + 32768);
   /** The cells of a picture, one row a string, # a standing tile. */
   const cellsOf = (rows: string[]) => rows.flatMap((row, ty) => [...row].flatMap((c, tx) => (c === "#" ? [key(tx, ty)] : [])));
 
@@ -173,10 +203,10 @@ describe("what stands by the water reflects too", () => {
     // a two-tile tree at x 0 (foot row 2) on the bank with water under it; another at x 2 with only grass under it
     const tiles = new Map<number, number[]>([[key(0, 0), [8]], [key(0, 1), [9]], [key(2, 0), [8]], [key(2, 1), [9]]]);
     const water = new Set([key(0, 2), key(0, 3), key(1, 2), key(1, 3)]);
-    const groups = standingReflected(tiles, water);
+    const groups = standingReflected(tiles, (tx, ty) => water.has(key(tx, ty)));
     expect(groups.length).toBe(1);
     expect(groups[0].foot).toBe(2);
     expect(groups[0].tiles.sort((a, b) => a[2] - b[2])).toEqual([[8, 0, 0], [9, 0, 1]]);
-    expect(standingReflected(tiles, new Set())).toEqual([]);
+    expect(standingReflected(tiles, () => false)).toEqual([]);
   });
 });

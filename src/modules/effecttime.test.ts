@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { descriptionLines, withEndTimes } from "../webserver/public/js/core/effecttime.ts";
-import { frameDebuffs } from "../webserver/public/js/core/framedebuffs.ts";
+import { frameEffects } from "../webserver/public/js/core/frameeffects.ts";
 
 test("an effect ends when its time is up, a permanent one never", () => {
   const [timed, look] = withEndTimes([
@@ -17,7 +17,7 @@ test("a permanent debuff stands last under the target frame", () => {
   const debuffs = withEndTimes([
     { id: "p", spell: "p", isDebuff: true, permanent: true }, { id: "q", spell: "q", isDebuff: true, permanent: true }, { id: "t", spell: "t", isDebuff: true, remaining: 3 },
   ], 0);
-  expect(frameDebuffs(debuffs, 0, () => "").map((d) => [d.id, d.seconds])).toEqual([["t", 3], ["p", Infinity], ["q", Infinity]]);
+  expect(frameEffects(debuffs, true, 0, () => "").map((d) => [d.id, d.seconds])).toEqual([["t", 3], ["p", Infinity], ["q", Infinity]]);
 });
 
 test("a description is one line or several", () => {

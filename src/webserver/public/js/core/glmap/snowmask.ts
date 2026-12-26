@@ -1,7 +1,7 @@
 // Where settled snow may lie on the current map, one texel per cell (snowcover.ts snowCells): on the tiles the Snow tab
 // marks, out of snow zones. The tile shader reads it smoothed (SNOW_GLSL), so snow thins out toward the cells it may not
-// lie on instead of stopping at the tiles' edges. For either map renderer (glmap, glmap-mobile), per WebGL context:
-// made when the map, its snow zones or the marked tiles change, and filled in a chunk at a time as chunks load. With it
+// lie on instead of stopping at the tiles' edges. Per WebGL context: made when the map, its snow zones or the marked
+// tiles change, and filled in a chunk at a time as chunks load. With it
 // the colours of the snowy ground and of the bare ground beside it (snowcover.ts snowLookTable), from the chunks loaded,
 // and what the shader needs to know of each cell and the cells round it (snowcover.ts snowCellData), worked out here
 // once when the cells change instead of for every px drawn: a phone's graphics card would feel that.
@@ -16,8 +16,6 @@ import { opaqueColors, opaqueGrid } from "../tilepixels.js";
 /** The texture units the mask, the patches' noise, the tile each cell's snow lies on, the colours' look, the cells'
  *  data and the marked tiles' ground colours are read from (the tile program uses 0 to 3). */
 const SNOW_UNIT = 4, NOISE_UNIT = 5, TOP_UNIT = 6, LOOK_UNIT = 7, CELL_UNIT = 8, GROUND_UNIT = 9;
-/** All of them: a renderer that binds textures for its own work keeps off these (glmap-mobile resources.ts UPLOAD_UNIT). */
-export const SNOW_TEXTURE_UNITS = [SNOW_UNIT, NOISE_UNIT, TOP_UNIT, LOOK_UNIT, CELL_UNIT, GROUND_UNIT];
 /** While a tile's picture is not there to read yet, the colours' look is worked out again this often. */
 const LOOK_RETRY_MS = 500;
 /** The noise's size in texels: made once, kept for the page's life. */

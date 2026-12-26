@@ -34,7 +34,6 @@ function showUnread(): void {
 function openChat(): void {
   if (!panel) return;
   panel.classList.add("open");
-  button?.classList.add("open");
   // All of it is read now, and what was shown beside the button is in the list.
   unread = 0;
   showUnread();
@@ -46,7 +45,6 @@ function closeChat(): void {
   if (!panel) return;
   if (document.activeElement === chatInput) chatInput.blur();
   panel.classList.remove("open", "typing");
-  button?.classList.remove("open");
 }
 
 /** A message came in while the chat is hidden: it is counted, and shown beside the button for a while. */

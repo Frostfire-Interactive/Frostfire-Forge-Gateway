@@ -61,8 +61,16 @@ export interface Wisp {
   shape: number; tint: number; front: boolean;
   /** The way the body went with it (a unit), once it went anywhere. */
   way?: readonly [number, number];
+  /** Where the soles were when it came off (y): the ground it is over, which goes with it while the body takes it along. */
+  ground: number;
+  /** It is drawn on its own in this frame, not with the character (smokedepth.ts). */
+  apart?: boolean;
 }
-interface Smoke { x: number; feet: number; at: number; owed: number; wisps: Wisp[]; gone: [number, number] }
+interface Smoke {
+  x: number; feet: number; at: number; owed: number; wisps: Wisp[]; gone: [number, number];
+  /** How it was drawn last, and the line the character is sorted by: over the soles by `under`. */
+  colors?: SmokeColors; alpha: number; line?: number; under?: number;
+}
 const smokes = new WeakMap<object, Smoke>();
 
 /** Wisps a second off a body that stands, and for each px of its way. */
@@ -82,7 +90,7 @@ function born(x: number, feet: number, since: number, size: number, random: () =
     cling: front ? 1 : 0.85, since, life: LIFE * (0.6 + random() * 0.4),
     rise: (11 + random() * 15) * size, sway: (1.5 + random() * 2.5) * size, turn: random() * Math.PI * 2,
     from: (13 + random() * 5) * size, to: (23 + random() * 9) * size,
-    shape: Math.floor(random() * SHAPES), tint: tint < 0.6 ? 0 : tint < 0.85 ? 1 : 2, front,
+    shape: Math.floor(random() * SHAPES), tint: tint < 0.6 ? 0 : tint < 0.85 ? 1 : 2, front, ground: feet,
   };
 }
 
@@ -104,7 +112,7 @@ export function wispsOf(host: object, x: number, feet: number, now: number, size
   let smoke = smokes.get(host);
   const many = crowdShare(host, now);
   if (!smoke || now - smoke.at > AWAY || Math.hypot(x - smoke.x, feet - smoke.feet) > WARP) {
-    smokes.set(host, (smoke = { x, feet, at: now, owed: 0, wisps: [], gone: [0, 0] }));
+    smokes.set(host, (smoke = { x, feet, at: now, owed: 0, wisps: [], gone: [0, 0], alpha: 0 }));
     for (let since = now - LIFE; since < now; since += 1000 / (STANDING * many)) smoke.wisps.push(born(x, feet, since, size, random));
   }
   const ms = now - smoke.at;
@@ -123,6 +131,7 @@ export function wispsOf(host: object, x: number, feet: number, now: number, size
       const held = w.cling * along * Math.exp((-LOOSE * (now - w.since)) / 1000);
       w.x += dx * held;
       w.y += dy * held;
+      w.ground += dy * held;
     }
     const due = ((ms / 1000) * STANDING + (step / size) * WALKING) * many, start = smoke.owed;
     smoke.owed += due;
@@ -131,6 +140,7 @@ export function wispsOf(host: object, x: number, feet: number, now: number, size
       const w = born(smoke.x + dx * share, smoke.feet + dy * share, smoke.at + ms * share, size, random);
       w.x += dx * (1 - share) * w.cling;
       w.y += dy * (1 - share) * w.cling;
+      w.ground += dy * (1 - share) * w.cling;
       smoke.wisps.push(w);
     }
     smoke.owed %= 1;
@@ -169,20 +179,49 @@ const BEHIND = 0.42, BEFORE = 0.18;
 /** px from the middle of the character from which a lit wisp behind it shines at night. */
 const BESIDE = [7, 13] as const;
 
-/** Draws the wisps behind the character, or those before its legs. The lit ones shine at night (glowqueue.ts). */
-export function drawSmoke(context: CanvasRenderingContext2D, host: object, colors: SmokeColors, now: number, x: number, feet: number, size: number, front: boolean): void {
-  const alpha = context.globalAlpha, sheet = sheetOf(colors), dark = isGlowing();
+/** The smoke of `host`, all of it to be drawn with it again, and how far the line it is sorted by (`line`, now) is under its soles; null
+ *  when there is none yet. */
+export function trailOf(host: object, line: number, now: number): { wisps: readonly Wisp[]; under: number } | null {
+  const smoke = smokes.get(host);
+  if (!smoke || !smoke.colors || now - smoke.at > AWAY) return null;
+  for (const w of smoke.wisps) w.apart = false;
+  // (the soles were last drawn with the line of the frame before, and go up and down a little with each step)
+  if (smoke.line !== undefined) {
+    const under = smoke.line - smoke.feet;
+    smoke.under = smoke.under === undefined || Math.abs(under - smoke.under) > 8 ? under : smoke.under + (under - smoke.under) * 0.05;
+  }
+  smoke.line = line;
+  return smoke.under === undefined ? null : { wisps: smoke.wisps, under: smoke.under };
+}
+
+/** Draws wisps of `host` away from it, as strongly as its smoke was drawn last. `shines`: the lit ones shine at night. */
+export function drawWisps(context: CanvasRenderingContext2D, host: object, wisps: readonly Wisp[], now: number, shines: boolean): void {
+  const smoke = smokes.get(host);
+  if (!smoke?.colors) return;
+  paint(context, wisps, smoke.colors, now, smoke.alpha, shines ? () => 1 : null);
+}
+
+/** `lit`: how much of a wisp's light is seen at night, by its place; null when none is. */
+function paint(context: CanvasRenderingContext2D, wisps: readonly Wisp[], colors: SmokeColors, now: number, alpha: number, lit: ((x: number) => number) | null): void {
+  const sheet = sheetOf(colors), dark = lit && isGlowing(), was = context.globalAlpha;
   let matrix: DOMMatrix | null = null;
-  for (const w of wispsOf(host, x, feet, now, size)) {
-    if (w.front !== front) continue;
-    const at = wispAt(w, now), shown = alpha * at.left * (front ? BEFORE : BEHIND);
+  for (const w of wisps) {
+    const at = wispAt(w, now), shown = alpha * at.left * (w.front ? BEFORE : BEHIND);
     if (shown < 0.004) continue;
     const wide = at.size * (1 + at.lean), high = at.size * (1 - at.lean), column = w.shape * PICTURE, row = w.tint * PICTURE;
     context.globalAlpha = shown;
     context.drawImage(sheet, column, row, PICTURE, PICTURE, at.x - wide / 2, at.y - high / 2, wide, high);
     if (!dark || w.tint === 0) continue;
-    const shine = shown * (front ? 0.5 : 0.8 * step(BESIDE[0] * size, BESIDE[1] * size, Math.abs(at.x - x)));
+    const shine = shown * (w.front ? 0.5 : 0.8 * lit(at.x));
     if (shine > 0.004) queueSprite(matrix ??= context.getTransform(), { canvas: sheet, x: column, y: row, size: at.size, half: at.size / 2, shared: true, fine: PICTURE / at.size }, at.x, at.y, shine);
   }
-  context.globalAlpha = alpha;
+  context.globalAlpha = was;
+}
+
+/** Draws the wisps behind the character, or those before its legs. The lit ones shine at night (glowqueue.ts). `still`: as they are,
+ *  for a second picture of the character: only the first one moves them on, and leaves out those drawn apart. */
+export function drawSmoke(context: CanvasRenderingContext2D, host: object, colors: SmokeColors, now: number, x: number, feet: number, size: number, front: boolean, still = false): void {
+  const alpha = context.globalAlpha, wisps = still ? smokes.get(host)?.wisps ?? [] : wispsOf(host, x, feet, now, size);
+  if (!still) Object.assign(smokes.get(host)!, { colors, alpha });
+  paint(context, wisps.filter((w) => w.front === front && (still || !w.apart)), colors, now, alpha, (at) => step(BESIDE[0] * size, BESIDE[1] * size, Math.abs(at - x)));
 }

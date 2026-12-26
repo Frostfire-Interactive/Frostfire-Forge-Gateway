@@ -1,3 +1,4 @@
+import { stepsTo } from "./typingstep.js";
 import { statLine } from "./statlines.js";
 import { config } from "../web/global.js";
 import { QUEUE_ASK_MS, queueHint } from "./loginqueuetext.js";
@@ -133,7 +134,7 @@ import { setTileSounds } from "./tilesounds.ts";
 import { zonesLoaded } from "./areazones.js";
 import { hasDesktopHost, reportRealm } from "./desktophost.js";
 import { zonesOfKind } from "./zonelogic.js";
-import { setNameSize } from "./namesize.js";
+import { setNameSize, setSpeechSize } from "./namesize.js";
 import { setNpcReach } from "./quest.js";
 import { setZoomLimits, widestView } from "./worldzoom.js";
 import { sameName } from "./names.js";
@@ -4009,9 +4010,9 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
 
       if (player) {
         // Handle player movement
-        player.typing = false;
         const sx = Math.round(moveData.x);
         const sy = Math.round(moveData.y);
+        if (stepsTo(player, sx, sy)) player.typing = false;
         const sentAt = typeof data.t === "number" ? data.t : null;
         if (playerId == cachedPlayerId && handoffBegun) break;
         if (playerId == cachedPlayerId && (gapDoneWait || (sentAt !== null && sentAt < ownEchoesFrom))) break;
@@ -4156,7 +4157,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         // Out-of-order datagram older than a step already applied: drop it.
         if (!pushSample(player.moveSamples ??= [], sx, sy, batchTime)) continue;
 
-        player.typing = false;
+        if (stepsTo(player, sx, sy)) player.typing = false;
         // A warp, not a step (as MOVEXY): they face the way the server says at once.
         const warped = !!player.serverPosition && Math.hypot(sx - player.serverPosition.x, sy - player.serverPosition.y) >= TELEPORT_PX;
         player.serverPosition.x = sx;
@@ -4434,6 +4435,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         setShadowStrength(envelope?.["settings"]?.shadows);
         setZoomLimits(envelope?.["settings"]?.zoom);
         setNameSize(envelope?.["settings"]?.nameSize);
+        setSpeechSize(envelope?.["settings"]?.speechSize);
         setNpcReach(envelope?.["settings"]?.npcReach);
         setDragLooks(envelope?.["settings"]?.drag);
         sessionStorage.setItem("connectionId", connectionId);
@@ -5609,6 +5611,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       setShadowStrength(data?.shadows);
       setZoomLimits(data?.zoom);
       setNameSize(data?.nameSize);
+      setSpeechSize(data?.speechSize);
       setNpcReach(data?.npcReach);
       setDragLooks(data?.drag);
       break;

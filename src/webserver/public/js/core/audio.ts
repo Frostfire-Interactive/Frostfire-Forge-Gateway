@@ -1,3 +1,4 @@
+import { measure } from "./soundmeasure.js";
 import { ambienceSlider, effectsSlider, musicSlider, mutedCheckbox, weatherSlider } from "./ui.js";
 import { fadePoints, musicLevel, ZONE_MUSIC_FADE, zoneMusicAction } from "./zonelogic.js";
 
@@ -60,21 +61,10 @@ export function ambienceVolume(): number { return sliderVolume(ambienceSlider); 
 export function weatherVolume(): number { return sliderVolume(weatherSlider); }
 
 const PEAK = 0.7, BOOST_MAX = 80;
-const SILENT = 0.002;
 interface Sound { buffer: AudioBuffer; boost: number; loudness: number; loopStart: number; loopEnd: number; looped?: AudioBuffer }
-function measured(buffer: AudioBuffer): Sound {
-  let peak = 0;
-  for (let c = 0; c < buffer.numberOfChannels; c++) { const d = buffer.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = d[i] < 0 ? -d[i] : d[i]; if (v > peak) peak = v; } }
-  let first = buffer.length, last = -1;
-  for (let c = 0; c < buffer.numberOfChannels; c++) {
-    const d = buffer.getChannelData(c);
-    for (let i = 0; i < first; i++) if (Math.abs(d[i]) > peak * SILENT) { first = i; break; }
-    for (let i = d.length - 1; i > last; i--) if (Math.abs(d[i]) > peak * SILENT) { last = i; break; }
-  }
+async function measured(buffer: AudioBuffer): Promise<Sound> {
+  const { peak, rms, first, last } = await measure(Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c)));
   const whole = last <= first;
-  let sum = 0;
-  for (let c = 0; c < buffer.numberOfChannels; c++) { const d = buffer.getChannelData(c); for (let i = 0; i < d.length; i++) sum += d[i] * d[i]; }
-  const rms = Math.sqrt(sum / Math.max(1, buffer.length * buffer.numberOfChannels));
   return {
     buffer, boost: peak > 0 ? Math.min(BOOST_MAX, PEAK / peak) : 1, loudness: peak > 0 ? rms / peak : 0,
     loopStart: whole ? 0 : first / buffer.sampleRate, loopEnd: whole ? buffer.duration : (last + 1) / buffer.sampleRate,

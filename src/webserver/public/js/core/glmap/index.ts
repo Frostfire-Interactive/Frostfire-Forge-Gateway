@@ -1,6 +1,6 @@
-import { getGL, getGeneration, beginCanvasPass, type GLState } from "./context.js";
+import { getGL, getGeneration, beginCanvasPass, bindOnto, drawOnto, isShared, sendDrawn, type GLState } from "./context.js";
 import { reachesTarget } from "./onscreen.js";
-import { getMapResources, getChunkTexture, sweepChunks, updateAnimations, type MapResources } from "./resources.js";
+import { getMapResources, getChunkTexture, sendChunk, sweepChunks, updateAnimations, type MapResources } from "./resources.js";
 import { MAX_SLICES_PER_DRAW, MAX_BLUR_TAPS, MAX_OCCLUDERS } from "./shaders.js";
 import { useSnow } from "./snowmask.js";
 
@@ -32,6 +32,10 @@ export interface MapPassOptions {
   wind?: number;
   // The snow settled on the ground (snowcover.ts), 0 to 1; none when left out.
   snow?: number;
+  // How much of a screen pixel the map is moved to the right and down (isShared); none when left out.
+  shift?: { x: number; y: number };
+  // The layer of the world it is drawn on (isShared), as large as the canvas; the canvas itself when left out.
+  onto?: WebGLFramebuffer | null;
 }
 
 // The waving tiles' phase and wind. The phase runs faster in a stronger wind; it is
@@ -147,13 +151,12 @@ function drawChunkSlices(s: GLState, chunk: any, originX: number, originY: numbe
   slices: number[], alpha: number, silhouette: boolean): void {
   if (slices.length === 0) return;
   const gl = s.gl;
-  // Chunk textures live on unit 0; an upload binds on the active unit.
-  gl.activeTexture(gl.TEXTURE0);
-  const gpu = getChunkTexture(s, chunk);
+  const gpu = getChunkTexture(chunk);
   if (!gpu) return;
   const shown = slices.filter((slice) => gpu.filled[slice]);
   if (shown.length === 0) return;
   const p = s.tile;
+  gl.activeTexture(gl.TEXTURE0);
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, gpu.texture);
   gl.uniform2f(p.u("uOrigin"), originX, originY);
   gl.uniform2f(p.u("uSize"), gpu.width * res.tileWidth, gpu.height * res.tileHeight);
@@ -162,9 +165,12 @@ function drawChunkSlices(s: GLState, chunk: any, originX: number, originY: numbe
   gl.uniform1i(p.u("uSilhouette"), silhouette ? 1 : 0);
   for (let start = 0; start < shown.length; start += MAX_SLICES_PER_DRAW) {
     const count = Math.min(MAX_SLICES_PER_DRAW, shown.length - start);
-    for (let i = 0; i < count; i++) sliceBuffer[i] = shown[start + i];
+    for (let i = 0; i < count; i++) sliceBuffer[i] = shown[start + (s.stacks ? count - 1 - i : i)]!;
     gl.uniform1iv(p.u("uSlices"), sliceBuffer);
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
+    if (s.stacks) {
+      gl.uniform1i(p.u("uCount"), count);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+    } else gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, count);
   }
 }
 
@@ -175,15 +181,13 @@ function drawYSortLayers(s: GLState, res: MapResources, c: { data: any; x: numbe
   const p = s.tile;
   const chunkPixelSize = mapData.chunkSize * mapData.tilewidth;
   const below = mapData.loadedChunks.get(`${c.x}-${c.y + 1}`);
-  let belowGPU = null;
-  if (below) {
+  const belowGPU = below ? getChunkTexture(below) : null;
+  if (belowGPU) {
     gl.activeTexture(gl.TEXTURE3);
-    belowGPU = getChunkTexture(s, below);
-    if (belowGPU) gl.bindTexture(gl.TEXTURE_2D_ARRAY, belowGPU.texture);
-    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, belowGPU.texture);
   }
   gl.uniform1i(p.u("uYSort"), mode);
-  const own = getChunkTexture(s, c.data);
+  const own = getChunkTexture(c.data);
   for (const slice of slices) {
     if (!own?.filled[slice]) continue;
     const name = c.data.layers[slice]?.name;
@@ -358,7 +362,7 @@ function layShadows(s: GLState, opts: MapPassOptions, canvasT: Transform, shadow
 // Re-target the canvas region without clearing it (after an offscreen pass).
 function beginCanvasRegion(s: GLState, { width, height, row = 0 }: Transform): void {
   const gl = s.gl;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  bindOnto(gl);
   const y = s.canvas.height - height * (row + 1);
   gl.viewport(0, y, width, height);
   gl.scissor(0, y, width, height);
@@ -366,6 +370,7 @@ function beginCanvasRegion(s: GLState, { width, height, row = 0 }: Transform): v
 
 function copyToTarget(s: GLState, target: CanvasRenderingContext2D, sw: number, sh: number,
   dx: number, dy: number, dw: number, dh: number, identity: boolean, row = 0): void {
+  sendDrawn();
   target.save();
   if (identity) target.setTransform(1, 0, 0, 1, 0, 0);
   target.globalAlpha = 1;
@@ -381,7 +386,8 @@ let aboveDrawn: { transform: Transform; drew: boolean } | null = null;
 const sameView = (a: Transform, b: Transform): boolean => a.scaleX === b.scaleX && a.scaleY === b.scaleY
   && a.translateX === b.translateX && a.translateY === b.translateY && a.width === b.width && a.height === b.height;
 
-/** Draws the map under the characters, or what is over them. Both go by what the first was told, when the view is the same. */
+/** Draws the map under the characters, or what is over them. Both go by what the first was told, when the view is the same.
+ *  On the game's own canvas (isShared) each is drawn when it is asked for, on an emptied `onto`. */
 export function renderMapPass(opts: MapPassOptions): void {
   const s = getGL();
   const mapData = window.mapData;
@@ -390,12 +396,6 @@ export function renderMapPass(opts: MapPassOptions): void {
   if (!res) return;
 
   stepWavePhase(opts.now, opts.wind);
-  if (opts.phase === "below") {
-    // Once per frame: free chunks that left loadedChunks, advance animations.
-    sweepChunks(s, mapData.loadedChunks);
-    updateAnimations(s, res, opts.now);
-  }
-
   const target = opts.target;
   const width = target.canvas.width;
   const height = target.canvas.height;
@@ -409,6 +409,20 @@ export function renderMapPass(opts: MapPassOptions): void {
     height,
     flipY: -1,
   };
+  if (opts.phase === "below") {
+    // Once per frame: free chunks that left loadedChunks, send those that came, advance animations.
+    sweepChunks(s, mapData.loadedChunks);
+    sendChunks(s, res, opts.visibleChunks, canvasT);
+    s.gl.activeTexture(s.gl.TEXTURE0);
+    updateAnimations(s, res, opts.now);
+  }
+  if (isShared()) {
+    const moved = opts.shift && (opts.shift.x || opts.shift.y) ? opts.shift : null, was = drawOnto(opts.onto ?? null);
+    try { drawMoved(s, moved, width, height, opts.phase === "below", () => drawPass(s, res, opts, canvasT)); } finally { drawOnto(was); }
+    s.gl.disable(s.gl.SCISSOR_TEST);
+    return;
+  }
+
   const ready = aboveDrawn;
   aboveDrawn = null;
   if (opts.phase === "above" && ready && sameView(ready.transform, canvasT)) {
@@ -427,6 +441,67 @@ export function renderMapPass(opts: MapPassOptions): void {
   }
   s.gl.disable(s.gl.SCISSOR_TEST);
   if (drew) copyToTarget(s, target, width, height, 0, 0, width, height, true);
+}
+
+/** Sends the chunks that are seen to the graphics card, and one a frame of those round them, before the player walks there. */
+function sendChunks(s: GLState, res: MapResources, visible: MapPassOptions["visibleChunks"], view: Transform): void {
+  const { loadedChunks, chunkSize, tilewidth } = window.mapData, across = chunkSize * tilewidth, later: any[] = [];
+  for (const { x, y } of visible) {
+    const chunk = loadedChunks.get(`${x}-${y}`);
+    if (chunk && reachesTarget(view, x * across, y * across, chunk.width * res.tileWidth, chunk.height * res.tileHeight)) sendChunk(s, res, chunk);
+    else if (chunk) later.push(chunk);
+    // (what stands on the border to the one below is sorted by it)
+    const below = loadedChunks.get(`${x}-${y + 1}`);
+    if (below) later.push(below);
+  }
+  for (const chunk of later) if (sendChunk(s, res, chunk)) return;
+}
+
+/** The map before it is moved by a part of a pixel. */
+let sheet: { generation: number; width: number; height: number; texture: WebGLTexture; target: WebGLFramebuffer } | null = null;
+
+/** Draws a pass where it goes, cleared first (see-through, or to black). `by`: how much of a pixel it is moved, or null. */
+function drawMoved(s: GLState, by: { x: number; y: number } | null, width: number, height: number, black: boolean, draw: () => boolean): boolean {
+  const { gl } = s;
+  if (!by) {
+    beginCanvasPass(s, width, height, 1, black);
+    return draw();
+  }
+  if (!sheet || sheet.generation !== getGeneration() || sheet.width !== width || sheet.height !== height) {
+    if (sheet?.generation === getGeneration()) { gl.deleteTexture(sheet.texture); gl.deleteFramebuffer(sheet.target); }
+    const texture = gl.createTexture()!, target = gl.createFramebuffer()!;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    sheet = { generation: getGeneration(), width, height, texture, target };
+  }
+  let drew: boolean;
+  const goal = drawOnto(sheet.target);
+  try {
+    beginCanvasPass(s, width, height, 1, black);
+    drew = draw();
+  } finally {
+    drawOnto(goal);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, goal);
+  gl.viewport(0, 0, width, height);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.disable(gl.BLEND);
+  gl.useProgram(s.shift.program);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, sheet.texture);
+  gl.uniform1i(s.shift.u("uSrc"), 0);
+  // (its rows go up)
+  gl.uniform2f(s.shift.u("uShift"), by.x, -by.y);
+  gl.bindVertexArray(s.quad);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  gl.bindVertexArray(null);
+  gl.enable(gl.BLEND);
+  return drew;
 }
 
 /** Draws one of the two passes on its part of the canvas. False when there was nothing to draw. */
@@ -546,22 +621,25 @@ export function renderMinimapMap(target: CanvasRenderingContext2D, worldLeft: nu
     maxX: mapData.width * mapData.tilewidth,
     maxY: mapData.height * mapData.tileheight,
   };
-  const t: Transform = { scaleX: 1, scaleY: 1, translateX: -worldLeft, translateY: -worldTop, width, height, flipY: -1 };
+  // (no larger than the canvas, which has the size of the screen when it is the game's)
+  const k = isShared() ? Math.min(1, s.canvas.width / width, s.canvas.height / height) : 1;
+  const w = Math.floor(width * k), h = Math.floor(height * k);
+  const t: Transform = { scaleX: k, scaleY: k, translateX: -worldLeft * k, translateY: -worldTop * k, width: w, height: h, flipY: -1 };
+
+  const seen = [...mapData.loadedChunks.values()].filter((chunk: any) => reachesTarget(t, chunk.chunkX * chunkPixelSize, chunk.chunkY * chunkPixelSize, chunk.width * mapData.tilewidth, chunk.height * mapData.tileheight));
+  for (const chunk of seen) sendChunk(s, res, chunk);
 
   const gl = s.gl;
   aboveDrawn = null;
-  beginCanvasPass(s, width, height);
+  beginCanvasPass(s, w, h);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   useTileProgram(s, res, t, clip);
 
   let drew = false;
-  for (const chunk of mapData.loadedChunks.values()) {
+  for (const chunk of seen) {
     const cx = chunk.chunkX * chunkPixelSize;
     const cy = chunk.chunkY * chunkPixelSize;
-    const cw = chunk.width * mapData.tilewidth;
-    const ch = chunk.height * mapData.tileheight;
-    if (cx + cw < worldLeft || cx > worldLeft + worldWidth || cy + ch < worldTop || cy > worldTop + worldHeight) continue;
     const layers: any[] = chunk.layers || [];
     const slices: number[] = [];
     for (const i of sortedLayerIndices(layers)) {
@@ -574,5 +652,5 @@ export function renderMinimapMap(target: CanvasRenderingContext2D, worldLeft: nu
   }
 
   gl.disable(gl.SCISSOR_TEST);
-  if (drew) copyToTarget(s, target, width, height, dx, dy, dw * (width / worldWidth), dh * (height / worldHeight), false);
+  if (drew) copyToTarget(s, target, w, h, dx, dy, dw * (width / worldWidth), dh * (height / worldHeight), false);
 }

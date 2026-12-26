@@ -1,7 +1,7 @@
 // Serves the map render test's page: the game's own canvases (game.html) and styles (game.css) with the harness
-// (harness.ts) bundled for the browser, on a free port of this machine.
+// (harness.ts, or another page of this folder) bundled for the browser, on a free port of this machine.
 import { readFileSync } from "node:fs";
-import { join, normalize } from "node:path";
+import { join, normalize, resolve } from "node:path";
 
 const PUBLIC = join(import.meta.dir, "../../webserver/public");
 
@@ -27,16 +27,16 @@ export function gameCanvases(html: string): string {
   return lines.slice(from, to + 1).map((line) => line.trim()).join("\n");
 }
 
-export async function bundleHarness(): Promise<string> {
-  const built = await Bun.build({ entrypoints: [join(import.meta.dir, "harness.ts")], target: "browser", format: "esm" });
+export async function bundleHarness(entry = "harness.ts"): Promise<string> {
+  const built = await Bun.build({ entrypoints: [resolve(import.meta.dir, entry)], target: "browser", format: "esm" });
   if (!built.success) throw new Error(`The map render harness did not bundle:\n${built.logs.map(String).join("\n")}`);
   let code = await built.outputs[0].text();
   for (const [key, value] of Object.entries(PLACEHOLDERS)) code = code.replaceAll(key, value);
   return code;
 }
 
-export async function startHarness(port = 0): Promise<{ url: string; stop(): void }> {
-  const code = await bundleHarness();
+export async function startHarness(port = 0, entry = "harness.ts"): Promise<{ url: string; stop(): void }> {
+  const code = await bundleHarness(entry);
   const canvases = gameCanvases(readFileSync(join(PUBLIC, "game.html"), "utf8"));
   const page = `<!DOCTYPE html>
 <html lang="en">

@@ -111,7 +111,7 @@ While it snows (`snowy`, or rain below 32 degrees), a layer of snow builds up on
 - The server keeps how much snow has settled on each world (`systems/snowsettle.ts`) and sends it with the weather as `snow` (0 to 1) in `WEATHER` and `CHANGE_WEATHER`. Every player in a world sees the same snow, and a reload keeps it. Between packets the client moves it on by the same rules.
 - When the server starts, each world works its snow out from its weather over the last 40 minutes, so it is the same on every node and after a restart, even with no one online to see it build up. A `random` world uses the weather it picked over that time; any other world uses the weather it has now, as if it had had it all along: a world set to snowy starts covered, a warm one bare.
 
-The settled snow is drawn by the map renderer (`snowcover.ts` and the tile shaders in `glmap` and `glmap-mobile`). While no snow falls and none lies, the client works out nothing for it.
+The settled snow is drawn by the map renderer (`snowcover.ts` and the tile shaders in `glmap`). While no snow falls and none lies, the client works out nothing for it.
 
 The drawing code is part of the game client (`weather.ts`, `snowcover.ts`, `ambience.ts`, `windstreaks.ts`, `windgust.ts`, `sandstorm.ts`, `blizzard.ts`, `fog.ts` and `tornado.ts` in the gateway's `public/js/core`).
 

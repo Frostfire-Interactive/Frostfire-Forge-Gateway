@@ -2,7 +2,7 @@ import Cache from "./cache.js";
 import { creatures, parseCreatureTarget, levelColor } from "./creature.js";
 import { drawHead, drawWhole } from "./portrait.js";
 import { getFarPartyTarget } from "./partytarget.js";
-import { frameDebuffs, type FrameDebuff } from "./framedebuffs.js";
+import { frameEffects, type FrameEffect } from "./frameeffects.js";
 import { formatDuration, removeItemTooltip, setupSpellTooltip } from "./tooltip.js";
 import { config } from "../web/global.js";
 
@@ -28,8 +28,9 @@ interface UnitView {
   image: HTMLImageElement | null;
   /** A corpse: the health bar is empty and says "Dead". */
   dead?: boolean;
-  /** Debuff icons shown under the frame (a targeted player's). */
-  debuffs?: FrameDebuff[];
+  /** The icons shown under the frame (a targeted player's): the buffs, and the debuffs in a row under them. */
+  buffs?: FrameEffect[];
+  debuffs?: FrameEffect[];
 }
 
 /** Same thresholds as the player health bars elsewhere in the HUD. */
@@ -42,6 +43,8 @@ function healthClass(pct: number): string {
 
 const clamp01 = (value: number) => Math.max(0, Math.min(1, value));
 
+interface EffectCell { el: HTMLElement; img: HTMLImageElement; stacks: HTMLElement; time: HTMLElement; shown: FrameEffect }
+
 /** One frame on screen, bound to its root element by id. */
 class UnitFrame {
   private root: HTMLElement | null = null;
@@ -52,8 +55,8 @@ class UnitFrame {
   private lastKey = "";
   /** Unit whose portrait is on the canvas; retried until its image has loaded. */
   private portraitFor = "";
-  /** The debuff icons on screen by effect id: kept while the effect runs, so a hover tooltip stays put. */
-  private debuffCells = new Map<string, { el: HTMLElement; img: HTMLImageElement; stacks: HTMLElement; time: HTMLElement; debuff: FrameDebuff }>();
+  /** The icons on screen by effect id, of each row: kept while the effect runs, so a hover tooltip stays put. */
+  private readonly cells = { buffs: new Map<string, EffectCell>(), debuffs: new Map<string, EffectCell>() };
 
   constructor(private readonly rootId: string) {}
 
@@ -64,7 +67,7 @@ class UnitFrame {
     const pick = (cls: string) => this.root!.querySelector<HTMLElement>(`.${cls}`);
     this.portrait = this.root.querySelector<HTMLCanvasElement>(".uf-portrait");
     this.portraitCtx = this.portrait?.getContext("2d") ?? null;
-    for (const cls of ["uf-name", "uf-level", "uf-health-fill", "uf-health-text", "uf-absorb", "uf-stamina-fill", "uf-stamina-text", "uf-debuffs"]) {
+    for (const cls of ["uf-name", "uf-level", "uf-health-fill", "uf-health-text", "uf-absorb", "uf-stamina-fill", "uf-stamina-text", "uf-buffs", "uf-debuffs"]) {
       this.el[cls] = pick(cls);
     }
     return true;
@@ -83,25 +86,25 @@ class UnitFrame {
     return true;
   }
 
-  /** The row of debuff icons under the frame: icon, stacks in the corner, time left underneath. Hover one to see what it is. */
-  private renderDebuffs(debuffs: FrameDebuff[]): void {
-    const row = this.el["uf-debuffs"];
+  /** A row of icons under the frame: icon, stacks in the corner, time left underneath. Hover one to see what it is. */
+  private renderEffects(kind: "buffs" | "debuffs", effects: FrameEffect[] = []): void {
+    const row = this.el[`uf-${kind}`], cells = this.cells[kind];
     if (!row) return;
-    const wanted = new Set(debuffs.map((d) => d.id));
-    for (const [id, cell] of this.debuffCells) {
+    const wanted = new Set(effects.map((d) => d.id));
+    for (const [id, cell] of cells) {
       if (wanted.has(id)) continue;
       removeItemTooltip(cell.el);
       cell.el.remove();
-      this.debuffCells.delete(id);
+      cells.delete(id);
     }
     let previous: HTMLElement | null = null;
-    for (const debuff of debuffs) {
-      const cell = this.debuffCells.get(debuff.id) ?? this.newDebuffCell(debuff);
-      cell.debuff = debuff;
-      if (cell.img.getAttribute("src") !== debuff.icon) cell.img.src = debuff.icon;
-      const stacks = debuff.stacks > 1 ? String(debuff.stacks) : "";
+    for (const effect of effects) {
+      const cell = cells.get(effect.id) ?? this.newCell(kind, effect);
+      cell.shown = effect;
+      if (cell.img.getAttribute("src") !== effect.icon) cell.img.src = effect.icon;
+      const stacks = effect.stacks > 1 ? String(effect.stacks) : "";
       if (cell.stacks.textContent !== stacks) cell.stacks.textContent = stacks;
-      const time = formatDuration(debuff.seconds);
+      const time = formatDuration(effect.seconds);
       if (cell.time.textContent !== time) cell.time.textContent = time;
       // In order, soonest to end first, without moving an icon that is already in place.
       const at: ChildNode | null = previous ? previous.nextSibling : row.firstChild;
@@ -110,27 +113,27 @@ class UnitFrame {
     }
   }
 
-  private newDebuffCell(debuff: FrameDebuff) {
+  private newCell(kind: "buffs" | "debuffs", shown: FrameEffect): EffectCell {
     const el = document.createElement("div");
-    el.className = "uf-debuff ui";
+    el.className = kind === "debuffs" ? "uf-effect debuff ui" : "uf-effect ui";
     const img = document.createElement("img");
-    img.className = "uf-debuff-icon ui";
+    img.className = "uf-effect-icon ui";
     img.draggable = false;
-    img.alt = debuff.spell;
+    img.alt = shown.spell;
     const stacks = document.createElement("span");
-    stacks.className = "uf-debuff-stacks ui";
+    stacks.className = "uf-effect-stacks ui";
     const time = document.createElement("span");
-    time.className = "uf-debuff-time ui";
+    time.className = "uf-effect-time ui";
     el.append(img, stacks, time);
-    const cell = { el, img, stacks, time, debuff };
+    const cell = { el, img, stacks, time, shown };
     if (!isMobileDevice) {
       // The same tooltip as the player's own buff bar, read live so the time left keeps counting.
       setupSpellTooltip(el, () => {
-        const { spell, effect } = cell.debuff;
+        const { spell, effect } = cell.shown;
         return {
           name: spell,
           description: cache.spells?.[spell]?.description,
-          isDebuff: true,
+          isDebuff: kind === "debuffs",
           activeEffect: {
             value: effect?.value,
             interval: effect?.interval,
@@ -143,7 +146,7 @@ class UnitFrame {
         };
       });
     }
-    this.debuffCells.set(debuff.id, cell);
+    this.cells[kind].set(shown.id, cell);
     return cell;
   }
 
@@ -158,10 +161,12 @@ class UnitFrame {
         this.lastKey = "";
         this.portraitFor = "";
       }
-      this.renderDebuffs([]);
+      this.renderEffects("buffs");
+      this.renderEffects("debuffs");
       return;
     }
-    this.renderDebuffs(view.debuffs ?? []);
+    this.renderEffects("buffs", view.buffs);
+    this.renderEffects("debuffs", view.debuffs);
 
     // A unit whose equipment changes (a new helmet) gets a fresh portrait.
     const portraitId = `${view.id}|${view.anim?.layers?.armor_helmet?.spriteSheet?.name ?? ""}`;
@@ -230,11 +235,11 @@ function creatureView(playerLevel: number): UnitView | null {
 const MISSING_ICON = () => `${config.ASSET_SERVER_URL}/icon?name=missing_icon`;
 const effectIcon = (effect: any): string => effect.icon || cache.spells?.[effect.spell]?.spriteUrl || MISSING_ICON();
 
-function playerView(player: any, withDebuffs = false): UnitView | null {
+function playerView(player: any, withEffects = false): UnitView | null {
   if (!player?.stats) return null;
   const stats = player.stats;
   return {
-    ...(withDebuffs ? { debuffs: frameDebuffs(player.activeEffects, Date.now(), effectIcon) } : {}),
+    ...(withEffects ? { buffs: frameEffects(player.activeEffects, false, Date.now(), effectIcon), debuffs: frameEffects(player.activeEffects, true, Date.now(), effectIcon) } : {}),
     id: `p:${player.id}`,
     name: player.isGuest ? "Guest" : capitalize(String(player.username ?? "")),
     level: String(stats.level ?? ""),
@@ -256,7 +261,7 @@ const selfFrame = new UnitFrame("self-frame");
 export function updateUnitFrames(self: any): void {
   const playerLevel = Number(self?.stats?.level) || 1;
   const targetedPlayer = Array.from(cache.players as Iterable<any>).find((p: any) => p?.targeted) ?? getFarPartyTarget();
-  // A targeted player's debuffs show under the target frame.
+  // A targeted player's buffs and debuffs show under the target frame.
   targetFrame.render(creatureView(playerLevel) ?? playerView(targetedPlayer, true));
   selfFrame.render(playerView(self));
 }

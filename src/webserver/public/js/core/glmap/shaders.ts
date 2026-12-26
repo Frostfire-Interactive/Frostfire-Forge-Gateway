@@ -10,7 +10,7 @@ export const MAX_BLUR_TAPS = 8;
 export const MAX_OCCLUDERS = 64;
 
 // Max tiles scanned down a column to find the bottom of a y-sorted object.
-const MAX_STACK_TILES = 16;
+export const MAX_STACK_TILES = 16;
 
 // Waving tiles (tilewaves.ts). The remap entry holds the atlas cell + 1 in its
 // low 24 bits; above them, bit 7 is the style (1 = bend) and bits 0-6 the
@@ -555,7 +555,7 @@ void main() {
 // Resolves the tile under each pixel: chunk tile id -> (animation-aware) atlas
 // cell via the remap table -> Tiled flip flags -> atlas texel. Everything is
 // texelFetch, so there is no filtering and no bleeding between atlas cells.
-export const TILE_FS = `#version 300 es
+const TILE_GLSL = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp usampler2DArray;
@@ -595,17 +595,16 @@ ${SNOW_GLSL}
 
 in vec2 vLocal;
 in vec2 vWorld;
-flat in int vSlice;
 
 out vec4 outColor;
 
-float objectBase(ivec2 t) {
+float objectBase(ivec2 t, int slice) {
   int by = t.y;
   for (int i = 0; i < ${MAX_STACK_TILES}; i++) {
     int ny = by + 1;
     uint v;
     if (ny < uChunkTiles.y) {
-      v = texelFetch(uChunk, ivec3(t.x, ny, vSlice), 0).r;
+      v = texelFetch(uChunk, ivec3(t.x, ny, slice), 0).r;
     } else if (uHasBelow == 1 && ny - uChunkTiles.y < uChunkTiles.y) {
       v = texelFetch(uChunkBelow, ivec3(t.x, ny - uChunkTiles.y, uBelowSlice), 0).r;
     } else {
@@ -627,44 +626,74 @@ bool characterBehind(float baseY) {
   return false;
 }
 
-void main() {
-  if (vWorld.x < uClip.x || vWorld.y < uClip.y || vWorld.x >= uClip.z || vWorld.y >= uClip.w) discard;
+// Whether this pixel is on the part of the map that is drawn, and where: in the chunk, and in the world.
+bool onMap(out vec2 local, out vec2 at) {
+  // Clamp rather than leave out at the chunk's edge: a pixel whose centre lies on the border between two chunks (any
+  // zoom that puts world pixel edges on pixel centres) is drawn by one of them with its position a hair past that
+  // chunk's edge, and leaving it out left a 1px black line along every chunk border.
+  local = clamp(vLocal, vec2(0.0), vec2(uChunkTiles) * uTile - vec2(0.001));
+  at = vWorld - vLocal + local;
+  return vWorld.x >= uClip.x && vWorld.y >= uClip.y && vWorld.x < uClip.z && vWorld.y < uClip.w;
+}
 
-  // Clamp rather than discard at the chunk's edge (as glmap-mobile does): a pixel whose centre lies on the border
-  // between two chunks (any zoom that puts world pixel edges on pixel centres) is drawn by one of them with its
-  // position a hair past that chunk's edge, and discarding it left a 1px black line along every chunk border.
-  vec2 local = clamp(vLocal, vec2(0.0), vec2(uChunkTiles) * uTile - vec2(0.001));
-  vec2 at = vWorld - vLocal + local;
+// What one layer of the chunk shows here (premultiplied), with the snow on it; nothing where it has no tile.
+vec4 layerColor(vec2 local, vec2 at, int slice) {
   vec2 tf = local / uTile;
   ivec2 t = ivec2(floor(tf));
-
-  uint raw = texelFetch(uChunk, ivec3(t, vSlice), 0).r;
-  if (raw == 0u) discard;
+  uint raw = texelFetch(uChunk, ivec3(t, slice), 0).r;
+  if (raw == 0u) return vec4(0.0);
 
   if (uYSort != 0) {
-    bool behind = characterBehind(objectBase(t));
-    if ((uYSort == 2) != behind) discard;
+    bool behind = characterBehind(objectBase(t, slice));
+    if ((uYSort == 2) != behind) return vec4(0.0);
   }
 
   int gid = int(raw & 0x0FFFFFFFu);
-  if (gid >= uRemapSize) discard;
+  if (gid >= uRemapSize) return vec4(0.0);
   uint entry = texelFetch(uRemap, ivec2(gid % uRemapWidth, gid / uRemapWidth), 0).r;
 
   vec4 c = uWaves == 1 && (entry >> 24) != 0u
-    ? waveColor(t, raw, entry, local, at, fract(tf.y), vSlice)
+    ? waveColor(t, raw, entry, local, at, fract(tf.y), slice)
     : tileTexel(raw, entry, tf);
-  if (c.a <= 0.0) discard;
-
-  if (uSilhouette == 1) {
-    outColor = vec4(0.0, 0.0, 0.0, c.a);
-  } else {
-    if (uSnow > 0.0 && c.a > 0.99) {
-      if ((entry & SNOW_OK) != 0u) {
-        if (snowOnTile(gid, at)) c.rgb = snowOver(c.rgb, at, false);
-      } else if (snowOnGroundArt(c.rgb, at)) c.rgb = snowOver(c.rgb, at, true);
-    }
-    outColor = c * uAlpha;
+  if (uSnow > 0.0 && uSilhouette == 0 && c.a > 0.99) {
+    if ((entry & SNOW_OK) != 0u) {
+      if (snowOnTile(gid, at)) c.rgb = snowOver(c.rgb, at, false);
+    } else if (snowOnGroundArt(c.rgb, at)) c.rgb = snowOver(c.rgb, at, true);
   }
+  return c;
+}
+`;
+
+// Each layer of a chunk is drawn on its own, over those before it.
+export const TILE_FS = `${TILE_GLSL}
+flat in int vSlice;
+
+void main() {
+  vec2 local, at;
+  if (!onMap(local, at)) discard;
+  vec4 c = layerColor(local, at, vSlice);
+  if (c.a <= 0.0) discard;
+  outColor = uSilhouette == 1 ? vec4(0.0, 0.0, 0.0, c.a) : c * uAlpha;
+}
+`;
+
+// A chunk's layers are drawn in one go, from the top one down, and each pixel is done where one hides what is under it. A phone
+// writes far fewer pixels so. On a computer it gains nothing, and Windows takes three times as long to prepare it.
+export const TILE_STACK_FS = `${TILE_GLSL}
+uniform int uSlices[${MAX_SLICES_PER_DRAW}];  // the top one first
+uniform int uCount;
+
+void main() {
+  vec2 local, at;
+  if (!onMap(local, at)) discard;
+  vec4 all = vec4(0.0);
+  for (int i = 0; i < ${MAX_SLICES_PER_DRAW}; i++) {
+    if (i >= uCount) break;
+    all += layerColor(local, at, uSlices[i]) * (1.0 - all.a);
+    if (all.a >= 0.998) break;
+  }
+  if (all.a <= 0.0) discard;
+  outColor = uSilhouette == 1 ? vec4(0.0, 0.0, 0.0, all.a) : all * uAlpha;
 }
 `;
 
@@ -673,6 +702,23 @@ export const FULLSCREEN_VS = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 void main() {
   gl_Position = vec4(aCorner * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+// A picture as large as the canvas, moved by a part of a pixel (to the right and up): each pixel gets its share of the two or
+// four that then lie on it.
+export const SHIFT_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec2 uShift;
+out vec4 outColor;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy), last = textureSize(uSrc, 0) - 1;
+  ivec2 q = clamp(p - ivec2(sign(uShift)), ivec2(0), last);
+  vec2 part = abs(uShift);
+  vec4 near = mix(texelFetch(uSrc, p, 0), texelFetch(uSrc, ivec2(q.x, p.y), 0), part.x);
+  vec4 far = mix(texelFetch(uSrc, ivec2(p.x, q.y), 0), texelFetch(uSrc, q, 0), part.x);
+  outColor = mix(near, far, part.y);
 }
 `;
 

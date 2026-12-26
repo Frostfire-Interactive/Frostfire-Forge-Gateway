@@ -243,7 +243,8 @@ async function createPlayer(data: any) {
       context.restore();
     },
     showChat: function (context: CanvasRenderingContext2D) {
-      if (this.chat) drawSpeech(context, this.chat, this.renderPosition.x, this.renderPosition.y - raisedBy(this) - 20, this.chatType === "party" ? "#86b3ff" : "white");
+      // (over the cast bar and the spell's name while there is one)
+      if (this.chat) drawSpeech(context, this.chat, this.renderPosition.x, this.renderPosition.y - raisedBy(this) - (this.castingSpell ? 50 : 20), this.chatType === "party" ? "#86b3ff" : "white");
     },
     showDamageNumbers: function (context: CanvasRenderingContext2D) {
       const now = performance.now();
@@ -453,6 +454,17 @@ async function createPlayer(data: any) {
       context.restore();
       // The hand over their head.
       if (carry && carry.hand > 0) drawHand(context, this.renderPosition.x, this.renderPosition.y - headUpOf(this.layeredAnimation.layers?.head) - carry.handLift, carry);
+    },
+    /** Draws their figure once more, for their reflection; `turned`: its layers seen from the other side. */
+    renderAgain: function (context: CanvasRenderingContext2D, turned: any[] | null) {
+      const layers = turned ?? (this.layeredAnimation && getVisibleLayersSorted(this.layeredAnimation));
+      if (!layers) return;
+      const x = snapWorld(this.renderPosition.x), y = snapWorld(this.renderPosition.y);
+      context.save();
+      scaleBody(context, this, x, y);
+      context.imageSmoothingEnabled = false;
+      drawLayers(context, layers, x, y, { body: this.bodyLook(), host: this, still: true });
+      context.restore();
     },
     /** Where they are while they are drawn, not put on a pixel. */
     walksAt: null as null | { x: number; y: number },

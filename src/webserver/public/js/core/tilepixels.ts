@@ -2,6 +2,8 @@
 // slow). For the looks that depend on what a tile shows: where a shore tile's water is (reflection.ts), whether a tile
 // laid over the ground hides it (snowcover.ts).
 
+import { tilesetBitmaps } from "./tilesetpictures.js";
+
 let tileProbe: CanvasRenderingContext2D | null = null;
 /** One tile's pixels (only it is read: a whole tileset picture is slow to read), null when it cannot be read. */
 function tileImageData(img: any, sx: number, sy: number, w: number, h: number): ImageData | null {
@@ -14,7 +16,7 @@ function tileImageData(img: any, sx: number, sy: number, w: number, h: number): 
       tileProbe.canvas.height = h;
     }
     tileProbe.clearRect(0, 0, w, h);
-    tileProbe.drawImage(img, sx, sy, w, h, 0, 0, w, h);
+    tileProbe.drawImage(tilesetBitmaps.get(img) ?? img, sx, sy, w, h, 0, 0, w, h);
     return tileProbe.getImageData(0, 0, w, h);
   } catch {
     // (a picture from elsewhere that may not be read)

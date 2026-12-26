@@ -2272,8 +2272,7 @@ html:not(.ui-scaled) #loading-screen > * {
   z-index: 2;
 }
 
-#minimap-canvas,
-#minimap-map {
+#minimap-canvas {
   position: absolute;
   left: 50%;
   top: 46%;
@@ -4634,7 +4633,7 @@ input[type=range]:disabled {
     transform: none;
     /* beside the bags, which selling is done from */
     width: 440px;
-    max-height: calc(100vh - 12px);
+    max-height: calc(100vh / var(--ui-scale, 1) - 12px);
     padding: 22px 20px 14px;
     gap: 6px;
   }
@@ -5098,20 +5097,7 @@ input[type=range]:disabled {
   }
 }
 
-/* An iPhone draws a text shadow far heavier than a desktop does. */
-body.ios-device #auction-window h2 {
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.4);
-}
 
-body.ios-device #auction-window .auction-name,
-body.ios-device #auction-window .auction-button,
-body.ios-device #auction-window .auction-tab,
-body.ios-device #auction-window .auction-none,
-body.ios-device #auction-window .auction-status,
-body.ios-device #auction-window .auction-price,
-body.ios-device #auction-close {
-  text-shadow: 0.5px 0.5px 1px rgba(0, 0, 0, 0.4);
-}
 
 /* What a vendor pays for an item, at the foot of its tooltip. */
 #tooltip-sell {
@@ -6202,8 +6188,7 @@ body.mobile-landscape {
     transform-origin: top right;
   }
 
-  #minimap-canvas,
-  #minimap-map {
+  #minimap-canvas {
     width: 137px;
     height: 137px;
   }
@@ -6247,158 +6232,7 @@ body.ios-device.mobile-landscape #chat-container {
   left: max(25px, env(safe-area-inset-left, 25px));
 }
 
-body.ios-device #stats-screen-username-label {
-  text-shadow: 1px 1px 2px rgba(0,0,0,0.4);
-}
-body.ios-device #stats-screen-player-info label {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.15);
-}
-body.ios-device #stats-screen-level-label,
-body.ios-device #stats-screen-health-label,
-body.ios-device #stats-screen-mana-label,
-body.ios-device #stats-screen-damage-label,
-body.ios-device #stats-screen-healing-label,
-body.ios-device #stats-screen-armor-label,
-body.ios-device #stats-screen-crit-chance-label,
-body.ios-device #stats-screen-crit-damage-label,
-body.ios-device #stats-screen-avoidance-label {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.1);
-}
-body.ios-device .friend-name {
-  text-shadow: 1px 1px 2px rgba(0,0,0,0.4);
-}
-body.ios-device .friend-status {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.25);
-}
-body.ios-device #chat-messages .message {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.4);
-}
-body.ios-device .notification {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.35);
-}
-body.ios-device .currency-amount {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.5);
-}
-body.ios-device .settings-row label {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.4);
-}
-body.ios-device .pause-header h1 {
-  text-shadow: 1px 1px 2px rgba(0,0,0,0.4);
-}
-body.ios-device .pause-button {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.4);
-}
-body.ios-device #guild-member-count,
-body.ios-device #guild-name,
-body.ios-device #guild-rank,
-body.ios-device .guild-member-username {
-  text-shadow: 1px 1px 1.5px rgba(0,0,0,0.4);
-}
-body.ios-device #guild-leave-button {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.4);
-}
-body.ios-device .guild-label {
-  text-shadow: 1px 1px 1.5px rgba(0,0,0,0.4);
-}
-body.ios-device .guild-input {
-  text-shadow: 0.3px 0.3px 0.5px rgba(0,0,0,0.1);
-}
-body.ios-device .guild-button {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.4);
-}
-/* The guild's rank and member panels, as the rest of the guild window: an iPhone draws a text shadow far heavier
-   than a desktop does. USER REPORT 2026-10-20: "text shadow in the ranks section is broken on mobile". */
-body.ios-device #guild-member-panel,
-body.ios-device #guild-ranks-panel,
-body.ios-device .guild-panel-title,
-body.ios-device .guild-rank-row,
-body.ios-device #guild-motd {
-  text-shadow: 1px 1px 1.5px rgba(0,0,0,0.4);
-}
-body.ios-device .guild-permission,
-body.ios-device .guild-member-rank,
-body.ios-device .guild-member-note,
-body.ios-device #guild-member-panel-rank,
-body.ios-device .guild-panel-close {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.4);
-}
-/* The trade and vendor windows, as the windows above: an iPhone draws a text shadow far heavier than
-   a desktop does. USER REPORT 2026-10-07: "text shadows on the trading window on mobile are wrong". */
-body.ios-device #trade-window h2,
-body.ios-device #vendor-window h2 {
-  text-shadow: 1px 1px 2px rgba(0,0,0,0.4);
-}
-body.ios-device #trade-window h3,
-body.ios-device #trade-window .trade-status,
-body.ios-device #trade-accept,
-body.ios-device #trade-cancel,
-body.ios-device #vendor-window .vendor-name,
-body.ios-device #vendor-window .vendor-buy,
-body.ios-device #vendor-window .vendor-none,
-body.ios-device #vendor-window .vendor-hint,
-body.ios-device #vendor-close {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.4);
-}
-body.ios-device #trade-window .trade-count,
-body.ios-device #trade-window .trade-amount,
-body.ios-device #vendor-window .vendor-price {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.5);
-}
-/* The windows that ask something of the player (an invitation such as "Trade Request", a report, dying and being
-   revived, destroying an item, disbanding a guild), for the same reason. USER REPORT 2026-10-07: "popups like
-   'Trade Request' have incorrect text shadow". */
-body.ios-device #invitation-popup h2,
-body.ios-device #dungeon-size-popup h2,
-body.ios-device #report-popup h2,
-body.ios-device #death-popup h2,
-body.ios-device #revive-popup h2,
-body.ios-device #graveyard-resurrect-popup h2,
-body.ios-device #delete-item-popup h2,
-body.ios-device #guild-confirm-popup h2 {
-  text-shadow: 1px 1px 2px rgba(0,0,0,0.4);
-}
-body.ios-device #invitation-popup p,
-body.ios-device #dungeon-size-popup p,
-body.ios-device #death-popup p,
-body.ios-device #revive-popup p,
-body.ios-device #graveyard-resurrect-popup p,
-body.ios-device #delete-item-popup p,
-body.ios-device #guild-confirm-popup p,
-body.ios-device #report-popup .report-reason[aria-checked="true"],
-body.ios-device #accept-invitation,
-body.ios-device #decline-invitation,
-body.ios-device #decline-graveyard-revive,
-body.ios-device #report-send,
-body.ios-device #report-cancel,
-body.ios-device #release-spirit,
-body.ios-device #confirm-revive,
-body.ios-device #confirm-graveyard-revive,
-body.ios-device #confirm-delete-item,
-body.ios-device #cancel-delete-item,
-body.ios-device #confirm-disband,
-body.ios-device #cancel-disband,
-body.ios-device #confirm-guild-leader,
-body.ios-device #cancel-guild-leader {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.4);
-}
 
-body.ios-device.mobile-landscape #inventory.open {
-  right: calc(175px + var(--staff-bar) / var(--ui-scale, 1));
-}
-body.ios-device.mobile-landscape #spell-book-container,
-body.ios-device.mobile-landscape #collectables-container,
-body.ios-device.mobile-landscape #quest-frame-container,
-body.ios-device.mobile-landscape #quest-log-container,
-body.ios-device.mobile-landscape #friends-list-container,
-body.ios-device.mobile-landscape #guild-container {
-  transform: none !important;
-  zoom: 0.8;
-  --pz: 0.8;
-}
-body.ios-device.mobile-landscape #inventory {
-  zoom: 1;
-  --pz: 1;
-}
 
 body.ipad-device.landscape-mode #chat-container {
   transform: scale(0.9);
@@ -6804,8 +6638,8 @@ body.tiny-landscape .notification {
 
 #virtual-joystick-container {
   position: absolute;
-  bottom: 30px;
-  left: 30px;
+  bottom: 42px;
+  left: 46px;
   width: 220px;
   height: 220px;
   pointer-events: auto;
@@ -6987,8 +6821,8 @@ body.tiny-landscape .notification {
 
 @media (max-height: 600px) and (orientation: landscape) {
   #virtual-joystick-container {
-    bottom: 22px;
-    left: 22px;
+    bottom: 34px;
+    left: 38px;
     width: 170px;
     height: 170px;
     --sorbit: 0.77;
@@ -7013,8 +6847,8 @@ body.tiny-landscape .notification {
 
 @media (max-height: 450px) and (orientation: landscape) {
   #virtual-joystick-container {
-    bottom: 16px;
-    left: 16px;
+    bottom: 28px;
+    left: 32px;
     width: 130px;
     height: 130px;
     --sorbit: 0.59;
@@ -7039,8 +6873,8 @@ body.tiny-landscape .notification {
 
 @media (max-height: 380px) and (orientation: landscape) {
   #virtual-joystick-container {
-    bottom: 12px;
-    left: 12px;
+    bottom: 24px;
+    left: 28px;
     width: 105px;
     height: 105px;
     --sorbit: 0.48;
@@ -7901,17 +7735,23 @@ body.tiny-landscape #stats-container {
   animation: fadeInStagger 0.4s ease backwards;
 }
 
-.radial-item:hover {
+/* An entry that cannot be opened yet: grey, and a tap on it does nothing. */
+.radial-item:disabled {
+  filter: grayscale(1) brightness(0.6);
+  cursor: default;
+}
+
+.radial-item:enabled:hover {
   filter: brightness(1.2);
   -webkit-box-shadow: 0 0 15px rgba(100, 200, 255, 0.3);
   box-shadow: 0 0 15px rgba(100, 200, 255, 0.3);
 }
 
-.radial-item:active {
+.radial-item:enabled:active {
   transform: scale(0.95);
 }
 
-.radial-menu.active .radial-item:active {
+.radial-menu.active .radial-item:enabled:active {
   transform: scale(0.95);
 }
 
@@ -8111,8 +7951,8 @@ body.tiny-landscape #stats-container {
 @media (hover: none) and (pointer: coarse) {
 
   /* USER REQUEST 2026-10-04 ("also display the minimap on mobile UI"): the minimap shows on touch devices too (it was
-     hidden here), in the top right corner. What stood in that corner moves under the player's frame: the buffs in a
-     row (#buff-bar below), then the party frames in a row (#party-container below; they were a column down the right
+     hidden here), in the top right corner. What stood in that corner moves: the buffs beside the minimap
+     (#buff-bar below), the party frames under the player's frame in a row (#party-container below; they were a column down the right
      edge, where the minimap and the quest tracker now are).
 
      USER FEEDBACK 2026-10-04 ("Make the minimap bigger on mobile", at 0.7 of its 182 x 191 px frame, 127 x 134; then
@@ -8120,6 +7960,9 @@ body.tiny-landscape #stats-container {
      by the screen's height (the classes events.ts sets): 0.9 up to 600 px high, 0.82 (149 x 157) up to 450, 0.78
      (142 x 149) up to 380. A narrow phone keeps it smaller so that it stays clear of the target's frame, which ends
      483 px in. */
+  /* (clear of the notch, when the phone is held with that to the right) */
+  :root { --minimap-right: max(8px, var(--notch-right, 0px)); }
+
   body.mobile-landscape { --minimap-scale: 0.9; }
   body.small-landscape { --minimap-scale: 0.82; }
   body.tiny-landscape { --minimap-scale: 0.78; }
@@ -8134,7 +7977,7 @@ body.tiny-landscape #stats-container {
 
   body.mobile-landscape #minimap-container {
     top: 8px;
-    right: 8px;
+    right: var(--minimap-right);
     transform: scale(var(--minimap-scale));
   }
 
@@ -8144,7 +7987,7 @@ body.tiny-landscape #stats-container {
      instead, whatever size that is, and ends above those buttons (92 px from the bottom). */
   body.mobile-landscape #quest-tracker {
     top: calc(14px + 191px * var(--minimap-scale));
-    right: calc(8px + var(--staff-bar) / var(--ui-scale, 1));
+    right: calc(var(--minimap-right) + var(--staff-bar) / var(--ui-scale, 1));
     width: max(170px, calc(182px * var(--minimap-scale)));
     max-height: calc(100vh - 14px - 191px * var(--minimap-scale) - 92px);
   }
@@ -8222,13 +8065,14 @@ body.tiny-landscape #stats-container {
     right: auto !important;
   }
 
-  /* under the player's frame (8,25, 240 x 80), left to right: the top right corner it stood in is the minimap's now,
-     and beside the minimap a third buff already reached the target's frame on a 740 px wide phone */
+  /* Beside the minimap, as on a desktop. USER FEEDBACK 2026-12-26 ("They should be where they are on desktop"; they stood
+     under the player's frame). They go on in a row below before they reach the target's frame, which ends 483 px in. */
   #buff-bar {
-    top: 110px !important;
-    left: 8px !important;
-    right: auto !important;
-    flex-direction: row !important;
+    --buffs-right: calc(var(--minimap-right) + 182px * var(--minimap-scale, 1) + 8px);
+    top: 14px;
+    right: var(--buffs-right);
+    flex-wrap: wrap;
+    max-width: max(40px, calc(100vw - var(--buffs-right) - 489px));
   }
 
   /* Cast bar sits just above the hotbar (overrides all landscape top-docked
@@ -8247,13 +8091,13 @@ body.tiny-landscape #stats-container {
     text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.45) !important;
   }
 
-  /* a row under the player's frame and its buffs: the right edge now holds the minimap and the quest tracker (a
+  /* a row under the player's frame and the chat button: the right edge now holds the minimap and the quest tracker (a
      column of five 52 px frames there was as tall as the screen) */
   #party-container {
     position: fixed !important;
-    top: 154px !important;
+    top: calc(var(--mobile-chat-top) + 54px) !important;
     bottom: auto !important;
-    left: 8px !important;
+    left: var(--mobile-chat-left) !important;
     right: auto !important;
     width: auto !important;
     height: auto !important;
@@ -8332,9 +8176,6 @@ body.tiny-landscape #stats-container {
     position: fixed !important;
     bottom: auto !important;
     left: auto !important;
-
-    zoom: 0.85;
-    --pz: 0.85;
     transform: none !important;
     transition: opacity 0.3s ease, visibility 0.3s ease !important;
     opacity: 0 !important;
@@ -8353,8 +8194,6 @@ body.tiny-landscape #stats-container {
     bottom: auto !important;
     left: auto !important;
     transform: none !important;
-    zoom: 0.62;
-    --pz: 0.62;
     transition: opacity 0.3s ease, visibility 0.3s ease !important;
     opacity: 0 !important;
     visibility: hidden !important;
@@ -8375,8 +8214,6 @@ body.tiny-landscape #stats-container {
     bottom: auto !important;
     left: auto !important;
     transform: none !important;
-    zoom: 0.62;
-    --pz: 0.62;
     transition: opacity 0.3s ease, visibility 0.3s ease !important;
     opacity: 0 !important;
     visibility: hidden !important;
@@ -8547,25 +8384,6 @@ body.tiny-landscape #stats-container {
   }
 }
 
-@media (max-height: 380px) and (orientation: landscape) {
-  #inventory {
-    transform: none !important;
-    zoom: 0.72;
-    --pz: 0.72;
-  }
-
-  #spell-book-container,
-  #collectables-container,
-  #quest-frame-container,
-  #quest-log-container,
-  #friends-list-container,
-  #guild-container {
-    transform: none !important;
-    zoom: 0.5;
-    --pz: 0.5;
-  }
-}
-
 /* Quality frame around an item icon, anywhere one is shown (js/core/itemframe.ts).
    Keyed on data-quality so it never mixes with the inventory's .rare/.epic slot rules. */
 .item-frame{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;box-sizing:border-box;border-radius:4px;border:2px solid rgba(255,255,255,0.6);background:rgba(255,255,255,0.12)}
@@ -8609,35 +8427,39 @@ body.tiny-landscape #stats-container {
 }
 .unit-frame.visible { display: block; }
 
-/* A targeted player's debuffs: a row of icons under the frame, time left under each. */
-.unit-frame .uf-debuffs {
+/* A targeted player's buffs under the frame, and the debuffs in a row under those: icons, time left under each. */
+.unit-frame .uf-effects {
   position: absolute;
   top: 100%;
   left: 26%;
+  width: 70%;
+  margin-top: 2px;
+}
+.unit-frame :is(.uf-buffs, .uf-debuffs) {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
-  max-width: 70%;
-  margin-top: 2px;
 }
-.unit-frame .uf-debuff {
+.unit-frame .uf-buffs:not(:empty) + .uf-debuffs { margin-top: 4px; }
+.unit-frame .uf-effect {
   position: relative;
   width: 22px;
   height: 34px;
-  /* The frame lets clicks through; its debuffs take the mouse, for their tooltip. */
+  /* The frame lets clicks through; its icons take the mouse, for their tooltip. */
   pointer-events: auto;
 }
-.unit-frame .uf-debuff-stacks:empty { display: none; }
-.unit-frame .uf-debuff-icon {
+.unit-frame .uf-effect-stacks:empty { display: none; }
+.unit-frame .uf-effect-icon {
   display: block;
   width: 22px;
   height: 22px;
   box-sizing: border-box;
-  border: 1px solid rgba(255, 90, 90, 0.9);
+  border: 1px solid rgba(120, 170, 255, 0.9);
   background: rgba(0, 0, 0, 0.6);
   image-rendering: pixelated;
 }
-.unit-frame .uf-debuff-stacks {
+.unit-frame .uf-effect.debuff .uf-effect-icon { border-color: rgba(255, 90, 90, 0.9); }
+.unit-frame .uf-effect-stacks {
   position: absolute;
   top: 9px;
   right: 1px;
@@ -8646,7 +8468,7 @@ body.tiny-landscape #stats-container {
   color: #ffd75e;
   text-shadow: -1px 0 #000, 1px 0 #000, 0 -1px #000, 0 1px #000;
 }
-.unit-frame .uf-debuff-time {
+.unit-frame .uf-effect-time {
   display: block;
   text-align: center;
   font-size: 10px;
@@ -8816,8 +8638,11 @@ body.tiny-landscape #stats-container {
 
 /* Touch devices: smaller frames, closer to the edge. */
 @media (hover: none) and (pointer: coarse) {
-  .unit-frame { --tf-width: 240px; left: 8px; }
+  /* (its picture is as far from the top of the screen as from the left: it begins 6px into the frame) */
+  .unit-frame { --tf-width: 240px; left: 8px; top: 14px; }
   #target-frame { left: calc(8px + var(--tf-width) * 235 / 240); }
+  /* (beside the chat while that is open, not under it) */
+  body:has(#mobile-chat.open) #target-frame .uf-effects { left: calc(var(--mobile-chat-left) + 50px + min(320px, 44vw) - var(--tf-width) * 235 / 240); width: 208px; }
   /* The desktop outline and drop shadow are too heavy on the smaller frame's
      text; use the same soft shadow as the other touch HUD text (#castbar-text). */
   .unit-frame .uf-name,
@@ -8859,9 +8684,17 @@ body.tiny-landscape #stats-container {
     /* Under the player's frame (25 px down, 80 px tall, the last of it empty), and over the joystick, which is
        smaller on a smaller phone. USER FEEDBACK 2026-10-07: "Move the chat toggle button up a little more and make
        it slightly larger" (it was 38 px, at 110). */
-    --mobile-chat-top: 100px;
-    --mobile-chat-over: 256px;
+    --mobile-chat-top: 94px;
+    /* Clear of the notch, which is halfway down the side of a phone held sideways, on the side it is on (js/core/notch.ts). */
+    --mobile-chat-left: max(8px, var(--notch-left, 0px));
+    --mobile-chat-over: 268px;
   }
+
+  :root.notch-left { --notch-left: env(safe-area-inset-left, 0px); }
+  :root.notch-right { --notch-right: env(safe-area-inset-right, 0px); }
+
+  /* Beside the notch the button is under the bars of the player's frame, which reach further down than the portrait. */
+  :root.notch-left { --mobile-chat-top: calc(94px + min(9px, env(safe-area-inset-left, 0px))); }
 
   #mobile-chat-btn {
     display: flex;
@@ -8870,7 +8703,7 @@ body.tiny-landscape #stats-container {
     position: fixed;
     z-index: 1001;
     top: var(--mobile-chat-top);
-    left: 8px;
+    left: var(--mobile-chat-left);
     width: 46px;
     height: 46px;
     padding: 0;
@@ -8889,15 +8722,6 @@ body.tiny-landscape #stats-container {
     height: 22px;
     fill: #FFF1DA;
     pointer-events: none;
-  }
-
-  /* Open: the slot is lit, as a button of the wheel is when it is pressed. */
-  #mobile-chat-btn.open {
-    filter: brightness(1.2);
-  }
-
-  #mobile-chat-btn.open svg {
-    fill: #FFD700;
   }
 
   #mobile-chat-btn:active {
@@ -8935,7 +8759,7 @@ body.tiny-landscape #stats-container {
     position: fixed;
     z-index: 1001;
     top: var(--mobile-chat-top);
-    left: 60px;
+    left: calc(var(--mobile-chat-left) + 52px);
     width: min(320px, 44vw);
     height: min(260px, calc(100vh - var(--mobile-chat-top) - var(--mobile-chat-over)));
     height: min(260px, calc(100dvh - var(--mobile-chat-top) - var(--mobile-chat-over)));
@@ -9111,7 +8935,7 @@ body.tiny-landscape #stats-container {
     position: fixed;
     z-index: 1001;
     top: calc(var(--mobile-chat-top) + 3px);
-    left: 60px;
+    left: calc(var(--mobile-chat-left) + 52px);
     width: min(320px, 44vw);
     pointer-events: none;
   }
@@ -9132,15 +8956,15 @@ body.tiny-landscape #stats-container {
   }
 
   @media (max-height: 600px) and (orientation: landscape) {
-    :root { --mobile-chat-over: 198px; }
+    :root { --mobile-chat-over: 210px; }
   }
 
   @media (max-height: 450px) and (orientation: landscape) {
-    :root { --mobile-chat-over: 152px; }
+    :root { --mobile-chat-over: 164px; }
   }
 
   @media (max-height: 380px) and (orientation: landscape) {
-    :root { --mobile-chat-over: 123px; }
+    :root { --mobile-chat-over: 135px; }
   }
 }
 
@@ -9149,15 +8973,6 @@ body.tiny-landscape #stats-container {
   100% { opacity: 0; }
 }
 
-/* An iPhone draws a text shadow heavier still: as the other windows are for it. */
-body.ios-device #mobile-chat #chat-input,
-body.ios-device #mobile-chat #chat-input::placeholder,
-body.ios-device #mobile-chat #chat-messages .message,
-body.ios-device #mobile-chat-send,
-body.ios-device #mobile-chat-done,
-body.ios-device #mobile-chat-peek .message {
-  text-shadow: 0.5px 0.5px 1px rgba(0, 0, 0, 0.4);
-}
 
 /* Numbers use the hotbar's number font (see #hotbar .hotbar-key); canvas
    numbers match it through js/core/fonts.ts. */
@@ -10746,7 +10561,7 @@ body.ios-device #mobile-chat-peek .message {
     left: max(8px, env(safe-area-inset-left, 8px));
     transform: none;
     width: 460px;
-    max-height: calc(100vh - 12px);
+    max-height: calc(100vh / var(--ui-scale, 1) - 12px);
     padding: 20px 14px 12px;
     gap: 5px;
   }
@@ -10756,7 +10571,7 @@ body.ios-device #mobile-chat-peek .message {
   }
 
   #mail-window .mail-page {
-    height: calc(100vh - 134px);
+    height: calc(100vh / var(--ui-scale, 1) - 134px);
     max-height: none;
     min-height: 120px;
   }
@@ -10810,29 +10625,6 @@ body.ios-device #mobile-chat-peek .message {
   }
 }
 
-/* The mail window as the trade and vendor windows: an iPhone draws a text shadow far heavier than a desktop does. */
-body.ios-device #mail-window h2 {
-  text-shadow: 1px 1px 2px rgba(0,0,0,0.4);
-}
-body.ios-device #mail-window .mail-from,
-body.ios-device #mail-window .mail-subject,
-body.ios-device #mail-window .mail-none,
-body.ios-device #mail-window .mail-read h3,
-body.ios-device #mail-window .mail-field,
-body.ios-device #mail-window .mail-hint,
-body.ios-device #mail-window .mail-postage,
-body.ios-device #mail-window .mail-status,
-body.ios-device #mail-window .mail-button,
-body.ios-device #mail-close {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.4);
-}
-body.ios-device #mail-window .mail-count,
-body.ios-device #mail-window .mail-amount,
-body.ios-device #mail-window .mail-row-coins,
-body.ios-device #mail-window .mail-coins-take,
-body.ios-device #mail-window .mail-postage-amount {
-  text-shadow: 0.5px 0.5px 1px rgba(0,0,0,0.5);
-}
 
 /* An item that cannot be traded or mailed: its own line in the tooltip. */
 #tooltip-type .tooltip-soulbound {
@@ -11034,8 +10826,6 @@ body.ios-device #mail-window .mail-postage-amount {
     bottom: auto !important;
     left: auto !important;
     transform: none !important;
-    zoom: 0.62;
-    --pz: 0.62;
     transition: opacity 0.3s ease, visibility 0.3s ease !important;
     opacity: 0 !important;
     visibility: hidden !important;
@@ -11869,7 +11659,7 @@ body.ios-device #mail-window .mail-postage-amount {
 
   #craft-window .craft-list {
     height: auto;
-    max-height: calc(100vh - 150px);
+    max-height: calc(100vh / var(--ui-scale, 1) - 150px);
   }
 
   #trainer-window {
@@ -13024,11 +12814,6 @@ body.ios-device #mail-window .mail-postage-amount {
   color: #2a1c10;
   text-shadow: none;
 }
-/* An iPhone's own rules give these popups a text shadow (body.ios-device ... h2, p): the ink text has none. */
-body.ios-device :is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup,
-  #graveyard-resurrect-popup, #delete-item-popup, #guild-confirm-popup).popup :is(h2, p, button) {
-  text-shadow: none;
-}
 /* On the torn paper's brown the quest book's olive gold (#8b7030) turns muddy: the lines and the outlined button are in
    the ink instead, and the way out is the guild window's light button (the bottom plate's cream inside the frame's
    dark gold); the buttons sit centered on the paper. */
@@ -13252,10 +13037,6 @@ body.ios-device :is(#invitation-popup, #dungeon-size-popup, #report-popup, #deat
 #friends-list-content:not(:empty) ~ #friends-empty {
   display: none;
 }
-body.ios-device #friends-list-container .friend-name,
-body.ios-device #friends-list-container .friend-status {
-  text-shadow: none;
-}
 
 /* ---------- The inventory: the quest window's picture (ui-book.png) in nine slices so its corners keep their shape, a
    title with the diamond under it, a search box, a heading with how many slots are taken, the slots in their own
@@ -13419,9 +13200,6 @@ body.ios-device #friends-list-container .friend-status {
   font-family: 'Comic Relief', sans-serif;
   font-size: 11px;
   font-weight: 700;
-  text-shadow: none;
-}
-body.ios-device #inventory .currency-amount {
   text-shadow: none;
 }
 
@@ -14414,8 +14192,8 @@ body.ios-device #inventory .currency-amount {
 /* A finger needs them bigger (the cells too: js/core/talenttab.ts). */
 @media (hover: none) and (pointer: coarse) {
   #subclass-window.talents {
-    top: 3%;
-    max-height: 94vh;
+    top: 6px;
+    max-height: calc(100vh / var(--ui-scale, 1) - 12px);
   }
   #subclass-window .talent { --size: 44px; }
 }
@@ -14909,3 +14687,45 @@ body.ios-device #inventory .currency-amount {
 html.hand-grab, html.hand-grab * { cursor: grab !important; }
 html.hand-grabbing, html.hand-grabbing * { cursor: grabbing !important; }
 html.hand-held, html.hand-held * { cursor: none !important; }
+
+/* ---------- The windows on a phone (js/core/uiscale.ts windowScaleFor): all of them at one scale, --window-scale, laid out as
+   for a screen 475 px high whatever the phone's is, so that none is taller than the screen and the words in one are as large
+   as in another. What does not fit in a window scrolls inside it. ---------- */
+@media (hover: none) and (pointer: coarse) {
+  :is(#inventory, #spell-book-container, #collectables-container, #quest-frame-container, #quest-log-container, #friends-list-container, #achievements-container, #guild-container):not(#_) {
+    --pz: var(--window-scale, 1);
+    zoom: var(--pz);
+    top: calc((10px + min(env(safe-area-inset-top, 0px), 12px)) / var(--pz)) !important;
+    max-height: calc((100vh - 20px) / var(--pz));
+  }
+  /* (its page and header are painted on its frame: the whole of it is drawn smaller, not cut) */
+  #guild-container:not(#_) {
+    --pz: calc(var(--window-scale, 1) * 0.9);
+    max-height: none;
+  }
+  /* These stand on their own over the world. */
+  body > :is(#vendor-window, #trade-window, #auction-window, #mail-window, #craft-window, #professions-window, #trainer-window, #subclass-window, #creature-loot-popup, #pause-menu-container, #options-menu-container, .popup) {
+    --ui-scale: var(--window-scale, 1);
+  }
+  body > :is(#vendor-window, #trade-window, #auction-window, #mail-window, #craft-window, #professions-window, #trainer-window, #subclass-window, #creature-loot-popup) {
+    max-height: calc(100vh / var(--ui-scale) - 12px);
+  }
+  body > #auction-window {
+    top: 6px;
+  }
+  :is(#pause-menu, #options-menu):not(#_) {
+    max-height: calc(100vh / var(--window-scale, 1) - 12px);
+  }
+  /* The character sheet is a picture 600 x 513, beside the bags: both are open while gear is put on. */
+  #stat-screen:not(#_) {
+    transform: scale(calc(var(--window-scale, 1) * 0.8125));
+    top: 10px !important;
+    left: max(8px, calc(100vw - 28px - var(--staff-bar) - 862px * var(--window-scale, 1))) !important;
+    z-index: 9400;
+  }
+  /* A window covers the corner that the mount and menu buttons are in: they wait until it is closed. */
+  body:has(:is(#inventory, #spell-book-container, #collectables-container, #quest-frame-container, #quest-log-container, #friends-list-container, #achievements-container, #guild-container).open) :is(#virtual-mount-button, .radial-menu-btn),
+  body:has(> :is(#auction-window, #professions-window, #subclass-window)) :is(#virtual-mount-button, .radial-menu-btn) {
+    visibility: hidden;
+  }
+}

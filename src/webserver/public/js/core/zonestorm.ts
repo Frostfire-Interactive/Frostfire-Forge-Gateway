@@ -1,4 +1,5 @@
 import { stormPresence } from "./zonelogic.ts";
+import { worldContext } from "./gamecanvas.js";
 
 const isMobileDevice = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
@@ -157,6 +158,11 @@ interface Mote {
   size: number;
 }
 
+/** How strongly each storm colors the scene now, by its element's id. */
+const tints = new Map<string, { color: string; strength: number }>();
+/** The colors the storms lay over the scene now, under what blows (both are multiplied with it). For where WebGL draws the world. */
+export const stormTints = (): { color: string; strength: number }[] => [...tints.values()];
+
 /** A storm that looks as `look` says: returns its draw, which draws it for a frame and says how much of it shows, 0 to 1. */
 export function makeZoneStorm(look: ZoneStormLook): (ctx: CanvasRenderingContext2D, f: ZoneStormFrame) => number {
   const count = isMobileDevice ? Math.round(look.count / 4) : look.count;
@@ -228,6 +234,11 @@ export function makeZoneStorm(look: ZoneStormLook): (ctx: CanvasRenderingContext
     return tint;
   };
   const setTint = (opacity: number) => {
+    if (worldContext()) {
+      if (opacity > 0) tints.set(look.tintId, { color: look.tint, strength: opacity });
+      else tints.delete(look.tintId);
+      return;
+    }
     if (!tint && opacity <= 0) return;
     const next = opacity.toFixed(3);
     const el = ensureTint();

@@ -13,7 +13,7 @@ import { itemForSlot, placeItemOnHotbar, refreshHotbarItems, useItem } from "./c
 import { placeHotbar } from "./hotbarplacement.js";
 import { keepPartyTarget, partyAbsorb, updateFarPartyTargetStats } from "./partytarget.js";
 import { toZoomedPx, zoomOf } from "./uiscale.js";
-import { openGameContext } from "./gamecanvas.js";
+import { openGameContext, worldContext } from "./gamecanvas.js";
 import { applyPartyRoles } from "./partyroles.js";
 import { HotbarSaves, layoutSlots } from "./hotbarsaves.js";
 import { isPermanent, withEndTimes } from "./effecttime.js";
@@ -103,6 +103,8 @@ const castbarCanvas = document.getElementById("castbar-layer") as HTMLCanvasElem
 const castbarCtx = castbarCanvas ? castbarCanvas.getContext("2d") : null;
 const debugLayerCanvas = document.getElementById("debug-layer") as HTMLCanvasElement;
 const debugLayerCtx = debugLayerCanvas ? debugLayerCanvas.getContext("2d") : null;
+// (WebGL draws all of these on the game's own canvas: glworld)
+if (worldContext()) for (const layer of [ambience, ambienceCool, sunFlare, weatherCanvas, lightCanvas, lightDodgeCanvas, lightLiftCanvas, ghostCanvas, aboveCanvas, castbarCanvas]) if (layer) layer.style.display = "none";
 const guildContainer = document.getElementById("guild-container") as HTMLDivElement;
 const guildName = document.getElementById("guild-name") as HTMLDivElement;
 const guildRank = document.getElementById("guild-rank") as HTMLDivElement;

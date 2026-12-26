@@ -1,5 +1,6 @@
 import { anyUnder, glowsUnder } from "./glowqueue.js";
-import { coverGlows } from "./lightmap.js";
+import type { WorldContext } from "./glworld/context.js";
+import { coverGlows, coverWorldGlows } from "./lightmap.js";
 
 // What a character wears (the particles of its look and of the spells on it) is drawn over everyone standing, and still
 // under the roofs and trees that cover the character, as its glow at night is. By then those are drawn, on a canvas above
@@ -20,8 +21,28 @@ function cleared(canvas: HTMLCanvasElement | null, like: HTMLCanvasElement): [HT
   return [canvas, g];
 }
 
-/** Draws with `draw` onto `above`, less what `covers` hides of it: the canvas with what covers the characters this frame, each of its px `scale` of theirs. */
-export function drawUnderCovers(above: CanvasRenderingContext2D, covers: HTMLCanvasElement | null, scale: number, draw: ((context: CanvasRenderingContext2D) => void) | null): void {
+/** The same where WebGL draws the world: onto the layer over the characters (glworld/layers.ts), which holds what covers them. */
+export function drawUnderCoversOn(world: WorldContext, draw: (() => void) | null): void {
+  const cut = !!draw || anyUnder();
+  if (cut) {
+    world.onto("covers", true);
+    world.lay("over");
+  }
+  if (draw) {
+    world.onto("worn", true);
+    glowsUnder(true);
+    draw();
+    glowsUnder(false);
+    world.lay("covers", "destination-out");
+    world.onto("over");
+    world.lay("worn");
+  }
+  world.onto("over");
+  coverWorldGlows(cut);
+}
+
+/** Draws with `draw` onto `above`, less what `covers` hides of it: the canvas with what covers the characters this frame. */
+export function drawUnderCovers(above: CanvasRenderingContext2D, covers: HTMLCanvasElement | null, draw: ((context: CanvasRenderingContext2D) => void) | null): void {
   let on: CanvasRenderingContext2D | null = null;
   if (draw) {
     [worn, on] = cleared(worn, above.canvas);
@@ -37,7 +58,7 @@ export function drawUnderCovers(above: CanvasRenderingContext2D, covers: HTMLCan
   if (covers && covers.width > 0 && covers.height > 0 && (on || anyUnder())) {
     let g: CanvasRenderingContext2D;
     [covering, g] = cleared(covering, above.canvas);
-    g.drawImage(covers, 0, 0, covers.width * scale, covers.height * scale);
+    g.drawImage(covers, 0, 0);
     cut = covering;
   }
   coverGlows(cut);

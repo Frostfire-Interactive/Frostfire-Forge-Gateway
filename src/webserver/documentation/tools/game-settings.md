@@ -219,6 +219,8 @@ Raid size cannot be below the party size, and party size cannot be above the rai
 | Closest zoom | 3 | 1 to 6, times the world's normal size; how far players can zoom in |
 | Name size (pixels) | 21 | 8 to 32, in pixels of the screen, the same at every zoom; the titles and guilds under names are a little smaller |
 | Name size on phones and tablets (pixels) | 12 | 8 to 32 |
+| Chat bubble size (pixels) | 18 | 8 to 32, in pixels of the screen, the same at every zoom: what players and NPCs say over their heads |
+| Chat bubble size on phones and tablets (pixels) | 13 | 8 to 32 |
 | Warp preload range (px) | 500 | 0 to 5000, whole number; 0 sends nothing ahead |
 | Weather cycle (minutes) | 30 | 1 to 1440, whole number |
 

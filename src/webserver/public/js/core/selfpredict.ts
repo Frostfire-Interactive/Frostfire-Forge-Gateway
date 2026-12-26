@@ -311,6 +311,9 @@ export class SelfPredictor {
       return this.settle(a.x, a.y, now);
     }
     const t = sentAt === undefined ? null : Math.min(now, sentAt + a.elapsed);
+    // (after a long frame the answer can be for a time not walked here yet: walked up to it first, or all that is still
+    // to be walked would be taken for a difference, and walked on top of it)
+    if (t !== null) this.walkTo(t);
     const then = t === null ? null : this.at(t);
     if (!then) {
       // Not an input of this walk (before a teleport or a restart): only a jump is taken.
@@ -348,6 +351,10 @@ export class SelfPredictor {
   private shift(dx: number, dy: number, from: number): void {
     this.x += dx;
     this.y += dy;
+    // (between two points it is kept as one itself, or the next answer from between them would find a part of the
+    // difference still there and take it again)
+    const next = this.history.findIndex((p) => p.t >= from), at = this.at(from);
+    if (next > 0 && at && this.history[next].t > from) this.history.splice(next, 0, { t: from, ...at });
     for (const p of this.history) {
       if (p.t >= from) {
         p.x += dx;

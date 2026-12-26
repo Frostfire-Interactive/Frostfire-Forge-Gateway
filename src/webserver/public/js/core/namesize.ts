@@ -34,6 +34,15 @@ export const titleFont = (): string => `${Math.round((size * 12) / 14)}px ${FONT
 export const nameLine = (): number => Math.round((size * 11) / 14);
 export const titleLineAt = (): number => nameLine() + Math.round((size * 16) / 14);
 
+/** What players and NPCs say over their heads is this size until the server says otherwise. */
+const speech = { screen: 18, touch: 13 };
+
+/** The sizes of what is said that the server sends, in screen pixels. Nonsense or nothing changes nothing. */
+export function setSpeechSize(given: { screen?: unknown; touch?: unknown } | null | undefined): void {
+  for (const on of ["screen", "touch"] as const) { const n = Number(given?.[on]); if (Number.isFinite(n) && n > 0) speech[on] = n; }
+}
+export const speechSize = (): number => (isTouchScreen() ? speech.touch : speech.screen);
+
 /** Draws in screen pixels on the zoomed world: (0, 0) is the place (x, y) in the world. */
 export function inScreenPixels(ctx: CanvasRenderingContext2D, x: number, y: number, zoom: number, draw: () => void): void {
   ctx.save();
