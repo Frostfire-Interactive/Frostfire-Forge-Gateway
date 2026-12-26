@@ -1,4 +1,5 @@
 import { setWeatherSound } from "./audio.js";
+import { paintSoft } from "./softpaint.js";
 
 const isMobileDevice = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
@@ -157,6 +158,31 @@ function axisAt(t: Twister, h: number): number {
   return t.lean * h * h + sway;
 }
 
+/** How far the softest edge of a funnel reaches past it, in px of the screen. */
+const SOFT_REACH = 13;
+let funnelPen: CanvasRenderingContext2D | null = null;
+/** Has `paint` paint the part of the world from (left, top) to (right, bottom) that is on the screen on an empty canvas, at the screen's own size, and draws that. */
+function onFunnel(ctx: CanvasRenderingContext2D, left: number, top: number, right: number, bottom: number, paint: (pen: CanvasRenderingContext2D) => void): void {
+  const { a, b, c, d, e, f } = ctx.getTransform();
+  const x = Math.max(0, Math.floor(a * left + e) - SOFT_REACH), y = Math.max(0, Math.floor(d * top + f) - SOFT_REACH);
+  const w = Math.min(ctx.canvas.width, Math.ceil(a * right + e) + SOFT_REACH) - x, h = Math.min(ctx.canvas.height, Math.ceil(d * bottom + f) + SOFT_REACH) - y;
+  const pen = (funnelPen ??= document.createElement("canvas").getContext("2d"));
+  if (!pen || !(w > 0 && h > 0)) return;
+  // (it sways and grows: its canvas is not made anew for every pixel)
+  const wide = Math.ceil(w / 64) * 64, tall = Math.ceil(h / 64) * 64;
+  pen.save();
+  if (pen.canvas.width < wide || pen.canvas.height < tall) { pen.canvas.width = Math.max(pen.canvas.width, wide); pen.canvas.height = Math.max(pen.canvas.height, tall); }
+  else pen.clearRect(0, 0, pen.canvas.width, pen.canvas.height);
+  pen.setTransform(a, b, c, d, e - x, f - y);
+  paint(pen);
+  pen.restore();
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.drawImage(pen.canvas, 0, 0, w, h, x, y, w, h);
+  ctx.restore();
+}
+
 function drawOne(ctx: CanvasRenderingContext2D, t: Twister, art: HTMLCanvasElement[]): void {
   const g = t.grown * t.grown * (3 - 2 * t.grown);
   const height = HEIGHT * (0.4 + 0.6 * g);
@@ -189,35 +215,35 @@ function drawOne(ctx: CanvasRenderingContext2D, t: Twister, art: HTMLCanvasEleme
     }
     return points;
   };
-  const band = (left: Array<[number, number]>, right: Array<[number, number]>) => {
-    ctx.beginPath();
-    for (const [x, y] of left) ctx.lineTo(x, y);
-    for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1]);
-    ctx.closePath();
+  const band = (pen: CanvasRenderingContext2D, left: Array<[number, number]>, right: Array<[number, number]>) => {
+    pen.beginPath();
+    for (const [x, y] of left) pen.lineTo(x, y);
+    for (let i = right.length - 1; i >= 0; i--) pen.lineTo(right[i][0], right[i][1]);
+    pen.closePath();
+    pen.fill();
   };
-  const body = ctx.createLinearGradient(0, t.y - height, 0, t.y);
-  body.addColorStop(0, "rgba(58, 58, 64, 0)");
-  body.addColorStop(0.12, "rgba(66, 66, 72, 0.95)");
-  body.addColorStop(0.5, "rgba(112, 112, 116, 0.9)");
-  body.addColorStop(0.82, "rgba(128, 118, 102, 0.85)");
-  body.addColorStop(0.95, "rgba(124, 104, 80, 0.55)");
-  body.addColorStop(1, "rgba(124, 104, 80, 0)");
-  ctx.globalAlpha = g;
-  ctx.filter = "blur(2.5px)";
-  ctx.fillStyle = body;
-  band(edge(-1, 0.85), edge(1, 0.85));
-  ctx.fill();
-  // round: lit down the left, in shadow down the right
-  ctx.filter = "blur(4px)";
-  ctx.fillStyle = "rgb(196, 196, 198)";
-  ctx.globalAlpha = g * 0.22;
-  band(edge(-1, 0.55), edge(-1, 0.05));
-  ctx.fill();
-  ctx.fillStyle = "rgb(24, 24, 30)";
-  ctx.globalAlpha = g * 0.4;
-  band(edge(1, 0.2), edge(1, 0.85));
-  ctx.fill();
-  ctx.filter = "none";
+  // (painted on a canvas of its own: its soft edge first, then its colors within that)
+  const outline = [edge(-1, 0.85), edge(1, 0.85)] as const, across = outline.flat().map(([x]) => x);
+  onFunnel(ctx, Math.min(...across), t.y - height, Math.max(...across), t.y, (pen) => {
+    paintSoft(pen, 2.5, "#000", () => band(pen, ...outline));
+    const body = pen.createLinearGradient(0, t.y - height, 0, t.y);
+    body.addColorStop(0, "rgba(58, 58, 64, 0)");
+    body.addColorStop(0.12, "rgba(66, 66, 72, 0.95)");
+    body.addColorStop(0.5, "rgba(112, 112, 116, 0.9)");
+    body.addColorStop(0.82, "rgba(128, 118, 102, 0.85)");
+    body.addColorStop(0.95, "rgba(124, 104, 80, 0.55)");
+    body.addColorStop(1, "rgba(124, 104, 80, 0)");
+    pen.globalCompositeOperation = "source-in";
+    pen.globalAlpha = g;
+    pen.fillStyle = body;
+    pen.fillRect(t.x - 2000, t.y - height - 100, 4000, height + 200);
+    // round: lit down the left, in shadow down the right
+    pen.globalCompositeOperation = "source-over";
+    pen.globalAlpha = g * 0.22;
+    paintSoft(pen, 4, "rgb(196, 196, 198)", () => band(pen, edge(-1, 0.55), edge(-1, 0.05)));
+    pen.globalAlpha = g * 0.4;
+    paintSoft(pen, 4, "rgb(24, 24, 30)", () => band(pen, edge(1, 0.2), edge(1, 0.85)));
+  });
 
   // its spin: strands of cloud wound round it, seen where they pass in front, drifting round as it turns
   ctx.lineCap = "round";

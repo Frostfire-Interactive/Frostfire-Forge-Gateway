@@ -2,6 +2,7 @@ import { sendRequest, cachedPlayerId } from "./socket.js";
 import { loadTilesets } from "./map.js";
 import Cache from "./cache.js";
 import { PLAYER_FEET } from "./depthorder.js";
+import { softPicture } from "./softpaint.js";
 import { queueGlow, queueLight } from "./glowqueue.js";
 import { getAmbientLevel, getNightFactor } from "./ambience.js";
 import {
@@ -138,10 +139,7 @@ function blurred(source: HTMLCanvasElement): Picture | null {
   shrink.clearRect(0, 0, w, h);
   shrink.imageSmoothingEnabled = true;
   shrink.imageSmoothingQuality = "high";
-  shrink.filter = `blur(${PICTURE_BLUR}px)`;
-  shrink.drawImage(source, 0, 0, w, h);
-  shrink.filter = "none";
-  return { data: shrink.getImageData(0, 0, w, h).data, width: w, height: h };
+  return { data: softPicture(shrink, source, 0, 0, w, h, PICTURE_BLUR), width: w, height: h };
 }
 
 /** After a dungeon or a portal is saved in an editor: each portal asks again for its picture and colour. */
@@ -317,10 +315,7 @@ function softened(image: CanvasImageSource, w: number, h: number): Picture | nul
   grow.clearRect(0, 0, gw, gh);
   grow.imageSmoothingEnabled = true;
   grow.imageSmoothingQuality = "high";
-  grow.filter = `blur(${PICTURE_BLUR}px)`;
-  grow.drawImage(image, SPRITE_PAD, SPRITE_PAD, gw - SPRITE_PAD * 2, gh - SPRITE_PAD * 2);
-  grow.filter = "none";
-  return { data: grow.getImageData(0, 0, gw, gh).data, width: gw, height: gh };
+  return { data: softPicture(grow, image, SPRITE_PAD, SPRITE_PAD, gw - SPRITE_PAD * 2, gh - SPRITE_PAD * 2, PICTURE_BLUR), width: gw, height: gh };
 }
 function spriteOf(image: HTMLImageElement): Picture | null {
   if (!sprites.has(image)) sprites.set(image, softened(image, image.naturalWidth, image.naturalHeight));

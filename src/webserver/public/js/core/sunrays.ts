@@ -1,4 +1,5 @@
 // The sun's rays (#sun-flare in game.css) as a picture: for a recording (cutscenecapture.ts), and where WebGL lights the world.
+import { paintSoft } from "./softpaint.js";
 
 /** The rays are soft enough to be drawn this much smaller. */
 const SMALLER = 4;
@@ -25,21 +26,24 @@ export function sunRays(rays: SunRays, w: number, h: number, scale: number): HTM
   flare.height = ch;
   const ctx = flare.getContext("2d")!;
   const clear = clearOf(ctx, rays.color);
-  const reach = 2 * Math.max(viewW, viewH);
-  ctx.filter = `blur(${7 * s}px)`;
-  ctx.translate((viewW / 2) * s, (viewH / 2) * s);
-  ctx.scale(s, s);
-  ctx.rotate((rays.angle * Math.PI) / 180);
+  const reach = 2 * Math.max(viewW, viewH), blur = 7 * s;
+  // The bands on a canvas of their own, with room for what the blur brings in from past the edge.
+  const room = Math.ceil(blur * 3), bands = document.createElement("canvas");
+  bands.width = cw + room * 2;
+  bands.height = ch + room * 2;
+  const pen = bands.getContext("2d")!;
+  pen.translate(room + (viewW / 2) * s, room + (viewH / 2) * s);
+  pen.scale(s, s);
+  pen.rotate((rays.angle * Math.PI) / 180);
   for (let x = -reach; x < reach; x += 160) {
-    const band = ctx.createLinearGradient(x + 40, 0, x + 88, 0);
+    const band = pen.createLinearGradient(x + 40, 0, x + 88, 0);
     band.addColorStop(0, clear);
     band.addColorStop(0.5, rays.color);
     band.addColorStop(1, clear);
-    ctx.fillStyle = band;
-    ctx.fillRect(x + 40, -reach, 48, reach * 2);
+    pen.fillStyle = band;
+    pen.fillRect(x + 40, -reach, 48, reach * 2);
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.filter = "none";
+  paintSoft(ctx, blur, rays.color, () => ctx.drawImage(bands, -room, -room));
   // The mask: an ellipse round the sun, in a space where it is a circle of radius one.
   const rx = 0.65 * viewW * s, ry = 0.95 * viewH * s;
   const cx = rays.sunX * s, cy = rays.sunY * s;

@@ -1,6 +1,7 @@
 // The bosses of a dungeon on its world map: each its own head, with the helmet it wears.
 import { initializeLayeredAnimation } from "./layeredAnimation.js";
 import { getCachedImage } from "./images.js";
+import { grayCopy } from "./graycopy.js";
 import { drawHead, drawWhole } from "./portrait.js";
 import type { BossMark } from "./worldmapdata.js";
 
@@ -9,7 +10,7 @@ export const HEAD_SIZE = 40;
 /** The px of the canvas a head is kept on: that of its art, so it stays sharp when it is drawn larger. */
 const ART = 64;
 
-interface Head { canvas: HTMLCanvasElement; state: "loading" | "ready" | "missing"; anim: any }
+interface Head { canvas: HTMLCanvasElement; state: "loading" | "ready" | "missing"; anim: any; gray?: HTMLCanvasElement | null }
 /** By what a head is drawn from: two bosses who look the same share one. */
 const heads = new Map<string, Head>();
 
@@ -46,12 +47,12 @@ export function drawBossHead(ctx: CanvasRenderingContext2D, boss: BossMark, x: n
   ctx.imageSmoothingEnabled = false;
   if (boss.dead) {
     ctx.globalAlpha *= 0.55;
-    ctx.filter = "grayscale(1)";
   } else {
     ctx.shadowColor = "rgba(0, 0, 0, 0.75)";
     ctx.shadowBlur = 5;
   }
-  ctx.drawImage(head.canvas, Math.round(x - HEAD_SIZE / 2), Math.round(y - HEAD_SIZE / 2), HEAD_SIZE, HEAD_SIZE);
+  const picture = boss.dead ? (head.gray ??= grayCopy(head.canvas, ART, ART)) ?? head.canvas : head.canvas;
+  ctx.drawImage(picture, Math.round(x - HEAD_SIZE / 2), Math.round(y - HEAD_SIZE / 2), HEAD_SIZE, HEAD_SIZE);
   ctx.restore();
   return true;
 }
