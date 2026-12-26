@@ -54,13 +54,16 @@ function tracedPixels(src: Uint8ClampedArray, width: number): Uint8Array {
   return traced;
 }
 
+/** The color a stone glows in: #66ccff for a bad `hex`. */
+export const glowColor = (hex: string): [number, number, number] => hexToRgb(hex) ?? hexToRgb(DEFAULT_GLOW)!;
+
 /**
  * The picture's RGBA pixels (`width` wide) split in two: `art` is a copy with the rune pixels set to the glow colour,
  * darkened by how much darker each is than the brightest rune shade, and `glow` is clear everywhere but those pixels,
  * which are the glow colour, as much fainter. A bad `hex` glows #66ccff.
  */
 export function stoneGlowPixels(src: Uint8ClampedArray, hex: string, width: number = STONE_W): { art: Uint8ClampedArray; glow: Uint8ClampedArray } {
-  const [r, g, b] = hexToRgb(hex) ?? hexToRgb(DEFAULT_GLOW)!;
+  const [r, g, b] = glowColor(hex);
   const art = new Uint8ClampedArray(src);
   const glow = new Uint8ClampedArray(src.length);
   const traced = tracedPixels(src, width);

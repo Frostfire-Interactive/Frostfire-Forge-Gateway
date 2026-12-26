@@ -1,6 +1,7 @@
 // The painted land of the world map, seen from far: each zone in the color of its kind over the map's own tiles, with a little
 // light on the water round the coast; and the stone round caves and the shadow of halls. Painted once for a map, as the blurs
 // are too slow for every frame; worldmap.ts draws it scaled.
+import { lightenPixels, paintSoft } from "./softpaint.js";
 import { clearRock, drawnPart, hasRock, rockShare, waterShare, type Rect } from "./worldmapview.js";
 
 /** How many px the longer side of the painting has: enough for stone and shadow. */
@@ -36,6 +37,23 @@ function waterOf(image: HTMLImageElement, size: { w: number; h: number }, at: Re
   }
 }
 
+/** The part `at` of the map's picture, a little brighter and richer in color, `width` px wide; null when it may not be read. */
+function litGround(image: HTMLImageElement, size: { w: number; h: number }, at: Rect, width: number, height: number): HTMLCanvasElement | null {
+  const canvas = Object.assign(document.createElement("canvas"), { width, height }), g = canvas.getContext("2d", { willReadFrequently: true });
+  if (!g) return null;
+  const scale = PAINT_SIDE / Math.max(at.w, at.h);
+  g.imageSmoothingQuality = "high";
+  g.drawImage(image, -at.x * scale, -at.y * scale, size.w * scale, size.h * scale);
+  try {
+    const px = g.getImageData(0, 0, width, height);
+    lightenPixels(px.data, 1.05, 1.25);
+    g.putImageData(px, 0, 0);
+    return canvas;
+  } catch {
+    return null;
+  }
+}
+
 /** Paints the land. `image` is the map's baked picture, drawn over `size` (tiles). */
 export function paintLand(land: Rect, zones: readonly PaintedZone[], image: HTMLImageElement, size: { w: number; h: number }): LandPainting | null {
   const long = Math.max(land.w, land.h), room = long * ROOM;
@@ -60,11 +78,9 @@ export function paintLand(land: Rect, zones: readonly PaintedZone[], image: HTML
   for (const zone of zones) all.addPath(zone.path);
   const line = (g: CanvasRenderingContext2D, path: Path2D, color: string, alpha: number, width: number, blur: number) => {
     g.save();
-    g.filter = `blur(${(blur * long * scale).toFixed(1)}px)`;
     g.globalAlpha = alpha;
-    g.strokeStyle = color;
     g.lineWidth = width * long;
-    g.stroke(path);
+    paintSoft(g, blur * long * scale, color, () => g.stroke(path));
     g.restore();
   };
   // a little light on the water along the coast
@@ -76,19 +92,19 @@ export function paintLand(land: Rect, zones: readonly PaintedZone[], image: HTML
   sea.fillRect(at.x, at.y, at.w, at.h);
   sea.restore();
   // the map's own ground, which stays seen where there is no zone
-  g.save();
-  g.filter = "saturate(1.05) brightness(1.25)";
+  const lit = litGround(image, size, at, canvas.width, canvas.height);
+  const layGround = () => {
+    if (lit) g.drawImage(lit, at.x, at.y, canvas.width / scale, canvas.height / scale);
+    else g.drawImage(image, 0, 0, size.w, size.h);
+  };
   g.imageSmoothingQuality = "high";
-  g.drawImage(image, 0, 0, size.w, size.h);
-  g.restore();
+  layGround();
 
   for (const zone of zones) {
     // zone by zone, so one that lies in another covers it
     g.save();
     g.clip(zone.path, "evenodd");
-    g.filter = "saturate(1.05) brightness(1.25)";
-    g.imageSmoothingQuality = "high";
-    g.drawImage(image, 0, 0, size.w, size.h);
+    layGround();
     g.restore();
     const color = zone.color;
     if (color) {
@@ -162,20 +178,16 @@ export function paintStone(land: Rect, zones: readonly PaintedZone[], image: HTM
   for (const zone of zones) all.addPath(zone.path);
   // the stone stands up from the dark round it
   g.save();
-  g.filter = `blur(${(0.012 * long * scale).toFixed(1)}px)`;
-  g.strokeStyle = "rgba(12, 14, 20, 0.6)";
   g.lineWidth = 0.03 * long;
-  g.stroke(all);
+  paintSoft(g, 0.012 * long * scale, "rgba(12, 14, 20, 0.6)", () => g.stroke(all));
   g.restore();
   for (const zone of zones) {
     g.fillStyle = zone.color ?? STONE;
     g.fill(zone.path, "evenodd");
     g.save();
     g.clip(zone.path, "evenodd");
-    g.filter = `blur(${(0.009 * long * scale).toFixed(1)}px)`;
-    g.strokeStyle = "rgba(14, 14, 20, 0.45)";
     g.lineWidth = 0.02 * long;
-    g.stroke(zone.path);
+    paintSoft(g, 0.009 * long * scale, "rgba(14, 14, 20, 0.45)", () => g.stroke(zone.path));
     g.restore();
   }
   // the shadow the stone throws round each cave
@@ -183,9 +195,8 @@ export function paintStone(land: Rect, zones: readonly PaintedZone[], image: HTM
   if (caves !== image) {
     g.save();
     g.globalAlpha = 0.85;
-    g.filter = `brightness(0) blur(${Math.max(1, 0.0012 * long * scale).toFixed(1)}px)`;
     g.imageSmoothingQuality = "high";
-    g.drawImage(caves, 0, 0, size.w, size.h);
+    paintSoft(g, Math.max(1, 0.0012 * long * scale), "#000", () => g.drawImage(caves, 0, 0, size.w, size.h));
     g.restore();
   }
   return { canvas, at };
@@ -231,9 +242,8 @@ export function paintHalls(image: HTMLImageElement, size: { w: number; h: number
   const g = canvas.getContext("2d");
   if (!g) return null;
   g.imageSmoothingQuality = "high";
-  g.filter = `brightness(0) blur(${(long * HALL_SHADOW * scale).toFixed(1)}px)`;
   g.globalAlpha = 0.7;
-  g.drawImage(halls, -at.x * scale, -at.y * scale, size.w * scale, size.h * scale);
+  paintSoft(g, long * HALL_SHADOW * scale, "#000", () => g.drawImage(halls, -at.x * scale, -at.y * scale, size.w * scale, size.h * scale));
   return { canvas, at, land };
 }
 

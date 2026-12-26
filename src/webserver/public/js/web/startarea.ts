@@ -71,6 +71,24 @@
             const png = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format))).blob();
             return createImageBitmap(new Blob([png], { type: 'image/png' }));
         }
+        // blurs a picture with nothing see-through in it: the average of the pixels round each, three times over, is as good as a filter's blur
+        function soften(d: Uint8ClampedArray, w: number, h: number, blur: number): void {
+            const reach = Math.max(1, Math.round((Math.sqrt(4 * blur * blur + 1) - 1) / 2)), many = reach * 2 + 1;
+            const line = new Float32Array(Math.max(w, h));
+            const along = (start: number, step: number, long: number) => {
+                for (let c = start; c < start + 3; c++) {
+                    const at = (p: number) => d[c + Math.min(long - 1, Math.max(0, p)) * step]!;
+                    let sum = 0;
+                    for (let p = -reach; p <= reach; p++) sum += at(p);
+                    for (let p = 0; p < long; p++) { line[p] = sum / many; sum += at(p + reach + 1) - at(p - reach); }
+                    for (let p = 0; p < long; p++) d[c + p * step] = line[p]!;
+                }
+            };
+            for (let times = 0; times < 3; times++) {
+                for (let y = 0; y < h; y++) along(y * w * 4, 4, w);
+                for (let x = 0; x < w; x++) along(x * 4, w * 4, h);
+            }
+        }
         self.onmessage = async (event: MessageEvent) => {
             try {
                 const { area, g, blur } = event.data;
@@ -132,16 +150,23 @@
                 if (blur > 0) {
                     const pad = Math.ceil(blur * 3);
                     const wide = new OffscreenCanvas(W + 2 * pad, H + 2 * pad);
-                    const e = wide.getContext('2d')!;
+                    const e = wide.getContext('2d') as OffscreenCanvasRenderingContext2D;
                     e.imageSmoothingEnabled = false;
                     e.drawImage(canvas, pad, pad);
                     e.drawImage(canvas, 0, 0, W, 1, pad, 0, W, pad);
                     e.drawImage(canvas, 0, H - 1, W, 1, pad, pad + H, W, pad);
                     e.drawImage(wide, pad, 0, 1, H + 2 * pad, 0, 0, pad, H + 2 * pad);
                     e.drawImage(wide, pad + W - 1, 0, 1, H + 2 * pad, pad + W, 0, pad, H + 2 * pad);
-                    c.filter = `blur(${blur}px)`;
-                    c.drawImage(wide, -pad, -pad);
-                    c.filter = 'none';
+                    if (typeof c.filter === 'string') {
+                        c.filter = `blur(${blur}px)`;
+                        c.drawImage(wide, -pad, -pad);
+                        c.filter = 'none';
+                    } else {
+                        // (Safari's canvas has no filter)
+                        const px = e.getImageData(0, 0, wide.width, wide.height);
+                        soften(px.data, wide.width, wide.height, blur);
+                        c.putImageData(px, -pad, -pad);
+                    }
                 }
                 (self as any).postMessage({ blob: await canvas.convertToBlob({ type: 'image/png' }) });
             } catch (error) {

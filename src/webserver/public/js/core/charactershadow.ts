@@ -3,6 +3,7 @@
  *  needs the page: whoever draws a character imports this, and the page's parts must be ready before theirs. */
 
 import { castBy, layOut, underFeet, type Cast, type CastLight } from "./castshadow.js";
+import { paintSoft } from "./softpaint.js";
 import { liveWeatherType } from "./liveweather.ts";
 
 let strength = { day: 0.35, night: 0.12, lights: 0.85 };
@@ -75,9 +76,7 @@ function bake(parts: FigurePart[]): Outline | null {
   f.globalCompositeOperation = "source-in";
   f.fillStyle = "#000";
   f.fillRect(0, 0, width, height);
-  g.filter = soft > 0 ? `blur(${soft}px)` : "none";
-  g.drawImage(flat, 0, 0);
-  g.filter = "none";
+  paintSoft(g, soft, "#000", () => g.drawImage(flat, 0, 0));
   g.globalCompositeOperation = "destination-in";
   const thins = g.createLinearGradient(0, last, 0, first);
   thins.addColorStop(0, "rgba(0,0,0,1)");

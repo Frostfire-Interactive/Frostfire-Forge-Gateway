@@ -3,7 +3,8 @@
 // server answers the range ("Move closer to the summoning stone.") and everything after the touch.
 
 import { stonesOnMap, stoneAt, type MapStone } from "./stonelist.ts";
-import { ART_FOOT_ROW, STONE_H, STONE_W, stoneGlowPixels } from "./stoneglow.ts";
+import { ART_FOOT_ROW, STONE_H, STONE_W, glowColor, stoneGlowPixels } from "./stoneglow.ts";
+import { paintSoft } from "./softpaint.ts";
 import { queueGlow } from "./glowqueue.ts";
 import { getNightFactor } from "./ambience.ts";
 import { addNightLit } from "./portalfx.ts";
@@ -108,9 +109,8 @@ function makeShadow(): void {
   canvas.width = SHADOW_PAD * 2 + STONE_W + Math.ceil(ART_FOOT_ROW * SHADOW_LEAN);
   canvas.height = footY + SHADOW_PAD;
   const cx = canvas.getContext("2d")!;
-  cx.filter = `blur(${SHADOW_BLUR_PX}px)`;
   cx.setTransform(1, 0, -SHADOW_LEAN, SHADOW_SQUASH, footX, footY);
-  cx.drawImage(outline, -STONE_W / 2, -ART_FOOT_ROW);
+  paintSoft(cx, SHADOW_BLUR_PX, "#000", () => cx.drawImage(outline, -STONE_W / 2, -ART_FOOT_ROW));
   shadow = { canvas, footX, footY };
 }
 
@@ -132,10 +132,11 @@ function pairFor(color: string): Pair | null {
   halo.width = STONE_W + HALO_PAD * 2;
   halo.height = STONE_H + HALO_PAD * 2;
   const hx = halo.getContext("2d")!;
-  hx.filter = `blur(${HALO_BLUR_PX}px)`;
-  hx.drawImage(glowCanvas, HALO_PAD, HALO_PAD);
-  hx.drawImage(glowCanvas, HALO_PAD, HALO_PAD);
-  hx.filter = "none";
+  const [r, g, b] = glowColor(color);
+  paintSoft(hx, HALO_BLUR_PX, `rgb(${r}, ${g}, ${b})`, () => {
+    hx.drawImage(glowCanvas, HALO_PAD, HALO_PAD);
+    hx.drawImage(glowCanvas, HALO_PAD, HALO_PAD);
+  });
   hx.drawImage(glowCanvas, HALO_PAD, HALO_PAD);
   const made = { art: make(art), glow: glowCanvas, halo };
   pairs.set(color, made);

@@ -8,6 +8,7 @@ import { npcImage, createCachedImage } from "./images.js";
 import Cache from "./cache.js";
 const cache = Cache.getInstance();
 import { getIsLoaded } from "./socket.js";
+import { grayCopy } from "./graycopy.js";
 import { getMarker as getQuestMarker, hasQuestBusiness, formatNpcText } from "./quest.js";
 import { getCachedImage } from "./images.js";
 import { initializeLayeredAnimation, getVisibleLayersSorted } from "./layeredAnimation.js";
@@ -116,14 +117,8 @@ function greyCopy(img: HTMLImageElement): HTMLCanvasElement | null {
   const key = img.src;
   const cached = greyMarkerCache.get(key);
   if (cached) return cached;
-  const canvas = document.createElement("canvas");
-  canvas.width = img.naturalWidth;
-  canvas.height = img.naturalHeight;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return null;
-  ctx.filter = "grayscale(1)";
-  ctx.drawImage(img, 0, 0);
-  greyMarkerCache.set(key, canvas);
+  const canvas = grayCopy(img, img.naturalWidth, img.naturalHeight);
+  if (canvas) greyMarkerCache.set(key, canvas);
   return canvas;
 }
 
