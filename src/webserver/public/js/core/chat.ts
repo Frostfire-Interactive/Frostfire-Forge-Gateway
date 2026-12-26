@@ -81,7 +81,7 @@ function getLines(ctx: any, text: string, maxWidth: number) {
 }
 
 /** From `bottomY` up to the lowest line of what is said, in world pixels: right over the head at every zoom. */
-const OVER_HEAD = 7;
+const OVER_HEAD = 3;
 
 /**
  * Words spoken over a head, as a player's chat and an NPC's speech both are: lines with a soft black shadow, each on a
