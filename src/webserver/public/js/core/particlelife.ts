@@ -71,5 +71,17 @@ export function flickerAt(seed: number, seconds: number, amount: number): { leve
   };
 }
 
+/** The seconds one float up and down takes when a particle does not say. */
+export const HOVER_TIME = 4;
+
+/** px a hovering particle is below its place right now (less than 0 above it). All that hover as far and as slowly do it together,
+ *  so what is made of several particles stays in one piece. */
+export function hoverAt(particle: any, seconds: number): number {
+  const far = Number(particle?.hover) || 0;
+  if (far <= 0) return 0;
+  const time = Number(particle.hover_time) > 0 ? Number(particle.hover_time) : HOVER_TIME;
+  return Math.sin((seconds / time) * Math.PI * 2) * far;
+}
+
 /** px a particle of a wavering flame is aside of its way: none where it starts, the most at its tip. */
 export const swayOf = (lean: { x: number } | null, size: number, lifetime: number, left: number): number => (lean && lifetime > 0 ? lean.x * size * 0.45 * (1 - left / lifetime) : 0);

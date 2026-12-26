@@ -34,7 +34,8 @@
 // paths, link groups, spawn pools) gives `kinds` in place of noun, icon and tabs:
 //     kinds: [{ id: "templates", label: "Creatures", noun: "creature", icon: "paw", tabs: [...] }, ...],
 //     onKind: (id) => ...,
-// They are listed above the list, each button carrying data-kind; the list,
+// They are listed above the list (unless all but one are opened from `inside`),
+// each button carrying data-kind; the list,
 // the search field, New and the tabs then speak of the kind in view.
 //   shell.setKind("paths")                       the kind in view
 //   shell.setKind("professions", "recipes")      a record of one kind open from inside another, whose list stays. The kind
@@ -474,7 +475,7 @@ export class EditorShell {
       else rows[Math.min(rows.length - 1, at + (e.key === "ArrowDown" ? 1 : -1))]?.focus();
     });
     this.footEl.hidden = true;
-    this.sideEl.append(brand, ...(opts.kinds ? [this.navEl] : []), tools, this.listEl, this.footEl, this.sideFoot);
+    this.sideEl.append(brand, ...(this.kinds.filter((kind) => !kind.inside).length > 1 ? [this.navEl] : []), tools, this.listEl, this.footEl, this.sideFoot);
   }
 
   /** The kind in view: marked in the list of kinds, and named over the list, in the search field, on New and on the tabs. */

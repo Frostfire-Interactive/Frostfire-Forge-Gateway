@@ -12,7 +12,7 @@ Casting spells and attacking creatures need a full account.
 
 ## Targeting
 
-- **Left-click** a player or creature to target it, or press **Tab** to target the nearest one in front of you. Press **Tab** again to cycle.
+- **Left-click** a player or creature to target it, or press **Tab** to target the nearest enemy on your screen, on any side of you and behind walls too. Enemies already fighting you come first. Press **Tab** again for the next one: each enemy gets a turn before any comes up twice.
 - **Right-click** a creature to target it.
 - **Left-click** a party member's frame in the party list to target them.
 - On a touch screen, tap a player or creature to target it.
@@ -36,6 +36,8 @@ The hotbar at the bottom of the screen has 10 slots, used with the keys **1** to
 | Cast a spell | Press its number key, or click the slot |
 
 Your hotbar layout is saved with your character.
+
+Some classes have subclasses, each with spells and a hotbar of its own. See [Subclasses](#/player-guide/subclasses).
 
 ## Casting a spell
 
@@ -106,10 +108,12 @@ Spells can leave effects on you or your target. Your active effects appear as ic
 | Damage over time | Deals damage again and again for a while. Some stack. |
 | Heal over time | Restores health again and again for a while |
 | Barrier | Absorbs damage before your health is touched. Shown over your health bar. |
-| Stun | You cannot move or cast until it ends |
+| Stun | You cannot move or cast until it ends. Its icon and the time left show in the middle of the screen. |
 | Slow | You move more slowly |
 | Vanish | You are invisible to everyone except your party. Taking damage or casting a harmful spell ends it. |
 | Interrupt | Stops a cast in progress and blocks all casting for a short time |
+
+After a stun you cannot be stunned again for a while. Your buff bar shows how long, and whoever tries sees "Immune".
 
 :::tip
 Right-click one of your own helpful effects to cancel it early. Harmful effects cannot be cancelled this way.

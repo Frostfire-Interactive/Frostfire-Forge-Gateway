@@ -1,6 +1,7 @@
 import { sendRequest } from "./socket.js";
 import { config } from "../web/global.js";
 import { FADE_IN } from "./particlelife.js";
+import type { Directions } from "./facing.js";
 
 interface Particle {
   name: string;
@@ -16,7 +17,10 @@ interface Particle {
   velocity?: { x: number; y: number };
   gravity?: { x: number; y: number };
   spread?: { x: number; y: number };
+  ring?: boolean;
   localposition?: { x: number; y: number };
+  /** where it sits by the way the character faces, in place of localposition (facing.ts) */
+  directions?: Directions | null;
   affected_by_weather?: boolean;
   lifetime?: number;
   interval?: number;
@@ -30,6 +34,11 @@ interface Particle {
   image?: string | null;
   /** how it is drawn over what is behind it: "light" adds its light, "normal" lays its colour over it */
   blend?: "light" | "normal";
+  /** what it is drawn as without an image: a soft round dot, a glint with four points, or a whole ring */
+  shape?: "round" | "star" | "ring";
+  /** How far it floats up and down from its place (px), and the seconds one float up and down takes. */
+  hover?: number;
+  hover_time?: number;
 }
 
 /** The window the particle editor opens in: room for its form with the preview beside it. */
@@ -226,7 +235,9 @@ class ParticleEditor {
       velocity: { x: 0, y: 0 },
       gravity: { x: 0, y: 0 },
       spread: { x: 0, y: 0 },
+      ring: false,
       localposition: { x: 0, y: 0 },
+      directions: null,
       affected_by_weather: false,
       lifetime: 1000,
       interval: 100,
@@ -238,6 +249,9 @@ class ParticleEditor {
       scale: 1,
       image: null,
       blend: 'light',
+      shape: 'round',
+      hover: 0,
+      hover_time: 4,
       color_end: null,
       size_end: 0,
       flicker: 0,

@@ -7,6 +7,7 @@ interface CharacterClassView {
     stats: Record<string, number>;
     spells: { spell: string; level: number }[];
     items?: { item: string; quantity: number }[];
+    subclasses?: { id: number; name: string; role: string; description: string }[];
 }
 
 interface ClassCatalog {
@@ -380,7 +381,10 @@ function renderDetails(c: CharacterClassView): void {
             badge: i.quantity > 1 ? `${i.quantity}` : '', tag: `x${i.quantity}`,
         };
     });
+    const subclasses = (c.subclasses ?? []).map((s) =>
+        `<div class="cc-slot-info">${slotInfoHtml({ name: s.name, tag: s.role, description: s.description, icon: null, badge: '' })}</div>`).join('');
     box.innerHTML = `
+        ${subclasses ? `<h3 class="cc-section-title">Subclasses</h3>${subclasses}` : ''}
         <h3 class="cc-section-title">Starting stats</h3>
         <div class="cc-stats">${stats}</div>
         <h3 class="cc-section-title">Spells</h3>

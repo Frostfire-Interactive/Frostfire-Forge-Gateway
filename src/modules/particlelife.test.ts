@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { changesOverLife, flickerAt, LIFE_STEPS, lifeStep, lookAt, mixColor, shownAt, swayOf } from "../webserver/public/js/core/particlelife";
+import { hoverAt, changesOverLife, flickerAt, LIFE_STEPS, lifeStep, lookAt, mixColor, shownAt, swayOf } from "../webserver/public/js/core/particlelife";
 
 test("a particle goes from its first color and size to its last", () => {
   const flame = { color: "#ffffff", color_end: "#ff0000", size: 12, size_end: 2 };
@@ -53,4 +53,12 @@ test("a particle appears over its fade in, and fades away at the end", () => {
   expect(shownAt(1000, 1000, 0)).toBe(1);
   expect(shownAt(1000, 950, 0.1)).toBeCloseTo(0.5);
   expect(shownAt(1000, 0, 1)).toBe(0);
+});
+
+test("a hovering particle floats as far up as down, comes back after its hover time, and one without it is still", () => {
+  const halo = { hover: 1.5, hover_time: 4 };
+  expect([0, 1, 2, 3, 4].map((at) => Math.round(hoverAt(halo, at) * 100) / 100 + 0)).toEqual([0, 1.5, 0, -1.5, 0]);
+  expect(hoverAt({ hover: 0, hover_time: 4 }, 1)).toBe(0);
+  expect(hoverAt({}, 1)).toBe(0);
+  expect(hoverAt({ hover: 1 }, 1)).toBeCloseTo(1);
 });

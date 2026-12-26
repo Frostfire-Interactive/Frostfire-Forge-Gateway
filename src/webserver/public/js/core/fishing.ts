@@ -7,6 +7,7 @@ import { config } from "../web/global.js";
 import { creaturePositionFor } from "./creature.js";
 import { worldToScreen } from "./worldzoom.js";
 import { canvas } from "./ui.js";
+import { chunkVersion } from "./glmap/resources.js";
 import { clearWater, pokeWater, stepAndDrawWater, waterActive } from "./fishwater.js";
 
 /** s: how much over the shortest reel the server takes a fish is landed. */
@@ -115,8 +116,8 @@ function marks(): typeof NOTHING {
   return marked;
 }
 
-/** The map's tile at a point: what its layers hold there, flip bits and all, topmost first, and its corner in px. */
-function tileAt(x: number, y: number): { raws: number[]; left: number; top: number } | null {
+/** What the map's layers hold at a point, flip bits and all, topmost first; null off the map. */
+function tilesAt(x: number, y: number): number[] | null {
   const map = window.mapData;
   const tw = map?.tilewidth || 16, th = map?.tileheight || 16, size = Number(map?.chunkSize) || 0;
   if (!map?.loadedChunks || !size || x < 0 || y < 0) return null;
@@ -125,31 +126,75 @@ function tileAt(x: number, y: number): { raws: number[]; left: number; top: numb
   if (!chunk?.layers) return null;
   const lx = tx - cx * size, ly = ty - cy * size, w = Number(chunk.width) || size;
   if (lx >= w || ly >= (Number(chunk.height) || size)) return null;
-  return { raws: topFirst(chunk).map((layer) => Number(layer.data[ly * w + lx]) >>> 0), left: tx * tw, top: ty * th };
+  return topFirst(chunk).map((layer) => Number(layer.data[ly * w + lx]) >>> 0);
 }
 
 /** Whether a bobber can float at a point: its tile is marked for something done with a line. */
 export function isWaterAt(x: number, y: number): boolean {
   const { water } = marks();
-  return water.size > 0 && !!tileAt(x, y)?.raws.some((raw) => water.has(raw & GID_MASK));
+  return water.size > 0 && !!tilesAt(x, y)?.some((raw) => water.has(raw & GID_MASK));
 }
 
-export function isWaterPixel(x: number, y: number): boolean {
-  const { water } = marks();
-  const tile = water.size ? tileAt(x, y) : null;
-  if (!tile) return false;
-  const colours = waterColours();
-  const px = Math.floor(x) - tile.left, py = Math.floor(y) - tile.top;
-  for (const raw of tile.raws) {
-    const gid = raw & GID_MASK;
-    if (!gid) continue;
-    if (water.has(gid)) return true;
-    const rgba = tilePixel(gid, raw, px, py);
-    // a see-through pixel, or a picture not read (yet): the layer under it decides
-    if (!rgba || rgba[3]! < 128) continue;
-    return colours.has(colourKey(rgba[0]!, rgba[1]!, rgba[2]!));
+/** Which pixels of a tile are water, row by row (1), by what the layers hold there; true or false for all of them. */
+type WaterMask = Uint8Array | boolean;
+/** The masks worked out for the water's colours now, by the tiles that lie on each other, and by chunk for each of its tiles. */
+let masks = { colours: null as Set<number> | null, stacks: new Map<string, WaterMask>(), chunks: new WeakMap<object, { version: number; tiles: (WaterMask | undefined)[] }>() };
+
+function maskOf(raws: number[], water: Map<number, number[]>, colours: Set<number>, tw: number, th: number): WaterMask {
+  const shown = raws.filter((raw) => raw & GID_MASK);
+  if (!shown.length) return false;
+  if (water.has(shown[0]! & GID_MASK)) return true;
+  const mask = new Uint8Array(tw * th);
+  for (let py = 0, k = 0; py < th; py++) {
+    for (let px = 0; px < tw; px++, k++) {
+      for (const raw of shown) {
+        const gid = raw & GID_MASK;
+        if (water.has(gid)) { mask[k] = 1; break; }
+        const rgba = tilePixel(gid, raw, px, py);
+        // a see-through pixel, or a picture not read (yet): the layer under it decides
+        if (!rgba || rgba[3]! < 128) continue;
+        if (colours.has(colourKey(rgba[0]!, rgba[1]!, rgba[2]!))) mask[k] = 1;
+        break;
+      }
+    }
   }
-  return false;
+  return mask;
+}
+
+const NOWHERE = () => false;
+/** Says whether a point is on the water itself: on a tile marked for it, or on the part of a shore tile that is water. To be asked
+ *  for a while only, as the map is now: tens of thousands of points at once where waves begin (fishwater.ts), one beside the other,
+ *  so the tile of the last one is kept. */
+function waterNow(): (x: number, y: number) => boolean {
+  const { water } = marks();
+  const map = window.mapData, size = Number(map?.chunkSize) || 0;
+  if (!water.size || !map?.loadedChunks || !size) return NOWHERE;
+  const tw = map.tilewidth || 16, th = map.tileheight || 16, colours = waterColours();
+  if (masks.colours !== colours) masks = { colours, stacks: new Map(), chunks: new WeakMap() };
+  const maskAt = (tx: number, ty: number): WaterMask => {
+    const cx = Math.floor(tx / size), cy = Math.floor(ty / size), chunk: any = map.loadedChunks.get(`${cx}-${cy}`);
+    if (!chunk?.layers) return false;
+    const lx = tx - cx * size, ly = ty - cy * size, w = Number(chunk.width) || size, at = ly * w + lx;
+    if (lx >= w || ly >= (Number(chunk.height) || size)) return false;
+    const version = chunkVersion(chunk);
+    let known = masks.chunks.get(chunk);
+    if (known?.version !== version) masks.chunks.set(chunk, (known = { version, tiles: [] }));
+    let mask = known.tiles[at];
+    if (mask === undefined) {
+      const raws = topFirst(chunk).map((layer) => Number(layer.data[at]) >>> 0), stack = raws.join();
+      mask = masks.stacks.get(stack);
+      if (mask === undefined) masks.stacks.set(stack, (mask = maskOf(raws, water, colours, tw, th)));
+      known.tiles[at] = mask;
+    }
+    return mask;
+  };
+  let lastX = -1, lastY = -1, last: WaterMask = false;
+  return (x, y) => {
+    if (x < 0 || y < 0) return false;
+    const tx = Math.floor(x / tw), ty = Math.floor(y / th);
+    if (tx !== lastX || ty !== lastY) { last = maskAt(tx, ty); lastX = tx; lastY = ty; }
+    return typeof last === "boolean" ? last : last[(Math.floor(y) - ty * th) * tw + Math.floor(x) - tx * tw] === 1;
+  };
 }
 
 /** A chunk's tile layers, topmost first (by zIndex, then as listed), but collision and no-pvp: worked out once a chunk. */
@@ -264,7 +309,7 @@ export function tileClick(worldX: number, worldY: number): boolean {
     pressReeled = false;
     return true;
   }
-  const ids = activitiesAt(marks().marks, (tileAt(worldX, worldY)?.raws ?? []).map((raw) => raw & GID_MASK));
+  const ids = activitiesAt(marks().marks, (tilesAt(worldX, worldY) ?? []).map((raw) => raw & GID_MASK));
   if (!ids.length) return false;
   const at = Array.from(Cache.getInstance().players).find((player: any) => player.id === cachedPlayerId)?.position;
   // Ground marked for something done up close is only ground from afar; the server says when a cast is too far.
@@ -317,7 +362,7 @@ function newRope(at: Point): RopePoint[] {
 
 function ripple(line: { bob: Point }, size = 1, opts: { at?: Point } = {}): void {
   const at = opts.at ?? line.bob;
-  pokeWater(at.x, at.y, size * POKE, 0.7 + size * 0.9, isWaterPixel);
+  pokeWater(at.x, at.y, size * POKE, 0.7 + size * 0.9, waterNow);
 }
 
 /** A splash: drops thrown up and out from the bobber (or `at`), each ringing the water where it falls back. */
@@ -613,7 +658,7 @@ function drawDrops(ctx: CanvasRenderingContext2D, dt: number): void {
 const waders = new Map<string, { at: Point; still: number } | null>();
 
 function wade(players: any[], dt: number): void {
-  const seen = new Set<string>();
+  const seen = new Set<string>(), isWater = waterNow();
   for (const p of players) {
     const at = p?.renderPosition ?? p?.position;
     if (!at || p.isGhost) continue;
@@ -621,7 +666,7 @@ function wade(players: any[], dt: number): void {
     seen.add(id);
     const feet = { x: at.x, y: at.y + FEET_Y };
     const last = waders.get(id);
-    if (!isWaterPixel(feet.x, feet.y)) {
+    if (!isWater(feet.x, feet.y)) {
       waders.set(id, null);
       continue;
     }

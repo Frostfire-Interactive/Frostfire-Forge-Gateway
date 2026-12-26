@@ -19,15 +19,34 @@ export function middleOf(player: any, y: number): number {
   return y + SOLES * (1 - sizeOf(player));
 }
 
+/** Where a height on a body of the usual size is on this player's, whose spot is at `y`. */
+export function heightOn(player: any, y: number, at: number): number {
+  return y + SOLES + (at - y - SOLES) * sizeOf(player);
+}
+
 /** Draws everything after it at the player's size, about the soles. The caller saves and restores. */
 export function scaleBody(context: CanvasRenderingContext2D, player: any, x: number, y: number): void {
   const size = sizeOf(player);
   if (size === 1) return;
-  const at = Math.round(x), soles = Math.round(y) + SOLES;
-  context.translate(at, soles);
+  const soles = y + SOLES;
+  context.translate(x, soles);
   context.scale(size, size);
-  context.translate(-at, -soles);
+  context.translate(-x, -soles);
 }
+
+/** Takes `scaleBody` back, for what a player leaves in the world: scaled about them as well, it would move with every step of theirs. */
+export function unscaleBody(context: CanvasRenderingContext2D, player: any, x: number, y: number): void {
+  const size = sizeOf(player);
+  if (size === 1) return;
+  const soles = y + SOLES;
+  context.translate(x, soles);
+  context.scale(1 / size, 1 / size);
+  context.translate(-x, -soles);
+}
+
+/** Where in the world a place on a player's body is, once drawn at their size; (x, y) is their spot. */
+export const placeOn = (player: any, x: number, y: number, atX: number, atY: number): { x: number; y: number } =>
+  ({ x: x + (atX - x) * sizeOf(player), y: heightOn(player, y, atY) });
 
 /** Where a player of the usual size would stand for the pointer to be on the same part of the body. */
 export function standsFor(player: any, x: number, y: number, pointerX: number, pointerY: number): { x: number; y: number } {

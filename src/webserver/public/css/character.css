@@ -1255,3 +1255,15 @@ input.cc-name-input:focus {
         max-width: none;
     }
 }
+
+/* Safari smears a text's second shadow and those after it (js/core/textshadow.ts, which does this for the game's own page):
+   there a line round the letters is their outline. */
+@supports (font: -apple-system-body) {
+    :root { --cc-outline: none; }
+
+    .cc-emblem-letter,
+    .cc-name {
+        -webkit-text-stroke: 2px var(--cc-edge);
+        paint-order: stroke fill;
+    }
+}

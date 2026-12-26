@@ -217,7 +217,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `DISCONNECT_PLAYER` | Unused | Players | In the registry only. The name is used as a topic that connections subscribe to |
 | `BATCH_DISCONNECT_PLAYER` | To client | Players | Several players to remove at once |
 | `SELECTPLAYER` | Both | Players | Select the player at a position, or `{ username }` (a party frame clicked) the player of that name on the map, and the selection result. A name not on the map clears the selection |
-| `TARGETCLOSEST` | To server | Players | Tab targeting: select the nearest target |
+| `TARGETCLOSEST` | To server | Players | Tab targeting: select the next enemy, with `current` (the target now) and `view` (left, top, right and bottom of the world on screen) |
 | `INSPECTPLAYER` | Both | Players | Ask for, and receive, a player's details |
 | `GET_ONLINE_PLAYERS` | To server | Players | An admin asks for the list of online players |
 | `ONLINE_PLAYERS_LIST` | To client | Players | The list of online players |
@@ -249,6 +249,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `CANCEL_SPELL` | To server | Spells | Cancel the cast in progress |
 | `CAST_SPELL` | To client | Spells | A cast bar started, was interrupted or failed |
 | `SPELL_LOCKOUT` | To client | Spells | The player's spells are locked for a duration |
+| `SPELL_COOLDOWN` | To client | Spells | What is left of one spell's cooldown: `{ spell, remaining }`, in milliseconds. 0 when it is ready |
 | `CANCEL_EFFECT` | To server | Spells | Remove one of the player's own buffs, that of an item included |
 | `GROUND_AOE_CASTING` | To client | Spells | Preview circle of a ground spell being cast |
 | `GROUND_AOE_SPAWN` | To client | Spells | A ground zone appeared |
@@ -489,6 +490,8 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `CLASS_EDITOR_DATA` | To client | Class editor | The editor's data |
 | `CLASS_EDITOR_SAVE` | To server | Class editor | Save a class |
 | `CLASS_EDITOR_DELETE` | To server | Class editor | Delete a class |
+| `CLASS_EDITOR_SAVE_SUBCLASS` | To server | Class editor | Save a subclass. `id` is null for a new one, and `class_id` names its class |
+| `CLASS_EDITOR_DELETE_SUBCLASS` | To server | Class editor | Delete a subclass: `{ id }` |
 | `CLASS_EDITOR_RESULT` | To client | Class editor | Whether a change worked |
 | `CLASS_EDITOR_UPDATED` | To client | Class editor | The class list changed |
 | `TOGGLE_DUNGEON_EDITOR` | To client | Dungeon editor | Open or close the [Dungeon Tool](#/tools/dungeon-tool) (for `/de`, `/dungeoneditor`, `/poe` and `/portaleditor`) |

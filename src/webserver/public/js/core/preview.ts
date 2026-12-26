@@ -1,11 +1,18 @@
 import Cache from "./cache.js";
 import { cachedPlayerId } from "./socket.js";
+import { bodyNow, bodyOf } from "./bodylook.js";
+import { hidesLook, isLook, lookParticles } from "./classlooks.js";
+import { dropLook, effectsOn, lookOn, wornOn, type EffectSource } from "./effectparticles.js";
+import { isGlowing, setGlowing } from "./glowqueue.js";
+import { drawLayers } from "./layercanvas.js";
+import { fitToScreen } from "./pixelfit.js";
 import { initializeLayeredAnimation, updateLayeredAnimation, getVisibleLayersSorted, wornExtras } from "./layeredAnimation.js";
 
 // Character sheet player preview: a dedicated idle LayeredAnimation built
 // from the current player's spriteData (live equipment), drawn onto
 // #stat-screen-preview while the sheet is open. A separate instance is used
 // so the in-world animation state is never disturbed.
+/** How large the character is in a UI that is not zoomed (pixelfit.ts). */
 const PREVIEW_SCALE = 2;
 
 let rafId: number | null = null;
@@ -16,6 +23,8 @@ let previewSubject: { kind: "self" } | { kind: "other"; id: string } | null = nu
 let buildInFlight = false;
 let buildToken = 0;
 let lastFrameTime = 0;
+/** The character on the sheet as what draws looks and effects knows one: its smoke and its particles are its own, not those of the one in the world. */
+let wearer: any = {};
 
 function getCanvas(): HTMLCanvasElement | null {
   return document.getElementById("stat-screen-preview") as HTMLCanvasElement | null;
@@ -65,24 +74,27 @@ export function ownCharacter(): { bodySprite: any; headSprite: any } {
   return { bodySprite: look?.bodySprite ?? null, headSprite: look?.headSprite ?? null };
 }
 
+/** A character in these sprites, standing, without a mount. */
+const standing = (spriteData: any): Promise<any> => (initializeLayeredAnimation as any)(
+  null,
+  spriteData.bodySprite || null,
+  spriteData.headSprite || null,
+  spriteData.armorHelmetSprite || null,
+  spriteData.armorShoulderguardsSprite || null,
+  spriteData.armorNeckSprite || null,
+  spriteData.armorHandsSprite || null,
+  spriteData.armorChestSprite || null,
+  spriteData.armorFeetSprite || null,
+  spriteData.armorLegsSprite || null,
+  spriteData.armorWeaponSprite || null,
+  "idle",
+  wornExtras(spriteData)
+);
+
 async function rebuild(spriteData: any, key: any): Promise<void> {
   const token = ++buildToken;
   try {
-    const anim = await (initializeLayeredAnimation as any)(
-      null, // never show the mount in the sheet - character only
-      spriteData.bodySprite || null,
-      spriteData.headSprite || null,
-      spriteData.armorHelmetSprite || null,
-      spriteData.armorShoulderguardsSprite || null,
-      spriteData.armorNeckSprite || null,
-      spriteData.armorHandsSprite || null,
-      spriteData.armorChestSprite || null,
-      spriteData.armorFeetSprite || null,
-      spriteData.armorLegsSprite || null,
-      spriteData.armorWeaponSprite || null,
-      "idle",
-      wornExtras(spriteData)
-    );
+    const anim = await standing(spriteData);
     buildInFlight = false;
     if (token !== buildToken || rafId === null) return;
     previewAnim = anim;
@@ -93,34 +105,50 @@ async function rebuild(spriteData: any, key: any): Promise<void> {
   }
 }
 
-function drawPreview(): void {
+/** What the player on the sheet has on them now, as in the world: what their looks give off, and what their effects do. */
+function sourcesOf(subject: any): EffectSource[] {
+  const hidden = !subject || hidesLook(subject), shown: any[] = [];
+  for (const effect of subject?.activeEffects ?? []) if (effect.endTime > Date.now() && !isLook(effect) && Array.isArray(effect.particles)) shown.push(...effect.particles);
+  const look = lookOn(wearer, 0, 0, hidden ? null : lookParticles(subject.activeEffects)), effects = effectsOn(wearer, 0, 0, shown);
+  return [...(look ? [look] : []), ...(effects ? [wornOn(effects, wearer)] : [])];
+}
+
+/** The character with its looks, its middle at (0, 0) of the canvas as it is moved and scaled. */
+function drawCharacter(ctx: CanvasRenderingContext2D, dt: number): void {
+  const subject = previewSubject && findPlayer(previewSubject.kind === "self" ? String(cachedPlayerId) : previewSubject.id);
+  wearer.layeredAnimation = previewAnim;
+  const sources = sourcesOf(subject);
+  const particles = (front: boolean) => {
+    // (those from layer 3 on are before a character, as in renderer.ts)
+    for (const source of sources) for (const particle of source.particles) if ((particle.zIndex || 3) >= 3 === front) source.updateParticle(particle, source, ctx, dt);
+  };
+  particles(false);
+  ctx.imageSmoothingEnabled = false;
+  drawLayers(ctx, getVisibleLayersSorted(previewAnim), 0, 0, { body: bodyNow(wearer, !subject || hidesLook(subject) ? null : bodyOf(subject.activeEffects)), host: wearer });
+  particles(true);
+}
+
+function drawPreview(dt: number): void {
   const canvas = getCanvas();
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
+  const scale = fitToScreen(canvas, PREVIEW_SCALE);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (!previewAnim) return;
 
   ctx.imageSmoothingEnabled = false;
-  const cx = canvas.width / 2;
-  const cy = canvas.height / 2;
-
-  const layers = getVisibleLayersSorted(previewAnim);
-  for (const layer of layers) {
-    if (!layer || layer.frames.length === 0) continue;
-    const frame = layer.frames[layer.currentFrame];
-    if (!frame || !frame.imageElement?.complete) continue;
-    const w = frame.width || 64;
-    const h = frame.height || 64;
-    const ox = (frame.offset?.x || 0) * PREVIEW_SCALE;
-    const oy = (frame.offset?.y || 0) * PREVIEW_SCALE;
-    ctx.drawImage(
-      frame.imageElement,
-      Math.round(cx - (w * PREVIEW_SCALE) / 2 + ox),
-      Math.round(cy - (h * PREVIEW_SCALE) / 2 + oy),
-      w * PREVIEW_SCALE,
-      h * PREVIEW_SCALE
-    );
+  const glowing = isGlowing();
+  // (what glows here is not light in the world: at night it would be drawn there a second time)
+  setGlowing(false);
+  ctx.save();
+  try {
+    ctx.translate(Math.round(canvas.width / 2), Math.round(canvas.height / 2));
+    ctx.scale(scale, scale);
+    drawCharacter(ctx, dt);
+  } finally {
+    ctx.restore();
+    setGlowing(glowing);
   }
 }
 
@@ -155,7 +183,7 @@ function tick(now: number): void {
     updateLayeredAnimation(previewAnim, dt);
   }
 
-  drawPreview();
+  drawPreview(dt);
   rafId = requestAnimationFrame(tick);
 }
 
@@ -163,6 +191,8 @@ export function startStatPreview(inspectedId: string): void {
   previewSubject = String(inspectedId) === String(cachedPlayerId)
     ? { kind: "self" }
     : { kind: "other", id: String(inspectedId) };
+  dropLook(wearer);
+  wearer = {};
   if (rafId !== null) {
     previewAnim = null;
     previewKey = null;

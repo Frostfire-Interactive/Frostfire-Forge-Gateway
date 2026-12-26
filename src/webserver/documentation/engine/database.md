@@ -345,7 +345,7 @@ Created by `src/utility/database_setup.ts`. Column lists are shortened to the on
 |-------|-------|-------------|
 | `accounts` | One row per account and character | `id`, `username`, `email`, `password_hash`, `role`, `banned`, `map`, `position`, `direction`, `session_id`, `party_id`, `guild_id`, `guest_mode`, `is_dead`, `class_id` (the character's class, `NULL` while it has none; added at server start when missing) |
 | `stats` | Health, stamina, level and stat bonuses | `username`, `health`, `max_health`, `stamina`, `max_stamina`, `xp`, `max_xp`, `level` |
-| `clientconfig` | Per player client settings | `username`, `fps`, `music_volume`, `effects_volume`, `ambience_volume` (added at server start when missing), `muted`, `hotbar_config`, `inventory_config` |
+| `clientconfig` | Each character's hotbar and inventory order | `username`, `hotbar_config`, `inventory_config`. Its volume, frame rate and other settings columns are only read until the account has settings of its own (`accounts.client_settings`, JSON, shared by all its characters; added at server start when missing) |
 | `permissions` | Permissions of a user, comma separated | `username`, `permissions` |
 | `permission_types` | Every permission name that exists | `name` |
 | `whitelist` | Usernames allowed on a realm | `realm`, `username` |
@@ -393,7 +393,9 @@ Created by `src/utility/database_setup.ts`. Column lists are shortened to the on
 | `fishing_tiles` | From before `activity_tiles`: each row is carried over once, and `carried` says so. Not made on a new database. | `tileset`, `tile_id`, `catches` (JSON), `tools` (JSON), `ground_id`, `carried` |
 | `achievements` | Achievements. See [Achievement Editor](#/tools/achievement-editor). Made at server start when missing. | `id`, `name` (unique), `description`, `icon`, `type`, `target`, `count`, `reward_item`, `reward_quantity`, `reward_mount`, `enabled` |
 | `player_achievements` | Each player's progress toward each achievement. Written every 60 s and when the player leaves; a completion at once. Made at server start when missing. | `username`, `achievement_id` (together the key), `progress`, `completed_at` (ISO date text, empty until earned) |
-| `classes` | Character classes. See [Class Editor](#/tools/class-editor). Made at server start when missing. | `id`, `name`, `description`, `max_health`, `max_stamina`, `stat_damage`, `stat_healing`, `stat_armor`, `stat_critical_chance`, `stat_critical_damage`, `stat_avoidance`, `spells` (JSON: `[{"spell", "level"}]`), `items` (JSON: `[{"item", "quantity"}]`, the starter items; added at server start when missing) |
+| `classes` | Character classes. See [Class Editor](#/tools/class-editor). Made at server start when missing. | `id`, `name`, `description`, `max_health`, `max_stamina`, `stat_damage`, `stat_healing`, `stat_armor`, `stat_critical_chance`, `stat_critical_damage`, `stat_avoidance`, `spells` (JSON: `[{"spell", "level"}]`), `items` (JSON: `[{"item", "quantity"}]`, the starter items; added at server start when missing), `look` (particle names, comma separated; added at server start when missing) |
+| `subclasses` | The subclasses of each class. See [Class Editor](#/tools/class-editor/subclasses). Made at server start when missing. | `id`, `class_id`, `name` (unique in its class), `role`, `description`, `passive_name`, `passive_text`, `passives` (JSON), `resource` (JSON, empty for none), `spells` (JSON), `look` |
+| `subclass_hotbars` | The hotbar a character had with a subclass it left. Made at server start when missing. | `character_id`, `subclass_id` (together the key), `hotbar_config` |
 | `worlds` | Each world and the weather it is set to | `name`, `weather` |
 
 ### Social

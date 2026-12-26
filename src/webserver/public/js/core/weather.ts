@@ -1,4 +1,5 @@
 import { weatherCanvas, weatherCtx } from "./ui.ts";
+import { clearLayer } from "./layerclear.ts";
 import {
   windBurst,
   calculateWindSpeed
@@ -16,6 +17,8 @@ import { epilepsyMode } from "./accessibility.ts";
 import { cloudCoverOf, drawCloudShadows } from "./cloudshadows.ts";
 import { getDaylight } from "./ambience.ts";
 import { cameraShift, wrapped } from "./weatherdrift.ts";
+import { worldContext } from "./gamecanvas.js";
+import { stormTints } from "./zonestorm.ts";
 
 const isMobileDevice = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 const buffer = 200;
@@ -27,6 +30,8 @@ function resizeWeatherCanvas(): void {
   const dpr = isMobileDevice ? Math.min(rawDpr, 2) : rawDpr;
   width = window.innerWidth + buffer * 2;
   height = (window.visualViewport?.height || window.innerHeight) + buffer * 2;
+  // (WebGL draws it with the world)
+  if (worldContext()) return;
 
   const targetWidth = Math.round(width * dpr);
   const targetHeight = Math.round(height * dpr);
@@ -391,6 +396,14 @@ for (let i = 0; i < splashPoolSize; i++) {
 let lightningOverlay: HTMLDivElement | null = null;
 let flashStrokes: FlashPulse[] = [];
 let flashUntil = 0;
+let flashFrom = { x: 0.5, y: 0, far: false };
+
+/** The flash that lights the world now, as its overlay shows it; null when there is none. For where WebGL lights the world. */
+export function skyFlash(now: number): { level: number; x: number; y: number; far: boolean } | null {
+  const level = flashStrokes.length && now <= flashUntil ? Math.min(1, flashLevel(flashStrokes, now)) * FLASH_MAX : 0;
+  return level > 0 ? { level, ...flashFrom } : null;
+}
+
 /** How bright a flash right overhead is (the overlay's opacity at a full stroke); far ones are dimmer. */
 const FLASH_MAX = 0.55;
 
@@ -418,11 +431,13 @@ function ensureLightningOverlay(): HTMLDivElement {
 function triggerLightning(strength: number, far: boolean, fx: number, fy: number, at: number = performance.now()) {
   // Epilepsy mode (Settings): no flash at all
   if (epilepsyMode()) return;
-  const overlay = ensureLightningOverlay();
+  // (WebGL lights the world with it itself: skylight.ts)
+  const overlay = worldContext() ? null : ensureLightningOverlay();
   const x = (fx * 100).toFixed(1), y = (fy * 100).toFixed(1);
-  overlay.style.background = far
+  if (overlay) overlay.style.background = far
     ? `radial-gradient(ellipse 140% 120% at ${x}% ${y}%, #9fb4f0 0%, #4f5f8f 60%, #20283f 100%)`
     : `radial-gradient(ellipse 120% 120% at ${x}% ${y}%, #f2f6ff 0%, #b8ccff 40%, #6a7fb8 100%)`;
+  flashFrom = { x: fx, y: fy, far };
   const now = performance.now();
   // a flash still going on keeps its strokes: the new ones are added
   flashStrokes = flashStrokes.filter((p) => now < p.at + p.decay * 5).concat(flashPulses(at, strength, far));
@@ -540,8 +555,8 @@ function updateFarLightning(storm: boolean) {
   }
 }
 
-function drawBolts() {
-  if (activeBolts.length === 0 || !weatherCtx) return;
+function drawBolts(ctx: CanvasRenderingContext2D) {
+  if (activeBolts.length === 0) return;
 
   for (const bolt of activeBolts) {
     const STRIKE_DURATION = 0.2;
@@ -558,7 +573,6 @@ function drawBolts() {
     const toX = fx * window.innerWidth + buffer - bolt.worldX;
     const toY = fy * (window.visualViewport?.height || window.innerHeight) + buffer - bolt.worldY;
 
-    const ctx = weatherCtx;
     ctx.save();
     // (Epilepsy mode: the bolt is dimmer)
     ctx.globalAlpha = bolt.alpha * (epilepsyMode() ? 0.5 : 1);
@@ -625,8 +639,31 @@ function drawSquallGloom(ctx: CanvasRenderingContext2D, deltaMs: number, storm: 
   ctx.restore();
 }
 
+/** Draws the weather for this frame: on its own canvas, or where WebGL draws the world on that, over what is there. */
 function weather(type: string, weatherData?: any): void {
-  if (!weatherCtx) return;
+  const world = worldContext();
+  if (!world) { if (weatherCtx) drawWeather(weatherCtx, type, weatherData); return; }
+  const on = world as unknown as CanvasRenderingContext2D, dpr = world.canvas.width / window.innerWidth;
+  // (it goes by where the camera is, not by whole pixels)
+  world.still(() => {
+    on.save();
+    on.setTransform(1, 0, 0, 1, 0, 0);
+    on.globalCompositeOperation = "multiply";
+    for (const { color, strength } of stormTints()) {
+      on.globalAlpha = strength;
+      on.fillStyle = color;
+      on.fillRect(0, 0, world.canvas.width, world.canvas.height);
+    }
+    on.globalCompositeOperation = "source-over";
+    on.globalAlpha = 1;
+    on.imageSmoothingEnabled = true;
+    on.setTransform(dpr, 0, 0, dpr, -buffer * dpr, -buffer * dpr);
+    drawWeather(on, type, weatherData);
+    on.restore();
+  });
+}
+
+function drawWeather(weatherCtx: CanvasRenderingContext2D, type: string, weatherData?: any): void {
 
   const currentTime = performance.now();
   const deltaMs = currentTime - lastFrameTime;
@@ -640,7 +677,7 @@ function weather(type: string, weatherData?: any): void {
   const windSpeed = calculateWindSpeed(baseWindSpeed, windBurst.getIntensity());
   const windDirection = weatherData?.wind_direction || null;
 
-  weatherCtx.clearRect(0, 0, width, height);
+  if (!worldContext()) clearLayer(weatherCtx);
 
   updateLightning(deltaTime);
 
@@ -706,7 +743,7 @@ function weather(type: string, weatherData?: any): void {
     }
   }
 
-  if (storm) drawBolts();
+  if (storm) drawBolts(weatherCtx);
 
   weatherCtx.save();
   weatherCtx.scale(zoom, zoom);

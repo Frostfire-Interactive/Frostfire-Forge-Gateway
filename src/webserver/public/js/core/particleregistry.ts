@@ -1,4 +1,7 @@
 import { FADE_IN } from "./particlelife.js";
+import { directionsOf } from "./facing.js";
+import { shapeOf } from "./particleshape.js";
+import { HOVER_TIME } from "./particlelife.js";
 // Global particle registry for resolving particle names to definitions
 export const particleRegistry: Map<string, any> = new Map();
 
@@ -15,12 +18,18 @@ export function normalizeParticle(particle: any): any {
     visible: particle.visible !== false,
     gravity: particle.gravity || { x: 0, y: 0 },
     localposition: particle.localposition || { x: 0, y: 0 },
+    // where it sits for each way a character faces (facing.ts); null = localposition for all of them
+    directions: directionsOf(particle.directions),
     interval: particle.interval !== undefined ? particle.interval : 10,
     amount: particle.amount !== undefined ? particle.amount : 1,
     staggertime: particle.staggertime !== undefined ? particle.staggertime : 0,
     currentLife: particle.currentLife || null,
     initialVelocity: particle.initialVelocity || null,
     spread: particle.spread || { x: 0, y: 0 },
+    ring: particle.ring === true || particle.ring === 1,
+    shape: shapeOf(particle.shape),
+    hover: Math.max(0, Number(particle.hover) || 0),
+    hover_time: Number(particle.hover_time) > 0 ? Number(particle.hover_time) : HOVER_TIME,
     weather: particle.weather || 'none',
     affected_by_weather: particle.affected_by_weather || false,
     zIndex: particle.zIndex !== undefined ? particle.zIndex : 0,

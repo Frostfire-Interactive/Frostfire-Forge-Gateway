@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { CORRECTION_EASE_MS, NO_ANSWER_MS, SelfPredictor, engineSpeed, moveData, selfPrediction, selfStunned, tolerancePx, turnWeight, takesUnnumbered } from "../webserver/public/js/core/selfpredict";
+import { CORRECTION_EASE_MS, ChargeWalk, selfCharging, NO_ANSWER_MS, SelfPredictor, engineSpeed, moveData, selfPrediction, selfStunned, tolerancePx, turnWeight, takesUnnumbered } from "../webserver/public/js/core/selfpredict";
 import { chestBlocksStep, chestsOn } from "../webserver/public/js/core/chestblock";
 import { setClientSpeeds } from "../webserver/public/js/core/handoffwalk";
 import { setServerTickRate } from "../webserver/public/js/core/movementsmoothing";
@@ -163,6 +163,8 @@ describe("what the engine stops the walk for that the map does not show", () => 
     expect(selfStunned({ activeEffects: [{ id: "stun:hammer", endTime: 2000 }] }, 1000)).toBe(true);
     expect(selfStunned({ activeEffects: [{ id: "stun:hammer", endTime: 2000 }] }, 2000)).toBe(false);
     expect(selfStunned({ activeEffects: [{ id: "slow:frost", endTime: 2000 }] }, 1000)).toBe(false);
+    expect(selfStunned({ activeEffects: [{ id: "modifier:ice", rooted: true, endTime: 2000 }] }, 1000)).toBe(true);
+    expect(selfStunned({ activeEffects: [{ id: "modifier:ice", rooted: true, endTime: 2000 }] }, 2000)).toBe(false);
     expect(selfStunned({}, 1000)).toBe(false);
     expect(selfStunned(null, 1000)).toBe(false);
   });
@@ -540,5 +542,21 @@ describe("crossing to another node", () => {
     expect(body).toContain(`if (held) sendRequest({ type: "MOVEXY", data: held.toUpperCase() });`);
     const socket = core("socket.ts");
     expect(socket).toContain("else if (takesUnnumbered(selfPrediction, warpedHere)) selfPrediction.place(sx, sy, now);");
+  });
+});
+
+describe("someone who cannot stop", () => {
+  test("walks the way they look while it lasts, and stops after it with no key held", () => {
+    expect(selfCharging({ activeEffects: [{ id: "modifier:rush", charging: true, endTime: 2000 }] }, 1000)).toBe(true);
+    expect(selfCharging({ activeEffects: [{ id: "modifier:rush", charging: true, endTime: 2000 }] }, 2000)).toBe(false);
+    const walk = new ChargeWalk();
+    expect(walk.next(false, "", "left", false, 0)).toBeNull();
+    expect(walk.next(true, "", "left", false, 1000)).toBe("left");
+    expect(walk.next(true, "", "left", false, 1016)).toBeNull();
+    expect(walk.next(true, "left", "left", false, 1300)).toBeNull();
+    expect(walk.next(false, "left", "left", false, 5000)).toBe("abort");
+    expect(walk.next(false, "left", "left", false, 5016)).toBeNull();
+    walk.next(true, "up", "up", true, 6000);
+    expect(walk.next(false, "up", "up", true, 7000)).toBeNull();
   });
 });

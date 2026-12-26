@@ -1,4 +1,4 @@
-import { ACTIONS, actionsShown, codeLabel, getKey, onBindingsChange, resetBindings, setKey, type Action, type ActionId } from "./keybinds.js";
+import { ACTIONS, actionsShown, codeLabel, getKey, onBindingsChange, resetBindings, secondKeyOf, setKey, type Action, type ActionId } from "./keybinds.js";
 import { cachedPlayerId } from "./socket.js";
 import Cache from "./cache.js";
 
@@ -42,7 +42,8 @@ function refresh() {
     if (!button) continue;
     const active = capturing === action.id;
     button.classList.toggle("capturing", active);
-    button.textContent = active ? "Press a key..." : labelOf(action);
+    const second = secondKeyOf(action.id);
+    button.textContent = active ? "Press a key..." : second ? `${labelOf(action)} / ${codeLabel(second)}` : labelOf(action);
   }
   updateHotbarLabels();
 }

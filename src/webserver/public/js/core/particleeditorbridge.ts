@@ -1,5 +1,10 @@
-import { changesOverLife, FADE_IN, flickerAt, lifeStep, lookAt, shownAt, swayOf } from "./particlelife.js";
+import { changesOverLife, FADE_IN, flickerAt, HOVER_TIME, hoverAt, lifeStep, lookAt, shownAt, swayOf } from "./particlelife.js";
 import { groundLight, LIGHT_STOPS } from "./groundlight.js";
+import { FACINGS, facingDirections, facingForm } from "./particlefacing.js";
+import { directionsOf } from "./facing.js";
+import { startWithin } from "./particlespread.js";
+import { FINE, drawRing, drawStar, shapeOf } from "./particleshape.js";
+import { ovalOf, rgbOf } from "./particlesprites.js";
 import { EditorShell, type ListRow } from "./tooleditor.js";
 import { FieldRenderer, type AssetOption, type Field } from "./toolfields.js";
 import { askText, button, card, confirmDialog, count, el, icon, iconButton, note, num, setIcon, tag, toast, tooltip, type AskOptions } from "./toolkit.js";
@@ -21,6 +26,8 @@ const RANGES = {
   glow_radius: { min: 0, max: 512, step: 1 },
   size_end: { min: 0, max: 512, step: 1 },
   flicker: { min: 0, max: 1, step: 0.01 },
+  hover: { min: 0, max: 16, step: 0.25 },
+  hover_time: { min: 0.5, max: 20, step: 0.5 },
   ground_light: { min: 0, max: 1, step: 0.01 },
   fade_in: { min: 0, max: 1, step: 0.01 },
 } as const;
@@ -309,13 +316,15 @@ class ParticleEditorBridge {
       name: p.name, size: p.size ?? 5, opacity: p.opacity ?? 0.8, brightness: p.brightness ?? 1, color: p.color || "#ffffff",
       zIndex: p.zIndex ?? p.zindex ?? 0, glow_intensity: p.glow_intensity ?? 0, glow_radius: p.glow_radius ?? 0,
       static_light: toBool(p.static_light), visible: p.visible != null ? toBool(p.visible) : true,
-      velocity: xy(p.velocity), gravity: xy(p.gravity), spread: xy(p.spread), localposition: xy(p.localposition),
+      velocity: xy(p.velocity), gravity: xy(p.gravity), spread: xy(p.spread), ring: !!p.ring, localposition: xy(p.localposition),
+      directions: directionsOf(p.directions),
       affected_by_weather: toBool(p.affected_by_weather),
       lifetime: p.lifetime ?? 1000, interval: p.interval ?? 100, amount: p.amount ?? 10, staggertime: p.staggertime ?? 0,
       affected_by_time: toBool(p.affected_by_time), time_on: p.time_on || "", time_off: p.time_off || "",
       image: typeof p.image === "string" ? p.image.trim() : "",
       blend: p.blend === "normal" ? "normal" : "light",
-      color_changes: !!p.color_end, color_end: p.color_end || p.color || "#ffffff", size_end: p.size_end ?? 0, flicker: p.flicker ?? 0, ground_light: p.ground_light ?? 0, fade_in: p.fade_in ?? FADE_IN,
+      shape: shapeOf(p.shape),
+      color_changes: !!p.color_end, color_end: p.color_end || p.color || "#ffffff", size_end: p.size_end ?? 0, flicker: p.flicker ?? 0, hover: p.hover ?? 0, hover_time: p.hover_time ?? HOVER_TIME, ground_light: p.ground_light ?? 0, fade_in: p.fade_in ?? FADE_IN,
     };
   }
 
@@ -325,6 +334,7 @@ class ParticleEditorBridge {
     d.color_end = colourValue(d.color_end);
     d.time_on = timeValue(d.time_on);
     d.time_off = timeValue(d.time_off);
+    d.facing = facingForm(d.directions);
     return d;
   }
 
@@ -349,14 +359,16 @@ class ParticleEditorBridge {
       name: this.selectedParticleName || "", size: whole(f.size), opacity: real(f.opacity), brightness: real(f.brightness), color: f.color,
       zIndex: whole(f.zIndex), glow_intensity: real(f.glow_intensity), glow_radius: real(f.glow_radius), static_light: !!f.static_light, visible: !!f.visible,
       velocity: xy(f.velocity), gravity: xy(f.gravity),
-      spread: xy(f.spread), localposition: xy(f.localposition),
+      spread: xy(f.spread), ring: !!f.ring, localposition: xy(f.localposition),
+      directions: facingDirections(f.facing),
       affected_by_weather: !!f.affected_by_weather,
       lifetime: whole(f.lifetime), interval: whole(f.interval), amount: whole(f.amount), staggertime: real(f.staggertime),
       affected_by_time: !!f.affected_by_time,
       time_on: f.time_on, time_off: f.time_off, scale: 1, currentLife: 0, initialVelocity: { x: 0, y: 0 }, weather: {},
       image: f.image || null,
       blend: f.blend === "normal" ? "normal" : "light",
-      color_end: f.color_changes ? f.color_end : null, size_end: whole(f.size_end), flicker: real(f.flicker), ground_light: real(f.ground_light), fade_in: real(f.fade_in),
+      shape: shapeOf(f.shape),
+      color_end: f.color_changes ? f.color_end : null, size_end: whole(f.size_end), flicker: real(f.flicker), hover: real(f.hover), hover_time: real(f.hover_time), ground_light: real(f.ground_light), fade_in: real(f.fade_in),
     };
   }
 
@@ -434,6 +446,11 @@ class ParticleEditorBridge {
       field({ key: "visible", label: "Visible", type: "switch", hint: "Off, the game does not draw it. A time window, when one is set, decides instead." }),
     );
     grid(look, field({
+      key: "shape", label: "Shape", type: "segmented", wide: true,
+      options: () => [{ value: "round", label: "Round" }, { value: "star", label: "Star" }, { value: "ring", label: "Ring" }],
+      hint: "Round is a soft dot. Star is a glint with four points, for sparkles: give it a Size of 7 or more, a short Lifetime and a smaller size at the end. Ring is one whole ring, such as a halo: Spread is its width and height, Size how thick it is, and Glow softens it. Turn on Static light for one that stays. An image takes the place of either.",
+    }));
+    grid(look, field({
       key: "blend", label: "Blend", type: "segmented", wide: true,
       options: () => [{ value: "light", label: "Light" }, { value: "normal", label: "Normal" }],
       hint: "Light adds its light to what is behind it (a glow, a spark, fire): white shows nothing over snow. Normal lays its colour over it as paint does (smoke, dust, steam): it shows on bright ground too. An image is always laid over.",
@@ -455,6 +472,8 @@ class ParticleEditorBridge {
       slider("glow_radius", "Glow radius", "px", "How far the halo reaches. At 0 it is sized from the particle."),
       slider("ground_light", "Light on the ground", "", "How much of the night's dark it lifts from the ground around it. Every glow of 1 or more, 6 px or larger, also tints the ground; at 0 it does only that."),
       slider("flicker", "Flicker", "", "How unsteady it is, as fire is: it sways, and its light rises and falls slowly. At 0 it is steady."),
+      slider("hover", "Hover", "px", "How far it floats up and down from its place, as a halo does. At 0 it stays still. Particles with the same Hover and Hover time float together."),
+      slider("hover_time", "Hover time", "s", "How long one float up and down takes: longer is slower."),
     );
     grid(light, field({ key: "static_light", label: "Static light", type: "switch", wide: true, hint: "One steady light at the particle's position: no emission, lifetime, movement or spread." }));
 
@@ -478,7 +497,24 @@ class ParticleEditorBridge {
     const start = el("div", "tl-group");
     start.append(el("div", "tl-group-title", "Where they start"), el("p", "pe-group-lead", "Measured from what emits them. X grows to the right, Y grows downward."));
     grid(start, ...pair("localposition", "Position", "px"), ...pair("spread", "Spread", "px", "Each starts at random within this width.")).classList.add("tl-fields-2");
+    grid(start, field({ key: "ring", label: "Only on the edge", type: "switch", wide: true, hint: "Each starts on the edge of the oval the spread makes, evenly around it: a ring, a halo. Many small ones with no Stagger time make it solid." }));
     emission.appendChild(start);
+
+    const facing = this.section(main, "Position by facing", "Where it sits on a character that faces each way, as eyes that show from the front and the side but not from behind");
+    facing.appendChild(el("p", "tl-muted", "For a particle a character carries, such as the look of a class. Facing up is away from you, facing down is toward you. A diagonal counts as the left or right it leans to."));
+    for (const way of FACINGS) {
+      const held = f.facing[way];
+      grid(facing,
+        field({
+          key: "mode", path: `directions.${way}`, label: `Facing ${way}`, type: "select", rerender: true,
+          options: () => [{ value: "normal", label: "Normal position" }, { value: "own", label: "Its own position" }, { value: "hidden", label: "Not shown" }],
+        }, held),
+        ...(held.mode === "own" ? [
+          field({ key: "x", path: `directions.${way}.x`, label: "X", type: "number", step: 0.1, unit: "px" }, held),
+          field({ key: "y", path: `directions.${way}.y`, label: "Y", type: "number", step: 0.1, unit: "px" }, held),
+        ] : []),
+      ).classList.add("tl-fields-3");
+    }
 
     const motion = this.section(main, "Motion", "How particles move once they are out");
     unused(motion);
@@ -803,23 +839,25 @@ class ParticleEditorBridge {
   /** The sprites baked, by the settings they were baked from: a particle that changes over its life has several. */
   private bakedSprites = new Map<string, { canvas: HTMLCanvasElement; half: number; blend: GlobalCompositeOperation }>();
 
-  private getSprite(color: string, radius: number, glowIntensity: number, glowRadius: number, brightness: number, image: string = "", blend: string = "light"): { canvas: HTMLCanvasElement; half: number; blend: GlobalCompositeOperation } {
+  private getSprite(color: string, radius: number, glowIntensity: number, glowRadius: number, brightness: number, image: string = "", blend: string = "light", shape: string = "round", oval: { x: number; y: number } = { x: 0, y: 0 }): { canvas: HTMLCanvasElement; half: number; blend: GlobalCompositeOperation } {
     const img = this.imageOf(image);
     // (as the game draws it, npc.ts getParticleSprite: an image is always laid over)
-    const normal = !!img || blend === "normal";
-    const key = `${color}|${radius}|${glowIntensity}|${glowRadius}|${brightness}|${img ? image : ""}|${normal ? "n" : "l"}`;
+    const normal = !!img || blend === "normal", star = !img && shape === "star", ring = !img && shape === "ring", fine = star || ring ? FINE : 1;
+    const ringX = ring ? Number(oval.x) || radius * 2 : 0, ringY = ring ? Number(oval.y) || radius * 2 : 0;
+    const key = `${color}|${radius}|${glowIntensity}|${glowRadius}|${brightness}|${img ? image : ""}|${normal ? "n" : "l"}${star ? "s" : ""}${ring ? `o${ringX}x${ringY}` : ""}`;
     const baked = this.bakedSprites.get(key);
     if (baked) return baked;
     if (this.bakedSprites.size > 40) this.bakedSprites.clear();
     const imgW = img ? Math.max(1, radius * 2) : 0, imgH = img ? Math.max(1, imgW * img.naturalHeight / img.naturalWidth) : 0;
-    const body = img ? Math.max(imgW, imgH) / 2 : radius;
+    const body = img ? Math.max(imgW, imgH) / 2 : ring ? Math.max(ringX, ringY) / 2 : radius;
     const reach = glowIntensity > 0 ? (glowRadius > 0 ? glowRadius : Math.max(6, body * 2)) : 0;
     const outer = body + reach, sizeCss = Math.ceil(2 * outer) + 2, half = sizeCss / 2;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, sizeCss); canvas.height = Math.max(1, sizeCss);
+    canvas.width = Math.max(1, sizeCss * fine); canvas.height = Math.max(1, sizeCss * fine);
     const sctx = canvas.getContext("2d")!;
+    sctx.scale(fine, fine);
     sctx.globalCompositeOperation = "lighter";
-    if (glowIntensity > 0) {
+    if (glowIntensity > 0 && !ring) {
       const halo = sctx.createRadialGradient(half, half, 0, half, half, outer), edge = Math.min(0.95, body / outer);
       halo.addColorStop(0, this.colorToRgba(color, 0.5)); halo.addColorStop(edge, this.colorToRgba(color, 0.32));
       halo.addColorStop(edge + (1 - edge) * 0.35, this.colorToRgba(color, 0.12)); halo.addColorStop(edge + (1 - edge) * 0.7, this.colorToRgba(color, 0.03));
@@ -831,6 +869,10 @@ class ParticleEditorBridge {
     if (img) {
       sctx.globalCompositeOperation = "source-over"; sctx.imageSmoothingEnabled = false;
       sctx.drawImage(img, half - imgW / 2, half - imgH / 2, imgW, imgH);
+    } else if (ring) {
+      drawRing(sctx, { width: ringX, height: ringY, thickness: radius * 2, color: rgbOf(color), reach, glow: glowIntensity }, sizeCss);
+    } else if (star) {
+      drawStar(sctx, half, radius, color);
     } else {
       const grad = sctx.createRadialGradient(half, half, 0, half, half, radius); this.addFeatheredStops(grad, color);
       sctx.fillStyle = grad; sctx.beginPath(); sctx.arc(half, half, radius, 0, Math.PI * 2); sctx.fill();
@@ -870,9 +912,9 @@ class ParticleEditorBridge {
     // the game's clock: the frame delta capped at one 60 FPS frame, driving emission, aging and physics alike
     const now = performance.now(), dt = Math.min((now - this.lastFrameTime) / 1000, 0.01667); this.lastFrameTime = now;
     const originX = canvas.width / 2, originY = canvas.height / 2;
-    const sprite = this.getSprite(pData.color || "white", radius, glowIntensity, pData.glow_radius || 0, brightness, pData.image || "", pData.blend);
+    const sprite = this.getSprite(pData.color || "white", radius, glowIntensity, pData.glow_radius || 0, brightness, pData.image || "", pData.blend, pData.shape, pData.spread);
     ctx.globalCompositeOperation = sprite.blend;
-    const waver = pData.flicker > 0 ? flickerAt(1, now / 1000, pData.flicker) : null, changes = changesOverLife(pData);
+    const waver = pData.flicker > 0 ? flickerAt(1, now / 1000, pData.flicker) : null, changes = changesOverLife(pData), hover = hoverAt(pData, now / 1000);
 
     // a static light: one steady light at the particle's position, nothing emitted
     if (pData.static_light) {
@@ -889,16 +931,18 @@ class ParticleEditorBridge {
         ctx.globalCompositeOperation = sprite.blend;
       }
       ctx.globalAlpha = (pData.opacity ?? 1) * (waver?.level ?? 1);
-      ctx.drawImage(sprite.canvas, originX + pData.localposition.x - sprite.half, originY + pData.localposition.y - sprite.half, sprite.half * 2, sprite.half * 2);
+      ctx.drawImage(sprite.canvas, originX + pData.localposition.x - sprite.half, originY + pData.localposition.y + hover - sprite.half, sprite.half * 2, sprite.half * 2);
     } else {
       const emitInt = (pData.interval || 1) / 60 * 1000; this.lastEmitInterval += dt * 1000;
       while (this.lastEmitInterval >= emitInt && this.previewParticles.length < (pData.amount || 1)) {
         const randExt = Math.random() * (pData.staggertime || 0), baseLife = pData.lifetime || 1000;
         const wind: WindCarried = { localposition: { x: 0, y: 0 }, velocity: { x: pData.velocity.x, y: pData.velocity.y } };
         resetWind(wind);
+        const start = startWithin(pData, this.previewParticles[this.previewParticles.length - 1]);
         this.previewParticles.push({
-          x: pData.localposition.x + (Math.random() < 0.5 ? -1 : 1) * Math.random() * pData.spread.x * 0.5,
-          y: pData.localposition.y + (Math.random() < 0.5 ? -1 : 1) * Math.random() * pData.spread.y * 0.5,
+          x: pData.localposition.x + start.x,
+          y: pData.localposition.y + start.y,
+          angle: start.angle,
           vx: pData.velocity.x, vy: pData.velocity.y, wind,
           lifetime: baseLife + randExt, currentLife: baseLife + randExt,
         });
@@ -924,8 +968,8 @@ class ParticleEditorBridge {
         const alpha = shownAt(pp.lifetime, pp.currentLife, pData.fade_in) * pData.opacity;
         ctx.globalAlpha = alpha * (waver?.level ?? 1);
         const look = changes ? lookAt(pData, lifeStep(pp.lifetime, pp.currentLife)) : null;
-        const shown = look ? this.getSprite(look.color, look.size / 2, glowIntensity, (pData.glow_radius || 0) * look.size / (pData.size || 5), brightness, pData.image || "", pData.blend) : sprite;
-        const wx = (pp.wind?.localposition.x ?? 0) + swayOf(waver, pData.size || 5, pp.lifetime, pp.currentLife), wy = pp.wind?.localposition.y ?? 0;
+        const shown = look ? this.getSprite(look.color, look.size / 2, glowIntensity, (pData.glow_radius || 0) * look.size / (pData.size || 5), brightness, pData.image || "", pData.blend, pData.shape, ovalOf(pData, look.size / (pData.size || 5))) : sprite;
+        const wx = (pp.wind?.localposition.x ?? 0) + swayOf(waver, pData.size || 5, pp.lifetime, pp.currentLife), wy = (pp.wind?.localposition.y ?? 0) + hover;
         ctx.drawImage(shown.canvas, originX + pp.x + wx - shown.half, originY + pp.y + wy - shown.half, shown.half * 2, shown.half * 2);
       }
     }

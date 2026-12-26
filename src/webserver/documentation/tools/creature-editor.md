@@ -113,6 +113,7 @@ A creature has five tabs: General, Appearance, Rewards, Abilities and Spawns. Th
 | Cannot be taunted | Taunt effects do not work on it |
 | Immune to stun | Stuns do not affect it |
 | Immune to root and slow | Roots and slows do not affect it |
+| Immune to push and pull | Spells that push or pull leave it where it stands |
 | Gives no XP | Killing it gives no experience |
 | No leash | It does not reset when dragged far from where the fight started |
 | Never flees | It never flees, whatever its stance or health |

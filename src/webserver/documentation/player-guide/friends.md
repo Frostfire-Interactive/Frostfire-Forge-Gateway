@@ -19,7 +19,7 @@ You add friends by meeting them in the world.
 1. Find the player in the game.
 2. **Right-click** them and choose **Add Friend**. On a touch screen, hold your finger on the player to open the menu.
 3. The player sees an **Invitation** window saying that you want to add them as a friend.
-4. When they select **Accept**, you both see "You are now friends with" followed by the other player's name.
+4. When they select **Accept**, the two of you are on each other's friends list, and you see "You are now friends with" followed by their name.
 
 Friendship always goes both ways. When a request is accepted, each of you appears in the other's list.
 

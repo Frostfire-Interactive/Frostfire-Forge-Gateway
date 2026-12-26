@@ -1,5 +1,5 @@
 // What the player just got, as a list beside their character: a row for each item in its quality's color, with its icon, and
-// one for money. Rows come in one after another, stay a while and fade. How long they stay and how many show at once are
+// a slim one for money. Rows come in one after another, stay a while and fade. How long they stay and how many show at once are
 // game settings.
 
 import { config } from "../web/global.js";
@@ -34,7 +34,6 @@ function list(): { box: HTMLElement; rows: HTMLElement } {
     box.setAttribute("aria-live", "polite");
     const top = document.createElement("div");
     top.className = "loot-list-top";
-    top.appendChild(document.createElement("span"));
     const inside = document.createElement("div");
     inside.className = "loot-list-rows";
     const bottom = document.createElement("div");
@@ -48,21 +47,17 @@ function list(): { box: HTMLElement; rows: HTMLElement } {
 function fill(node: HTMLElement, line: LootLine): void {
   const quality = qualityOf(line.quality);
   node.dataset.quality = line.copper > 0 ? "money" : quality;
+  // Money is its coins and nothing else: they say what it is.
+  if (line.copper > 0) {
+    node.innerHTML = coinHtml(line.copper);
+    return;
+  }
   const words = document.createElement("div");
   words.className = "loot-row-words";
   const name = document.createElement("div");
   name.className = "loot-row-name";
   const under = document.createElement("div");
   under.className = "loot-row-under";
-  if (line.copper > 0) {
-    const coin = document.createElement("span");
-    coin.className = `loot-row-coin currency-icon currency-icon-${line.copper >= 10000 ? "gold" : line.copper >= 100 ? "silver" : "copper"}`;
-    name.innerHTML = coinHtml(line.copper);
-    under.textContent = "Money";
-    words.append(name, under);
-    node.replaceChildren(coin, words);
-    return;
-  }
   name.textContent = line.name;
   under.textContent = quality[0]!.toUpperCase() + quality.slice(1);
   words.append(name, under);

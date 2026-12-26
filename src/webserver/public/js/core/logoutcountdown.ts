@@ -8,6 +8,11 @@ export const BLOCKED_WHILE_LOGGING_OUT: ReadonlySet<string> = new Set([
   "MOVEXY", "TELEPORTXY", "MOUNT", "HOTBAR", "USE_ITEM", "GATHER", "TILE_USE", "BODY_USE", "ACTIVITY_START", "CRAFT_MAKE",
 ]);
 
+/** What a node's close after a logout means by the reason it gives (engine socket/logout_runtime.ts), or null for any other close. */
+export function logoutCloseMode(reason: string): LogoutMode | null {
+  return reason === "Change character" ? "character" : reason === "Player logout" ? "logout" : null;
+}
+
 let running: { mode: LogoutMode; endsAt: number } | null = null;
 let banner: HTMLDivElement | null = null;
 let ticker: ReturnType<typeof setInterval> | null = null;

@@ -368,7 +368,7 @@ Adds one spell to the `spells` list in the asset cache.
 
 | Parameter | Meaning |
 |-----------|---------|
-| `spell` | A `SpellData` object. Only `name` is strictly required by this method |
+| `spell` | A `SpellData` object. Only `name` is strictly required by this method. The effect fields `added`, `at`, `brings`, `power`, `later` and `pays` are set by the server during a cast: leave them out |
 
 ```ts title="Example"
 await engine.registerSpell({

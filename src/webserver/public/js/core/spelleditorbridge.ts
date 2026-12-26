@@ -1,36 +1,12 @@
 import { EditorShell, type ListRow, type RecordState } from "./tooleditor.js";
-import { FieldRenderer, nameList, setFieldError, type AssetOption, type Field } from "./toolfields.js";
-import { button, card, count, el, empty, forbid, icon, iconButton, listed, noticeDialog, setBusy, shown, tag, thumb, toast } from "./toolkit.js";
-
-/** Limits of a numeric field, as the server sends and enforces them. */
-interface NumberRule {
-  label: string;
-  min?: number;
-  max?: number;
-  /** Decimal places kept; 0 for whole numbers. */
-  decimals?: number;
-}
-
-interface EffectFieldRule extends NumberRule {
-  key: string;
-  hint: string;
-  initial?: number | boolean;
-  /** Only used, and only shown, while the effect's "stackable" is on. */
-  whenStackable?: boolean;
-}
-
-interface EffectTypeRule {
-  type: string;
-  label: string;
-  summary: string;
-  fields: EffectFieldRule[];
-}
+import { cleanEntries, entryErrors, entryName, missingParticle, numberError, numberLimits, toNumber, type EffectTypeRule, type NumberRule } from "./effectrules.js";
+import { particlesField, renderRuleForm } from "./ruleform.js";
+import { FieldRenderer, setFieldError, type AssetOption, type Field } from "./toolfields.js";
+import { button, card, count, el, listed, noticeDialog, setBusy, shown, tag, thumb, toast } from "./toolkit.js";
 
 /** The same rule the server applies to a new spell's name. */
 const NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 _'-]*$/;
-const EFFECT_KEYS = ["value", "duration", "interval", "stackable", "max_stacks", "target_particles"];
-/** Damage and healing over time share one timer per spell: a spell has one or the other. */
-const PERIODIC_TYPES = ["damage_over_time", "heal_over_time"];
+const EFFECT_WORDS = { one: "effect", owner: "spell" };
 /** Which tab shows each field that is not on the General tab. */
 const TARGETING_FIELDS = ["aoe_radius", "ground_aoe", "ground_duration", "is_thrown", "charge_distance", "teleport_behind"];
 const TABS = [
@@ -42,38 +18,6 @@ const TAB_TITLES: Record<string, string> = { general: "General", targeting: "Tar
 
 const lower = (s: unknown): string => String(s ?? "").toLowerCase();
 const clone = <T>(value: T): T => JSON.parse(JSON.stringify(value));
-
-/** Blank counts as 0, as it does on the server. */
-function toNumber(value: unknown): number {
-  if (value === null || value === undefined || value === "") return 0;
-  if (typeof value === "number") return value;
-  if (typeof value === "string" && value.trim() !== "") return Number(value);
-  return NaN;
-}
-
-/** The server's own check, repeated here so a slip is caught before the round trip. */
-function numberError(value: unknown, rule: NumberRule): string | null {
-  const n = toNumber(value);
-  const decimals = rule.decimals ?? 0;
-  if (!Number.isFinite(n)) return `${rule.label} must be a number.`;
-  if (decimals === 0 && !Number.isInteger(n)) return `${rule.label} must be a whole number.`;
-  const scaled = n * 10 ** decimals;
-  if (Math.abs(scaled - Math.round(scaled)) > 1e-9) return `${rule.label} can have at most ${decimals} decimal places.`;
-  const min = rule.min ?? 0;
-  const max = rule.max ?? Number.MAX_SAFE_INTEGER;
-  if (n < min || n > max) return `${rule.label} must be between ${min} and ${max}.`;
-  return null;
-}
-
-/** The names in a comma-separated particle list. */
-const particleList = nameList;
-
-function unitOf(label: string): { label: string; unit?: string } {
-  const worded = /^(.*\S)\s+\((seconds|pixels)\)$/.exec(label);
-  if (worded) return { label: worded[1], unit: worded[2] };
-  const percent = /^(.*\S)\s+%$/.exec(label);
-  return percent ? { label: percent[1], unit: "%" } : { label };
-}
 
 const seconds = (n: number): string => `${n} ${n === 1 ? "second" : "seconds"}`;
 const pixels = (n: number): string => `${n} ${n === 1 ? "pixel" : "pixels"}`;
@@ -255,8 +199,8 @@ class SpellEditorBridge {
     return this.data.numbers?.[key];
   }
 
-  private effectRule(type: unknown): EffectTypeRule | undefined {
-    return (this.data.effectTypes ?? []).find((rule: EffectTypeRule) => rule.type === type);
+  private get effectTypes(): EffectTypeRule[] {
+    return this.data.effectTypes ?? [];
   }
 
   /** Which tab a field path is edited on. */
@@ -271,26 +215,9 @@ class SpellEditorBridge {
     return counts;
   }
 
-  /** An effect with only the fields its type uses: what the server stores. */
-  private cleanEffect(effect: any): any {
-    const rule = this.effectRule(effect?.type);
-    const clean: any = { type: String(effect?.type ?? ""), value: 0 };
-    if (!rule) return clean;
-    for (const field of rule.fields) {
-      if (field.key === "stackable") {
-        if (effect.stackable === true) clean.stackable = true;
-      } else if (field.key === "target_particles") {
-        const names = particleList(effect.target_particles);
-        if (names.length) clean.target_particles = names.join(",");
-      } else if (!field.whenStackable || effect.stackable === true) {
-        clean[field.key] = toNumber(effect[field.key]);
-      }
-    }
-    return clean;
-  }
-
+  /** The effects with only the fields their types use: what the server stores. */
   private cleanEffects(): any[] {
-    return (this.draft?.effects ?? []).map((effect: any) => this.cleanEffect(effect));
+    return cleanEntries(this.effectTypes, this.draft?.effects ?? []);
   }
 
   /** The server's checks, run here first. The server runs them again and is the one that counts. */
@@ -317,33 +244,14 @@ class SpellEditorBridge {
     if (description.includes("\\")) add("description", "Description cannot hold backslashes.");
 
     const known: string[] = this.data.particles ?? [];
-    const missing = (value: unknown) => particleList(value).find((name) => !known.some((k) => lower(k) === lower(name)));
-    const lost = missing(d.particles);
+    const lost = missingParticle(d.particles, known);
     if (lost) add("particles", `Particle "${lost}" does not exist.`);
 
     const effects: any[] = Array.isArray(d.effects) ? d.effects : [];
-    if (effects.length > (this.data.maxEffects ?? 10)) add("effects", `A spell can have at most ${this.data.maxEffects ?? 10} effects.`);
-    const seen = new Set<string>();
-    effects.forEach((effect, index) => {
-      const at = `effects.${index}`;
-      const rule = this.effectRule(effect?.type);
-      if (!rule) return add(`${at}.type`, "Effect type is not valid.");
-      if (seen.has(rule.type)) add(`${at}.type`, `Only one ${rule.label} effect per spell: a second one replaces the first.`);
-      else if (PERIODIC_TYPES.includes(rule.type) && PERIODIC_TYPES.some((t) => seen.has(t))) {
-        add(`${at}.type`, "A spell cannot both damage and heal over time: they share one timer and the second replaces the first.");
-      }
-      seen.add(rule.type);
-      for (const field of rule.fields) {
-        if (field.key === "stackable") continue;
-        if (field.key === "target_particles") {
-          const gone = missing(effect.target_particles);
-          if (gone) add(`${at}.target_particles`, `Particle "${gone}" does not exist.`);
-        } else if (!field.whenStackable || effect.stackable === true) {
-          const message = numberError(effect[field.key], field);
-          if (message) add(`${at}.${field.key}`, message);
-        }
-      }
-    });
+    Object.assign(errors, entryErrors(this.effectTypes, effects, {
+      path: "effects", max: this.data.maxEffects ?? 10, words: EFFECT_WORDS, particles: known, spells: (this.data.spellNames ?? []).map((s: any) => String(s.name)),
+      creatures: this.data.creatureNames ?? [],
+    }));
 
     const settled = !Object.keys(errors).some((f) => f === "damage" || f === "aoe_radius" || f.startsWith("effects"));
     if (settled && toNumber(d.damage) === 0 && effects.length === 0) {
@@ -418,8 +326,12 @@ class SpellEditorBridge {
 
   /** The spells this one can be the next rank of. */
   private rankOptions(): AssetOption[] {
-    const others: any[] = (this.data.spellNames ?? []).filter((s: any) => s.name !== this.originalName);
-    return [{ value: "", label: "None" }, ...others.map((s) => ({ value: s.name, label: s.name, image: this.iconFor(s.icon) }))];
+    return [{ value: "", label: "None" }, ...this.spellOptions().filter((s) => s.value !== this.originalName)];
+  }
+
+  /** Every spell by name, with its picture. */
+  private spellOptions(): AssetOption[] {
+    return (this.data.spellNames ?? []).map((s: any) => ({ value: s.name, label: s.name, image: this.iconFor(s.icon) }));
   }
 
   private typeOptions(): Array<{ value: string; label: string }> {
@@ -431,42 +343,12 @@ class SpellEditorBridge {
     return options;
   }
 
-  private freeEffectTypes(index = -1): EffectTypeRule[] {
-    const others: string[] = (this.draft?.effects ?? []).filter((_: any, i: number) => i !== index).map((e: any) => e.type);
-    const periodic = others.some((t) => PERIODIC_TYPES.includes(t));
-    return (this.data.effectTypes ?? []).filter(
-      (rule: EffectTypeRule) => !others.includes(rule.type) && !(periodic && PERIODIC_TYPES.includes(rule.type))
-    );
-  }
-
-  /** The types an effect can be changed to, with its own first if the game no longer knows it. */
-  private effectTypeOptions(index: number): Array<{ value: string; label: string }> {
-    const type = String(this.draft?.effects?.[index]?.type ?? "");
-    const options = this.freeEffectTypes(index).map((rule) => ({ value: rule.type, label: rule.label }));
-    if (type && !options.some((o) => o.value === type)) {
-      const known = this.effectRule(type);
-      options.unshift({ value: type, label: known ? known.label : `${type} (unknown)` });
-    }
-    return options;
-  }
-
   private blank(): any {
     return {
       name: "new_spell", damage: 10, mana: 5, range: 600, type: "spell", cast_time: 2, cooldown: 5, can_move: 0,
       description: "", icon: "", effects: [], particles: null, aoe_radius: 0, ground_aoe: 0, ground_duration: 0,
-      is_thrown: 0, charge_distance: 0, teleport_behind: 0, replaces: null,
+      is_thrown: 0, charge_distance: 0, teleport_behind: 0, replaces: null, player_strength: 100,
     };
-  }
-
-  /** A fresh effect of `type`, filled with that type's starting values. */
-  private blankEffect(type: string, keep: any = {}): any {
-    const effect: any = { type };
-    for (const field of this.effectRule(type)?.fields ?? []) {
-      if (field.key === "target_particles") {
-        if (keep.target_particles) effect.target_particles = keep.target_particles;
-      } else if (field.initial !== undefined) effect[field.key] = field.initial;
-    }
-    return effect;
   }
 
   /** An editable copy of a spell from the server. */
@@ -663,6 +545,7 @@ class SpellEditorBridge {
     casting.appendChild(this.number("range", "Range", "Longest distance to the target. 0 falls back to 100.", "pixels"));
     casting.appendChild(this.number("cast_time", "Cast time", "How long the cast bar takes. 0 is instant. Fractions work: 1.5.", "seconds"));
     casting.appendChild(this.number("cooldown", "Cooldown", "Whole seconds before it can be cast again.", "seconds"));
+    casting.appendChild(this.number("player_strength", "Strength against players", "How strong its damage is against other players, compared to creatures. 50 deals half. Healing, stuns and slows stay as they are.", "%"));
     casting.appendChild(this.field(
       { key: "can_move", label: "Cast while moving", type: "switch", hint: "Off: the caster must stand still, moving cancels the cast, and the cast can be interrupted." },
       this.draft, "can_move"
@@ -679,8 +562,8 @@ class SpellEditorBridge {
       { key: "ground_aoe", label: "Ground targeted", type: "switch", rerender: true, hint: "The caster clicks a spot on the ground instead of picking a target." },
       this.draft, "ground_aoe"
     ));
+    area.appendChild(this.number("ground_duration", "Ground duration", "How long the area stays, hitting everyone inside once a second. 0 leaves nothing. With ground targeting off, it stays where the caster stood.", "seconds"));
     if (this.draft.ground_aoe) {
-      area.appendChild(this.number("ground_duration", "Ground duration", "How long a zone stays on the ground, hitting everyone inside once a second. 0 leaves no zone.", "seconds"));
       area.appendChild(this.field(
         { key: "is_thrown", label: "Thrown", type: "switch", hint: "The projectile arcs through the air to the spot." },
         this.draft, "is_thrown"
@@ -697,62 +580,18 @@ class SpellEditorBridge {
 
   /** The spell's effects, one card each, in the order they are applied. */
   private renderEffects(main: HTMLElement): void {
-    const effects: any[] = this.draft.effects;
-    if (effects.length === 0) {
-      const none = el("section", "tl-card");
-      empty(none, "sparkle", "No effects", this.readOnly ? "The spell only does its damage or healing." : "The spell only does its damage or healing. Add an effect below to make it do more.");
-      main.appendChild(none);
-    }
-
-    effects.forEach((effect, index) => {
-      const at = `effects.${index}`;
-      const rule = this.effectRule(effect.type);
-      const part = card(main, `Effect ${index + 1} · ${rule ? rule.label : "Unknown type"}`, rule ? rule.summary : "The game does not know this effect type. Pick another, or remove it.");
-      part.tools.append(...this.effectActions(index));
-      const grid = el("div", "tl-fields");
-      part.body.appendChild(grid);
-      grid.appendChild(this.field(
-        { key: "type", label: "Type", type: "select", options: () => this.effectTypeOptions(index), rerender: true },
-        effect, `${at}.type`,
-        // A different type reads different fields: start from that type's own values.
-        () => {
-          const fresh = this.blankEffect(effect.type, effect);
-          for (const key of EFFECT_KEYS) delete effect[key];
-          Object.assign(effect, fresh);
-          for (const path of Object.keys(this.fieldErrors)) if (path.startsWith(`${at}.`)) delete this.fieldErrors[path];
-        }
-      ));
-      for (const field of rule?.fields ?? []) {
-        const path = `${at}.${field.key}`;
-        if (field.whenStackable && effect.stackable !== true) continue;
-        if (field.key === "target_particles") {
-          grid.appendChild(this.particles(field.label, field.hint, effect, "target_particles", path));
-        } else if (field.key === "stackable") {
-          grid.appendChild(this.field({ key: field.key, label: field.label, type: "switch", hint: field.hint, rerender: true }, effect, path));
-        } else {
-          grid.appendChild(this.field({ key: field.key, type: "number", hint: field.hint, ...unitOf(field.label), ...this.limits(field) }, effect, path));
-        }
-      }
-    });
-
-    if (!this.readOnly) {
-      const max = this.data.maxEffects ?? 10;
-      const unused = this.freeEffectTypes();
-      const add = button("Add effect", () => {
-        effects.push(this.blankEffect(unused[0].type));
+    renderRuleForm(main, {
+      entries: this.draft.effects, types: this.effectTypes, max: this.data.maxEffects ?? 10, path: "effects", words: EFFECT_WORDS,
+      none: { title: "No effects", text: this.readOnly ? "The spell only does its damage or healing." : "The spell only does its damage or healing. Add an effect below to make it do more." },
+      particles: this.data.particles ?? [], spells: () => this.spellOptions(), creatures: () => this.data.creatureNames ?? [],
+      errors: this.fieldErrors, readOnly: this.readOnly,
+      field: (field, target, path, onChange) => this.field(field, target, path, onChange),
+      changed: () => {
         this.dirty = true;
         this.refused = false;
         this.renderForm();
-      }, { icon: "plus", add: true });
-      main.appendChild(add);
-      const why = effects.length >= max ? `A spell can have at most ${max} effects.` : unused.length === 0 ? "Every effect type is already on this spell." : "";
-      if (why) {
-        forbid(add, why);
-        const said = el("p", "tl-why");
-        said.append(icon("lock", 13), el("span", "", why));
-        main.appendChild(said);
-      }
-    }
+      },
+    });
 
     // What the effects column will hold, for anyone who knows the format.
     const stored = card(main, "As it is saved", "The effects exactly as the server stores them. This follows what you change above; it cannot be edited here.");
@@ -760,31 +599,6 @@ class SpellEditorBridge {
     this.codeEl.tabIndex = 0;
     this.codeEl.setAttribute("aria-label", "The effects as they are saved");
     stored.body.appendChild(this.codeEl);
-  }
-
-  /** Move up, move down and remove, in an effect card's header. */
-  private effectActions(index: number): HTMLElement[] {
-    const effects: any[] = this.draft.effects;
-    const act = (name: "arrowUp" | "arrowDown" | "trash", label: string, enabled: boolean, change: () => void) => {
-      const btn = iconButton(name, label, () => {
-        change();
-        this.dirty = true;
-        this.refused = false;
-        // Positions changed, so the problems reported by position no longer line up.
-        for (const path of Object.keys(this.fieldErrors)) if (path.startsWith("effects")) delete this.fieldErrors[path];
-        this.renderForm();
-      }, { danger: name === "trash", size: 15 });
-      btn.disabled = !enabled;
-      return btn;
-    };
-    const swap = (a: number, b: number) => {
-      [effects[a], effects[b]] = [effects[b], effects[a]];
-    };
-    return [
-      act("arrowUp", `Move effect ${index + 1} up`, index > 0, () => swap(index, index - 1)),
-      act("arrowDown", `Move effect ${index + 1} down`, index < effects.length - 1, () => swap(index, index + 1)),
-      act("trash", `Remove effect ${index + 1}`, true, () => effects.splice(index, 1)),
-    ];
   }
 
   /** What the numbers add up to in game, in plain words: one sentence to a line. */
@@ -806,10 +620,13 @@ class SpellEditorBridge {
       who = heals
         ? `to the caster and the party members within ${pixels(radius)} of them`
         : `to everyone within ${pixels(radius)} of the caster, their party aside (the selected target is ignored)`;
+      if (zone > 0) who += `; the circle then stays where the caster stood for ${seconds(zone)} and hits once a second`;
     } else {
       who = `to one target within ${pixels(range)}`;
     }
     const lines = [`${what} ${who}.`];
+    const against = d.player_strength === undefined || d.player_strength === null ? 100 : toNumber(d.player_strength);
+    if (damage > 0 && against !== 100) lines.push(`Against other players it deals ${against}% of its damage.`);
     lines.push(
       `${castTime > 0 ? `Takes ${seconds(castTime)} to cast` : "Instant"}, with a cooldown of ${seconds(toNumber(d.cooldown) || 0)}. ` +
         `Costs ${toNumber(d.mana) || 0}% of base stamina, and ${d.can_move ? "can be cast while moving" : "the caster must stand still"}.`
@@ -819,7 +636,7 @@ class SpellEditorBridge {
     }
     const effects: any[] = d.effects ?? [];
     if (effects.length > 0) {
-      lines.push(`Then applies ${listed(effects.map((e) => lower(this.effectRule(e.type)?.label ?? e.type)))}.`);
+      lines.push(`Effects: ${listed(effects.map((e) => lower(entryName(this.effectTypes, e))))}.`);
     }
     return lines;
   }
@@ -838,12 +655,6 @@ class SpellEditorBridge {
     const grid = el("div", "tl-fields");
     card(parent, title, lead).body.appendChild(grid);
     return grid;
-  }
-
-  /** The limits of a number as the field's own: the browser's arrows and its own check follow them. */
-  private limits(rule?: NumberRule): Pick<Field, "min" | "max" | "step"> {
-    if (!rule) return {};
-    return { min: rule.min, max: rule.max, step: (rule.decimals ?? 0) > 0 ? 0.1 : 1 };
   }
 
   private field(field: Field, target: any, path: string, onChange?: () => void): HTMLElement {
@@ -869,16 +680,11 @@ class SpellEditorBridge {
 
   /** A numeric spell column, with the server's limits for it. */
   private number(key: string, label: string, hint: string, unit?: string): HTMLElement {
-    return this.field({ key, label, type: "number", hint, unit, ...this.limits(this.numberRule(key)) }, this.draft, key);
+    return this.field({ key, label, type: "number", hint, unit, ...numberLimits(this.numberRule(key)) }, this.draft, key);
   }
 
   private particles(label: string, hint: string, target: any, key: string, path: string): HTMLElement {
-    const known: string[] = this.data.particles ?? [];
-    return this.field({
-      key, label, hint, type: "list", noun: "particle", noIcons: true,
-      assets: () => known.map((k) => ({ value: k, label: k })),
-      known: (name) => known.some((k) => lower(k) === lower(name)),
-    }, target, path);
+    return this.field(particlesField(key, label, hint, this.data.particles ?? []), target, path);
   }
 
   // ----------------------------------------------------------------- opening

@@ -1,3 +1,4 @@
+import type { WorldContext } from "./glworld/context.js";
 import { newStreakTraits, rollStreakTraits, streakLife, streakRate, streakSpeed } from "./windgust.ts";
 
 const isMobileDevice = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
@@ -88,6 +89,9 @@ const ox = new Float32Array(MAX_POINTS), oy = new Float32Array(MAX_POINTS);
 
 /** Fills the ribbon around the line `widthScale` times its offsets wide. */
 function fillRibbon(ctx: CanvasRenderingContext2D, n: number, widthScale: number): void {
+  // (WebGL has a way of its own for it: glworld)
+  const world = ctx as unknown as Partial<Pick<WorldContext, "ribbon">>;
+  if (world.ribbon) { world.ribbon(lx, ly, ox, oy, n, widthScale); return; }
   ctx.beginPath();
   ctx.moveTo(lx[0] + ox[0] * widthScale, ly[0] + oy[0] * widthScale);
   for (let j = 1; j < n; j++) ctx.lineTo(lx[j] + ox[j] * widthScale, ly[j] + oy[j] * widthScale);

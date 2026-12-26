@@ -1,4 +1,4 @@
-// The map render test: the game's own map renderers, desktop and mobile, draw a small fixture map into the game's own
+// The map render test: the game's own map renderer, on a WebGL canvas as computers and as phones draw it and on a 2D canvas, draws a small fixture map into the game's own
 // canvases in a real browser (maprender/harness.ts), and the test looks at what the browser shows. It catches a map that
 // is not on the screen however it went missing: covered by another canvas, a draw the graphics card refused, a module
 // that failed to load.
@@ -17,7 +17,8 @@ type RGB = [number, number, number];
 
 const TOLERANCE = 8;
 const READY_WITHIN = 20_000;
-const RENDERERS = ["desktop", "mobile"] as const;
+// (SwiftShader is no graphics card: with "webgpu" it is WebGL that has to step in)
+const RENDERERS = ["webgl", "mobile", "desktop", "webgpu"] as const;
 
 const BROWSERS: Record<string, { find: () => string | null; launch: (path: string) => Promise<PageDriver> }> = {
   chrome: { find: findChrome, launch: launchChrome },
@@ -88,9 +89,16 @@ for (const name of wanted.filter((name) => name in BROWSERS)) {
 
         const points = await driver.evaluate<Record<string, [number, number]>>("window.__mapPoints");
         const colors = await driver.evaluate<Record<string, RGB>>("window.__mapColors");
-        const shot = await driver.screenshot();
-        const seen = await driver.evaluate<number[][]>(`window.__pixels(${JSON.stringify(shot)}, ${JSON.stringify(Object.values(points))})`);
-        expect(mismatches(renderer, points, colors, seen)).toEqual([]);
+        const look = async (when: string) => {
+          const shot = await driver.screenshot();
+          const seen = await driver.evaluate<number[][]>(`window.__pixels(${JSON.stringify(shot)}, ${JSON.stringify(Object.values(points))})`);
+          expect(mismatches(`${renderer}${when}`, points, colors, seen)).toEqual([]);
+        };
+        await look("");
+        await driver.evaluate("window.__mapReady = false, void window.__loseContext()");
+        await waitForReady(driver);
+        expect(await driver.evaluate<string[]>("window.__mapErrors")).toEqual([]);
+        await look(", after the graphics card was lost,");
       }, 60_000);
     }
   });

@@ -59,8 +59,8 @@ jobs:
           fi
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
-  # The game's map renderers, desktop and mobile, drawing a fixture map in Safari and in headless Chrome
-  # (src/modules/maprender.test.ts). Nothing is published while the map does not show in both.
+  # The game's map renderer drawing a fixture map in headless Chrome, as computers and as phones have it
+  # (src/modules/maprender.test.ts). Nothing is published while the map does not show.
   map-render:
     name: Map Render (Chrome)
     runs-on: macos-latest

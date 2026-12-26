@@ -24,7 +24,7 @@ Most spells need a target. You can pick one in several ways:
 
 - **Left-click** a player, creature or character to target it.
 - **Left-click** a party member's frame in the party list to target them. Spells reach them when they are on your map.
-- Press **Tab** to target the nearest player or creature in front of you. Press it again to step to the next one.
+- Press **Tab** to target the nearest enemy on your screen, whichever way you face. Those already fighting you come first. Press it again to step to the next one.
 - **Left-click** empty ground to clear your target.
 
 Your target's name, level, health and mana appear in the target frame. A target that gets too far away from you is dropped automatically.
@@ -33,8 +33,8 @@ Your target's name, level, health and mana appear in the target frame. A target 
 
 | Key | Action |
 |-----|--------|
-| W, A, S, D | Move up, left, down, right |
-| Tab | Target the nearest player or creature in front of you, press again to cycle |
+| W, A, S, D, or the arrow keys | Move up, left, down, right |
+| Tab | Target the nearest enemy on your screen, press again for the next one |
 | 1 to 9, 0 | Cast the spell, or use the consumable, in hotbar slot 1 to 10 |
 | Q | Mount or dismount |
 | E | Talk to a nearby character. Next to loot you can take: tap to pick up the nearest item, hold to pick up everything nearby. Beside a defeated creature with loot for you, a mailbox, a crafting station or a resource node: loot it, open your mail, see what you can make, or gather it. Beside a body that says so, such as "Skin": do that. While a timing bar is shown: press it when the marker is in the zone |
@@ -156,7 +156,7 @@ On phones and tablets the game adds on-screen controls. Hold your device sideway
 | Tap a party member or friend | Open their menu |
 | Tap a guild member | Open their panel in the guild window |
 
-The wheel of windows holds Inventory, Spellbook, Quest Log, World Map, Character, Friends, Guild, Collectables, Achievements and Settings.
+The wheel of windows holds Inventory, Spellbook, Specialization, Quest Log, Professions, World Map, Character, Friends, Guild, Collectables, Achievements and Settings.
 
 On touch devices your own name, health, mana and level are shown in a frame of their own.
 
@@ -171,6 +171,7 @@ To close a window, press its key again, select the **✕** at its top right corn
 | Inventory | B | Your items, bags and coins. See [Inventory and Equipment](#/player-guide/inventory-and-equipment). |
 | Character | C | Your stats and equipped items. |
 | Spellbook | P | Every spell you know. See [Combat and Spells](#/player-guide/combat-and-spells). |
+| Specialization | N | What your class can become, side by side. Does nothing until you reach the level for it. See [Subclasses](#/player-guide/subclasses). |
 | Quest Log | L | Your active quests. See [Quests](#/player-guide/quests). |
 | World Map | M | The whole map. See [Maps and the World](#/player-guide/world-map). |
 | Friends | O | Your friends and who is online. See [Friends](#/player-guide/friends). |

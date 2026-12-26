@@ -41,6 +41,8 @@ class Cache {
   spellLockoutUntil: number = 0;
   groundTargetingSpell: string | null = null;
   activeGroundAoeZones: Record<string, any> = {};
+  /** The spells whose effects are on the player now. */
+  ownSpells: Set<string> = new Set();
   groundAoeCastingPreviews: Record<string, any> = {};
   bags: any = {};
   loot: any[] = [];

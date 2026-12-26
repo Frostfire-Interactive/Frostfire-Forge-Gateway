@@ -6,8 +6,6 @@ import { drawQuestSpot, questMarks, questSpotsHere } from "./questmarkers.js";
 import { getCachedImage } from "./images.js";
 import { getSkeletonSpriteUrl } from "./skeletons.js";
 import { renderMinimapMap } from "./glmap/index.js";
-import { renderMinimapMap as renderMinimapMapMobile } from "./glmap-mobile/index.js";
-import { MOBILE_RENDERER } from "./renderpath.js";
 import { bakedMap, mapDetailPiece, DETAIL_TILES } from "./bakedmap.js";
 import { drawMapPin, pinLift, PIN_RADIUS } from "./mappin.js";
 import { drawMapSwirl, SWIRL_RADIUS } from "./mapswirl.js";
@@ -17,6 +15,7 @@ import { fittedSize } from "./fittext.js";
 import { inPartyOf } from "./partytarget.js";
 import { hasName } from "./names.js";
 import { heldToRim, minimapView } from "./minimapview.js";
+import { afterFrame } from "./drawnframe.js";
 
 const cache = Cache.getInstance();
 
@@ -87,13 +86,10 @@ function createMinimap() {
   // the font may come after the first name
   void document.fonts?.ready.then(fitLocation);
 
-  // Mobile draws the map into its own #minimap-map canvas (no buffer).
-  if (!MOBILE_RENDERER) {
-    bufferCanvas = document.createElement("canvas");
-    bufferCanvas.width = BUFFER_SIZE;
-    bufferCanvas.height = BUFFER_SIZE;
-    bufferCtx = bufferCanvas.getContext("2d")!;
-  }
+  bufferCanvas = document.createElement("canvas");
+  bufferCanvas.width = BUFFER_SIZE;
+  bufferCanvas.height = BUFFER_SIZE;
+  bufferCtx = bufferCanvas.getContext("2d")!;
 
   const overlay = document.getElementById("overlay");
   if (overlay) {
@@ -112,7 +108,7 @@ function createMinimap() {
     try { localStorage.setItem(ZOOM_STORE, String(ZOOM_LEVELS[zoomIndex])); } catch { /* not remembered */ }
   }, { passive: false });
 
-  requestAnimationFrame(minimapLoop);
+  afterFrame(minimapFrame);
 }
 let unlit: CanvasRenderingContext2D | null = null;
 /** Shows the black of the map itself (round a house's rooms, the solid rock of a cave) as NOTHING_THERE. By blending only: nothing is read back from the canvas. */
@@ -187,10 +183,6 @@ function renderMinimap() {
 
   if (baked) {
     // the baked image is drawn straight onto the minimap below (no live render)
-  } else if (MOBILE_RENDERER) {
-    const tileEditor = (window as any).tileEditor;
-    renderMinimapMapMobile(minimapCanvas, worldLeft, worldTop, worldViewWidth, worldViewHeight,
-      tileEditor?.isActive ? (name: string) => tileEditor.isLayerVisible(name) : null);
   } else {
     // Compose all chunks into the offscreen buffer
     bufferCtx.clearRect(0, 0, BUFFER_SIZE, BUFFER_SIZE);
@@ -256,13 +248,13 @@ function renderMinimap() {
         }
       }
     }
-  } else if (!MOBILE_RENDERER) {
+  } else {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bufferCanvas, 0, 0, BUFFER_SIZE, BUFFER_SIZE, 0, 0, MINIMAP_SIZE, MINIMAP_SIZE);
   }
 
-  if (!MOBILE_RENDERER) browned(ctx);
+  browned(ctx);
 
   // Tinted overlay to desaturate and give a map-like feel
   ctx.globalAlpha = 0.35;
@@ -438,16 +430,14 @@ function renderMinimap() {
   (window as any).__minimapRendered = true;
 }
 
-let minimapFrameCounter = 0;
-const MINIMAP_FRAME_INTERVAL = 2;
+let minimapDrawnAt = 0;
+/** The least time between two pictures of the minimap (ms): every other frame at 60 a second. */
+const MINIMAP_EVERY = 27;
 
-function minimapLoop() {
-  minimapFrameCounter++;
-  if (minimapFrameCounter >= MINIMAP_FRAME_INTERVAL) {
-    renderMinimap();
-    minimapFrameCounter = 0;
-  }
-  requestAnimationFrame(minimapLoop);
+function minimapFrame(now: number): void {
+  if (now - minimapDrawnAt < MINIMAP_EVERY) return;
+  minimapDrawnAt = now;
+  renderMinimap();
 }
 
 createMinimap();

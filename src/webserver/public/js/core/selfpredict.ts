@@ -311,6 +311,9 @@ export class SelfPredictor {
       return this.settle(a.x, a.y, now);
     }
     const t = sentAt === undefined ? null : Math.min(now, sentAt + a.elapsed);
+    // (after a long frame the answer can be for a time not walked here yet: walked up to it first, or all that is still
+    // to be walked would be taken for a difference, and walked on top of it)
+    if (t !== null) this.walkTo(t);
     const then = t === null ? null : this.at(t);
     if (!then) {
       // Not an input of this walk (before a teleport or a restart): only a jump is taken.
@@ -348,6 +351,10 @@ export class SelfPredictor {
   private shift(dx: number, dy: number, from: number): void {
     this.x += dx;
     this.y += dy;
+    // (between two points it is kept as one itself, or the next answer from between them would find a part of the
+    // difference still there and take it again)
+    const next = this.history.findIndex((p) => p.t >= from), at = this.at(from);
+    if (next > 0 && at && this.history[next].t > from) this.history.splice(next, 0, { t: from, ...at });
     for (const p of this.history) {
       if (p.t >= from) {
         p.x += dx;
@@ -403,10 +410,36 @@ export class SelfPredictor {
   }
 }
 
-/** Whether a stun is on the player (an active effect "stun:..." not yet ended), as the engine holds their walk then. */
+/** Whether a stun (an active effect "stun:..." not yet ended), or an effect that holds them to the spot, is on the player, as the engine holds their walk then. */
 export function selfStunned(player: { activeEffects?: unknown } | null | undefined, nowMs: number): boolean {
   const effects = player?.activeEffects;
-  return Array.isArray(effects) && effects.some((e: any) => typeof e?.id === "string" && e.id.startsWith("stun:") && Number(e.endTime) > nowMs);
+  return Array.isArray(effects) && effects.some((e: any) => ((typeof e?.id === "string" && e.id.startsWith("stun:")) || e?.rooted === true) && Number(e.endTime) > nowMs);
+}
+
+/** Whether an effect on the player keeps them from stopping (the engine's "no_stop"): it takes no stop of theirs then. */
+export function selfCharging(player: { activeEffects?: unknown } | null | undefined, nowMs: number): boolean {
+  const effects = player?.activeEffects;
+  return Array.isArray(effects) && effects.some((e: any) => e?.charging === true && Number(e.endTime) > nowMs);
+}
+
+/** One who cannot stop and is held where they stand (a stun, a wall of the engine's) asks to walk again this often (ms). */
+const CHARGE_ASK_MS = 250;
+
+/** The walk of someone who cannot stop: a way to walk where they stand still, and a stop once it is over and no key is held. */
+export class ChargeWalk {
+  private on = false;
+  private askedAt = -Infinity;
+  /** What is to be sent now, or null. `walking`: the way they walk, `facing`: the way they look, `held`: whether a key or the stick is held. */
+  next(charging: boolean, walking: string, facing: string, held: boolean, now: number): string | null {
+    const was = this.on;
+    this.on = charging;
+    if (charging) {
+      if (walking || now - this.askedAt < CHARGE_ASK_MS) return null;
+      this.askedAt = now;
+      return facing || "down";
+    }
+    return was && walking && !held ? "abort" : null;
+  }
 }
 
 /**

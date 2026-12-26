@@ -10,6 +10,8 @@ export interface CharacterClassView {
   stats: { max_health: number; max_stamina: number; stat_damage: number; stat_armor: number; stat_critical_chance: number; stat_critical_damage: number; stat_avoidance: number; /** absent while the database has no Healing column (a game server that has not started since it came) */ stat_healing?: number };
   spells: { spell: string; level: number }[];
   items: { item: string; quantity: number }[];
+  /** None while the database has no subclasses table. */
+  subclasses: { id: number; name: string; role: string; description: string }[];
 }
 
 function parseSpells(raw: unknown): { spell: string; level: number }[] {
@@ -49,6 +51,7 @@ function toView(row: any): CharacterClassView {
     },
     spells: parseSpells(row.spells),
     items: parseItems(row.items),
+    subclasses: [],
   };
 }
 
@@ -62,7 +65,15 @@ async function itemTable(): Promise<Map<string, { name: string; description: str
 async function classList(): Promise<CharacterClassView[]> {
   try {
     const rows = (await query("SELECT * FROM classes ORDER BY name")) as any[];
-    return (rows || []).map(toView);
+    const classes = (rows || []).map(toView);
+    if (classes.length === 0) return classes;
+    // (no such table on a game server that has not started since subclasses came: the classes show none)
+    const subclasses = (await query("SELECT id, class_id, name, role, description FROM subclasses ORDER BY id").catch(() => [])) as any[];
+    for (const s of subclasses || []) {
+      classes.find((c) => c.id === Number(s.class_id))?.subclasses
+        .push({ id: Number(s.id), name: String(s.name ?? ""), role: String(s.role ?? ""), description: String(s.description ?? "") });
+    }
+    return classes;
   } catch {
     return [];
   }

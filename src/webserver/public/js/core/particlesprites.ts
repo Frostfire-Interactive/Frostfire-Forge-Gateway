@@ -3,7 +3,9 @@
 
 import { particleImage } from "./particleimages.js";
 import { changesOverLife, lifeStep, lookAt } from "./particlelife.js";
+import { FINE, drawRing, drawStar, shapeOf } from "./particleshape.js";
 import { smoothContext } from "./smoothcanvas.js";
+import { inSpriteView } from "./spriteview.js";
 
 // Particle object pool to avoid GC pressure
 class ParticlePool {
@@ -60,8 +62,8 @@ const particlePool = new ParticlePool();
 
 const particleSpriteCache = new Map<string, ParticleSprite>();
 /** A particle's picture: the square of `size` at (x, y) of a canvas, `half` of it to its middle. Small ones share a sheet
- *  (`shared`): the browser draws pictures from one canvas together, which costs a fraction of drawing each from its own. */
-export type ParticleSprite = { canvas: HTMLCanvasElement; x: number; y: number; size: number; half: number; shared: boolean; blend: GlobalCompositeOperation };
+ *  (`shared`), and `fine` is how many of its pixels there are to one of `size`: the browser draws pictures from one canvas together, which costs a fraction of drawing each from its own. */
+export type ParticleSprite = { canvas: HTMLCanvasElement; x: number; y: number; size: number; half: number; shared: boolean; blend: GlobalCompositeOperation; fine: number };
 
 const SHEET = 1024;
 /** The largest picture put on a sheet. */
@@ -88,10 +90,18 @@ function placed(picture: HTMLCanvasElement, size: number): Pick<ParticleSprite, 
 
 /** Draws a particle's picture with its middle at (cx, cy). */
 export function drawSprite(ctx: CanvasRenderingContext2D, s: ParticleSprite, cx: number, cy: number): void {
-  ctx.drawImage(s.canvas, s.x, s.y, s.size, s.size, cx - s.half, cy - s.half, s.size, s.size);
+  if (!inSpriteView(cx, cy, s.half)) return;
+  const side = s.size * s.fine, smooth = ctx.imageSmoothingEnabled;
+  if (s.fine > 1) ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(s.canvas, s.x, s.y, side, side, cx - s.half, cy - s.half, s.size, s.size);
+  if (s.fine > 1) ctx.imageSmoothingEnabled = smooth;
 }
 
 function colorToRgba(color: string, alpha: number): string {
+  return `rgba(${rgbOf(color).join(",")},${alpha})`;
+}
+
+export function rgbOf(color: string): [number, number, number] {
   let r = 255, g = 255, b = 255;
   if (color && color[0] === "#") {
     let hex = color.slice(1);
@@ -107,7 +117,7 @@ function colorToRgba(color: string, alpha: number): string {
       r = (n >> 16) & 0xff; g = (n >> 8) & 0xff; b = n & 0xff;
     }
   }
-  return `rgba(${r},${g},${b},${alpha})`;
+  return [r, g, b];
 }
 
 function addFeatheredStops(gradient: CanvasGradient, color: string): void {
@@ -135,17 +145,18 @@ function particleBrightness(particle: any): number {
   return v === null || v === undefined || v === "" || !Number.isFinite(n) ? 1 : Math.max(0, n);
 }
 
-function getParticleSprite(color: string, radius: number, glowIntensity: number, glowRadius: number = 0, brightness: number = 1, image: unknown = null, blend: unknown = "light"): ParticleSprite {
+function getParticleSprite(color: string, radius: number, glowIntensity: number, glowRadius: number = 0, brightness: number = 1, image: unknown = null, blend: unknown = "light", shape: unknown = "round", oval: { x: number; y: number } | null = null): ParticleSprite {
   const img = particleImage(image);
   // an image is always drawn as it is
-  const normal = !!img || blend === "normal";
-  const key = `${color}|${radius}|${glowIntensity}|${glowRadius}|${brightness}|${img ? image : ""}|${normal ? "n" : "l"}`;
+  const normal = !!img || blend === "normal", drawn = img ? "round" : shapeOf(shape), star = drawn === "star", ring = drawn === "ring", fine = star || ring ? FINE : 1;
+  const ringX = ring ? Number(oval?.x) || radius * 2 : 0, ringY = ring ? Number(oval?.y) || radius * 2 : 0;
+  const key = `${color}|${radius}|${glowIntensity}|${glowRadius}|${brightness}|${img ? image : ""}|${normal ? "n" : "l"}${star ? "s" : ""}${ring ? `o${ringX}x${ringY}` : ""}`;
   const cached = particleSpriteCache.get(key);
   if (cached) return cached;
 
   // an image: its half extent (the longer side) takes the place of the dot's radius for the glow and the canvas
   const imgW = img ? Math.max(1, radius * 2) : 0, imgH = img ? Math.max(1, imgW * img.naturalHeight / img.naturalWidth) : 0;
-  const body = img ? Math.max(imgW, imgH) / 2 : radius;
+  const body = img ? Math.max(imgW, imgH) / 2 : ring ? Math.max(ringX, ringY) / 2 : radius;
 
   const reach = glowIntensity > 0 ? glowReach(body, glowRadius) : 0;
   const outer = body + reach;
@@ -153,12 +164,13 @@ function getParticleSprite(color: string, radius: number, glowIntensity: number,
   const half = sizeCss / 2;
 
   const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, sizeCss);
-  canvas.height = Math.max(1, sizeCss);
+  canvas.width = Math.max(1, sizeCss * fine);
+  canvas.height = Math.max(1, sizeCss * fine);
   const sctx = smoothContext(canvas)!;
+  sctx.scale(fine, fine);
   sctx.globalCompositeOperation = "lighter";
 
-  if (glowIntensity > 0) {
+  if (glowIntensity > 0 && !ring) {
     const halo = sctx.createRadialGradient(half, half, 0, half, half, outer);
     const edge = Math.min(0.95, body / outer);
     halo.addColorStop(0, colorToRgba(color, 0.5));
@@ -180,6 +192,10 @@ function getParticleSprite(color: string, radius: number, glowIntensity: number,
     sctx.globalCompositeOperation = "source-over";
     sctx.imageSmoothingEnabled = false;
     sctx.drawImage(img, half - imgW / 2, half - imgH / 2, imgW, imgH);
+  } else if (ring) {
+    drawRing(sctx, { width: ringX, height: ringY, thickness: radius * 2, color: rgbOf(color), reach, glow: glowIntensity }, sizeCss);
+  } else if (star) {
+    drawStar(sctx, half, radius, color);
   } else {
     const gradient = sctx.createRadialGradient(half, half, 0, half, half, radius);
     addFeatheredStops(gradient, color);
@@ -203,13 +219,13 @@ function getParticleSprite(color: string, radius: number, glowIntensity: number,
     }
   }
 
-  const sprite: ParticleSprite = { ...placed(out, sizeCss), size: sizeCss, half, blend: normal ? "source-over" : "lighter" };
+  const sprite: ParticleSprite = { ...placed(out, sizeCss * fine), size: sizeCss, half, blend: normal ? "source-over" : "lighter", fine };
   particleSpriteCache.set(key, sprite);
   return sprite;
 }
 
 type SpritesByAge = (p?: { lifetime: number; currentLife: number }) => ParticleSprite;
-const LOOKS = ["color", "color_end", "size", "size_end", "glow_intensity", "glow_radius", "brightness", "image", "blend"] as const;
+const LOOKS = ["color", "color_end", "size", "size_end", "glow_intensity", "glow_radius", "brightness", "image", "blend", "shape", "spread"] as const;
 /** The pictures last worked out for a particle, with what they were made from: asked for every frame, by everything that has it. */
 const madeFor = new WeakMap<object, { of: unknown[]; sprites: SpritesByAge }>();
 
@@ -222,9 +238,12 @@ function particleSprites(particle: any): SpritesByAge {
   return sprites;
 }
 
+/** The oval a ring follows, at a share of its full size. */
+export const ovalOf = (particle: any, share = 1): { x: number; y: number } => ({ x: (Number(particle?.spread?.x) || 0) * share, y: (Number(particle?.spread?.y) || 0) * share });
+
 function spritesByAge(particle: any): SpritesByAge {
   const size = Number(particle.size) || 5, reach = Number(particle.glow_radius) || 0;
-  const make = (color: string, at: number) => getParticleSprite(color, at / 2, Number(particle.glow_intensity) || 0, reach * at / size, particleBrightness(particle), particle.image, particle.blend);
+  const make = (color: string, at: number) => getParticleSprite(color, at / 2, Number(particle.glow_intensity) || 0, reach * at / size, particleBrightness(particle), particle.image, particle.blend, particle.shape, ovalOf(particle, at / size));
   if (!changesOverLife(particle)) {
     const always = make(particle.color || "white", size);
     return () => always;

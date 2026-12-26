@@ -4,11 +4,12 @@ import { isSelfDead, isSelfActionLocked, isSelfGhost, showGraveyardOfferPopup } 
 import { spiritHealerAt } from "./spirithealer.js";
 import Cache from "./cache.js";
 import "./renderer.js";
+import { worldContext } from "./gamecanvas.js";
 const cache = Cache.getInstance();
 import { chatInput, pauseMenu, optionsMenu, fpsSlider, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, epilepsyCheckbox, canvas, ctx, friendsList } from "./ui.js";
 import { showItemTooltip, hideItemTooltip } from "./tooltip.js";
 import { frameSize } from "./cutsceneframe.js";
-import { getUserHasInteracted, setUserHasInteracted, setControllerConnected, getLastSentDirection, setLastSentDirection, setStickDirection,
+import { getUserHasInteracted, setUserHasInteracted, setControllerConnected, getLastSentDirection, setLastSentDirection, getStickDirection, setStickDirection,
     getLastTypingPacket, setLastTypingPacket, getContextMenuKeyTriggered, setContextMenuKeyTriggered, blacklistedKeys,
     pressedKeys,
     setIsKeyPressed,
@@ -20,6 +21,7 @@ import { getUserHasInteracted, setUserHasInteracted, setControllerConnected, get
     cooldowns,
     stopMovement,
     setIsMoving} from "./input.js";
+import { stickHeading } from "./stickheading.js";
 import { friendsListSearch } from "./friends.js";
 import { heldThroughWarp } from "./portaltransit.js";
 import { createContextMenu, createNpcContextMenu, createPartyContextMenu, createGuildContextMenu, createFriendContextMenu, createIgnoredContextMenu } from "./actions.js";
@@ -41,7 +43,7 @@ import { playerAt } from "./playerpick.js";
 import { closeRadialMenu } from "./mobileui.js";
 import "./creatureinput.js";
 import "./skeletons.js";
-import { applyWorldTransform, installWorldZoom, screenToWorld } from "./worldzoom.js";
+import { pinching, applyWorldTransform, installWorldZoom, screenToWorld } from "./worldzoom.js";
 import { actionFor, defaultCodeOf, type ActionId } from "./keybinds.js";
 import "./keybindsui.js";
 import { rowOf } from "./inventoryrows.js";
@@ -52,13 +54,17 @@ import { clickWarp } from "./clickwarp.js";
 import { onWindows } from "./overwindows.js";
 
 const MOVE_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>(["moveUp", "moveLeft", "moveDown", "moveRight"]);
+/** The movement keys held down: two of them can be for the same way (W and the up arrow). */
+const heldMoveKeys = new Set<string>();
 
 /**
  * Closes in on the nearest target (the Target Closest key). The current target stays until the server answers
  * with the next one: it does not flicker, and Tab on the only one there keeps it targeted.
  */
 function targetClosest() {
-  sendRequest({ type: "TARGETCLOSEST", data: { current: currentTabTarget() } });
+  const from = screenToWorld(0, 0), to = screenToWorld(window.innerWidth, window.innerHeight);
+  // What the screen shows, so that Tab picks nobody the player cannot see.
+  sendRequest({ type: "TARGETCLOSEST", data: { current: currentTabTarget(), view: [from.x, from.y, to.x, to.y].map(Math.round) } });
 }
 
 /** What Tab cycles on from: the targeted creature (`c:<id>`) or player, or "" for none. */
@@ -208,11 +214,8 @@ window.addEventListener("gamepaddisconnected", () => {
 window.addEventListener("gamepadjoystick", (e: CustomEventInit) => {
   // Where the stick points is kept even when the move is held back, for a node handoff to resume (socket.ts).
   const heldX = e.detail.x, heldY = e.detail.y;
-  const stickAngle = Math.atan2(heldY, heldX) * (180 / Math.PI);
-  const stickHeld = !(Math.abs(heldX) < 0.5 && Math.abs(heldY) < 0.5);
-  setStickDirection(!stickHeld ? "" : stickAngle >= -30 && stickAngle < 30 ? "RIGHT" : stickAngle >= 30 && stickAngle < 60 ? "DOWNRIGHT"
-    : stickAngle >= 60 && stickAngle < 120 ? "DOWN" : stickAngle >= 120 && stickAngle < 150 ? "DOWNLEFT" : stickAngle >= 150 || stickAngle < -150 ? "LEFT"
-    : stickAngle >= -150 && stickAngle < -120 ? "UPLEFT" : stickAngle >= -120 && stickAngle < -60 ? "UP" : "UPRIGHT");
+  const heading = stickHeading(heldX, heldY, getStickDirection()), stickHeld = heading !== "";
+  setStickDirection(heading);
   // A stick held through a portal walks only once let go (portaltransit.ts HeldKeys), as the keys do.
   const stickWalks = heldThroughWarp.stickFree(stickHeld);
   if (!getIsLoaded() || !getMovementAllowed()) {
@@ -223,11 +226,7 @@ window.addEventListener("gamepadjoystick", (e: CustomEventInit) => {
   if (isSelfDead()) return;
   if (pauseMenu.style.display == "block") return;
 
-  const x = e.detail.x;
-  const y = e.detail.y;
-
-  const deadzone = 0.5;
-  if (Math.abs(x) < deadzone && Math.abs(y) < deadzone) {
+  if (!stickHeld) {
     if (getLastSentDirection() !== "ABORT") {
       sendRequest({
         type: "MOVEXY",
@@ -238,27 +237,7 @@ window.addEventListener("gamepadjoystick", (e: CustomEventInit) => {
     return;
   }
 
-  const angle = Math.atan2(y, x) * (180 / Math.PI);
-
-  let direction = "";
-  if (angle >= -30 && angle < 30) {
-    direction = "RIGHT";
-  } else if (angle >= 30 && angle < 60) {
-    direction = "DOWNRIGHT";
-  } else if (angle >= 60 && angle < 120) {
-    direction = "DOWN";
-  } else if (angle >= 120 && angle < 150) {
-    direction = "DOWNLEFT";
-  } else if (angle >= 150 || angle < -150) {
-    direction = "LEFT";
-  } else if (angle >= -150 && angle < -120) {
-    direction = "UPLEFT";
-  } else if (angle >= -120 && angle < -60) {
-    direction = "UP";
-  } else if (angle >= -60 && angle < -30) {
-    direction = "UPRIGHT";
-  }
-
+  const direction = heading;
   if (direction && direction !== getLastSentDirection()) {
     if (pauseMenu.style.display == "block") return;
     sendRequest({
@@ -292,6 +271,13 @@ chatInput.addEventListener("input", () => {
       setLastTypingPacket(performance.now());
     }
   }, 1000);
+});
+
+// Left without sending (the X over a phone's keyboard, a tap beside it): the bubble goes at once.
+chatInput.addEventListener("blur", () => {
+  if (typingTimer) window.clearTimeout(typingTimer);
+  typingTimer = null;
+  if (chatInput.value.length > 0) sendRequest({ type: "STOPTYPING", data: null });
 });
 
 function menuOpen(): boolean {
@@ -396,6 +382,12 @@ window.addEventListener("keydown", async (e) => {
   }
 
   if (action && MOVE_ACTIONS.has(action)) {
+    if (e.code.startsWith("Arrow")) {
+      // A list or a dropdown that has the focus keeps the arrows for itself; elsewhere they must not scroll.
+      if (e.defaultPrevented || activeElement?.tagName === "SELECT") return;
+      e.preventDefault();
+    }
+    heldMoveKeys.add(e.code);
     pressedKeys.add(defaultCodeOf(action));
     if (!getIsKeyPressed()) {
       setIsKeyPressed(true);
@@ -424,7 +416,9 @@ window.addEventListener("keydown", async (e) => {
   }
 });
 
-window.addEventListener("keyup", (e) => {  const activeElement = document.activeElement;
+window.addEventListener("keyup", (e) => {
+  heldMoveKeys.delete(e.code);
+  const activeElement = document.activeElement;
   const isTypingInInput = activeElement && (
     activeElement.tagName === 'INPUT' ||
     activeElement.tagName === 'TEXTAREA' ||
@@ -479,7 +473,7 @@ window.addEventListener("keyup", (e) => {  const activeElement = document.active
     return;
   }
 
-  if (action && MOVE_ACTIONS.has(action)) {
+  if (action && MOVE_ACTIONS.has(action) && ![...heldMoveKeys].some((code) => actionFor(code) === action)) {
     pressedKeys.delete(defaultCodeOf(action));
     if (pressedKeys.size === 0) {
       setIsKeyPressed(false);
@@ -565,7 +559,8 @@ function resizeGameCanvas() {
   const prevHeight = canvas.height;
 
   let snapshot: HTMLCanvasElement | null = null;
-  if (ctx && prevWidth > 0 && prevHeight > 0) {
+  // (WebGL's is empty once it was shown: the next frame fills it)
+  if (ctx && !worldContext() && prevWidth > 0 && prevHeight > 0) {
     snapshot = document.createElement("canvas");
     snapshot.width = prevWidth;
     snapshot.height = prevHeight;
@@ -641,6 +636,7 @@ updateOrientationClass();
 window.addEventListener("blur", () => {
   setIsKeyPressed(false);
   pressedKeys.clear();
+  heldMoveKeys.clear();
 });
 
 document
@@ -999,6 +995,11 @@ canvas.addEventListener("touchend", (e) => {
   const now = Date.now();
   const touch = (e as any).changedTouches?.[0];
   if (!touch) return;
+  // (two fingers lifted one after the other, close together, are no double tap)
+  if (pinching()) {
+    lastTapTime = 0;
+    return;
+  }
 
   const currentPlayer = Array.from(cache.players).find(p => p.id === cachedPlayerId);
   if (!currentPlayer?.isAdmin) return;

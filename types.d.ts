@@ -214,6 +214,10 @@ declare interface Particle {
   /** How it is drawn over what is behind it: "light" (the default) adds its light, "normal" lays its colour over it, so
    *  it shows on bright ground too (smoke over snow). An image is always laid over. */
   blend?: "light" | "normal";
+  shape?: "round" | "star" | "ring";
+  /** How far it floats up and down from its place (px), and the seconds one float up and down takes. */
+  hover?: number;
+  hover_time?: number;
   /** What it becomes as it ages: its color and size (px; 0 keeps it) at the end of its life. */
   color_end?: string | null;
   size_end?: number;

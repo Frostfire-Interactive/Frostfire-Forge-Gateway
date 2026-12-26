@@ -43,12 +43,12 @@ async function devtoolsAddress(stderr: ReadableStream<Uint8Array>): Promise<stri
   throw new Error(`Chrome did not open its DevTools port. It said:\n${text.slice(-2000)}`);
 }
 
-export async function launchChrome(path: string): Promise<PageDriver> {
+/** `card`: draws with the graphics card there is, not with SwiftShader. */
+export async function launchChrome(path: string, card = false): Promise<PageDriver> {
   const profile = mkdtempSync(join(tmpdir(), "maprender-chrome-"));
   const args = [
     "--headless=new",
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
+    ...(card ? [] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]),
     "--remote-debugging-port=0",
     `--user-data-dir=${profile}`,
     `--window-size=${VIEWPORT.width},${VIEWPORT.height}`,

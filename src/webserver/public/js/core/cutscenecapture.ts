@@ -3,6 +3,8 @@ import { getAmbiencePaint } from "./ambience.js";
 import { setClipsAtFullLevel, tapSound } from "./audio.js";
 import { drawOverlayInto, previewPause, previewPlay, previewSeek, sceneClock } from "./cutscene.js";
 import { enterFrame, leaveFrame } from "./cutsceneframe.js";
+import { worldContext } from "./gamecanvas.js";
+import { clearOf, sunRays } from "./sunrays.js";
 
 export interface CaptureOptions {
   /** The frames composed from the layers, or the browser tab recorded as it stands. */
@@ -71,8 +73,6 @@ const TELL_MS = 250;
 const AUDIO_BITS = 192000;
 /** The H.264 encoder behind a recorder gives each frame its share of the bits as if the video ran at this rate, whatever it runs at. */
 const H264_BUDGET_FPS = 30;
-/** The sun's rays are soft enough to be drawn this much smaller. */
-const FLARE_SCALE = 4;
 
 /** What a file can hold, best first. The level of the H.264 ones is high enough for the largest size offered. */
 const TYPES: Record<CaptureOptions["format"], string[]> = {
@@ -91,16 +91,9 @@ export function setFrameDrawer(draw: () => void): void {
 
 // Worked out once and redrawn only when what they show changes: the blur of the rays is not cheap.
 const sky = document.createElement("canvas");
-const flare = document.createElement("canvas");
-let skyKey = "", flareKey = "";
+let skyKey = "";
 
 const opacityOf = (element: Element, pseudo?: string): number => Number(getComputedStyle(element, pseudo).opacity) || 0;
-
-/** The same colour with nothing of it showing: `transparent` is black, and a gradient to it goes grey on the way. */
-function clearOf(ctx: CanvasRenderingContext2D, color: string): string {
-  ctx.fillStyle = color;
-  return `${ctx.fillStyle}00`;
-}
 
 function paintSky(w: number, h: number): void {
   const { fill, warm } = getAmbiencePaint();
@@ -130,49 +123,6 @@ function paintSky(w: number, h: number): void {
   ctx.fillRect(0, 0, w, h);
 }
 
-/** The sun's rays as #sun-flare-rays and its mask draw them. */
-function paintFlare(w: number, h: number, scale: number): void {
-  const rays = getAmbiencePaint().flare;
-  if (!rays) return;
-  const key = `${w}:${h}:${rays.sunX}:${rays.sunY}:${rays.angle}:${rays.color}`;
-  if (key === flareKey) return;
-  flareKey = key;
-  const cw = Math.ceil(w / FLARE_SCALE), ch = Math.ceil(h / FLARE_SCALE), s = scale / FLARE_SCALE;
-  const viewW = window.innerWidth, viewH = window.innerHeight;
-  flare.width = cw;
-  flare.height = ch;
-  const ctx = flare.getContext("2d")!;
-  const clear = clearOf(ctx, rays.color);
-  const reach = 2 * Math.max(viewW, viewH);
-  ctx.filter = `blur(${7 * s}px)`;
-  ctx.translate((viewW / 2) * s, (viewH / 2) * s);
-  ctx.scale(s, s);
-  ctx.rotate((rays.angle * Math.PI) / 180);
-  for (let x = -reach; x < reach; x += 160) {
-    const band = ctx.createLinearGradient(x + 40, 0, x + 88, 0);
-    band.addColorStop(0, clear);
-    band.addColorStop(0.5, rays.color);
-    band.addColorStop(1, clear);
-    ctx.fillStyle = band;
-    ctx.fillRect(x + 40, -reach, 48, reach * 2);
-  }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.filter = "none";
-  // The mask: an ellipse round the sun, in a space where it is a circle of radius one.
-  const rx = 0.65 * viewW * s, ry = 0.95 * viewH * s;
-  const cx = rays.sunX * s, cy = rays.sunY * s;
-  ctx.globalCompositeOperation = "destination-in";
-  ctx.setTransform(rx, 0, 0, ry, cx, cy);
-  const mask = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-  mask.addColorStop(0, "rgba(0, 0, 0, 0.95)");
-  mask.addColorStop(0.35, "rgba(0, 0, 0, 0.5)");
-  mask.addColorStop(0.72, "rgba(0, 0, 0, 0)");
-  ctx.fillStyle = mask;
-  ctx.fillRect(-cx / rx, -cy / ry, cw / rx, ch / ry);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalCompositeOperation = "source-over";
-}
-
 /** One frame, in the order the browser stacks the layers (game.css). The game is laid out for it: each layer covers it. */
 function paintFrame(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   const scale = w / window.innerWidth;
@@ -190,6 +140,8 @@ function paintFrame(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   ctx.fillRect(0, 0, w, h);
 
   layer(canvas, "source-over");
+  // (WebGL has it all on the one canvas)
+  if (worldContext()) { drawOverlayInto(ctx, w, h); return; }
   layer(ghostCanvas, "source-over");
   layer(aboveCanvas, "source-over");
   // (the weather's canvas stands out past the screen on every side, so that what blows in is already moving)
@@ -222,10 +174,9 @@ function paintFrame(ctx: CanvasRenderingContext2D, w: number, h: number): void {
   }
   const rays = getAmbiencePaint().flare, sun = opacityOf(sunFlare);
   if (sun > 0 && rays) {
-    paintFlare(w, h, scale);
     ctx.globalCompositeOperation = "screen";
     ctx.globalAlpha = sun * rays.opacity;
-    ctx.drawImage(flare, 0, 0, w, h);
+    ctx.drawImage(sunRays(rays, w, h, scale), 0, 0, w, h);
     ctx.globalAlpha = 1;
   }
   const lightning = document.getElementById("lightning-flash");

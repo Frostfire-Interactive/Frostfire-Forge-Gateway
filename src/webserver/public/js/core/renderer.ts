@@ -1,4 +1,6 @@
-import { effectsOn, effectsOverGround, type EffectSource, type GroundEffect } from "./effectparticles.js";
+import { dropLook, EFFECT_Z, effectsOn, effectsOverGround, lookOn, wornOn, type EffectSource, type GroundEffect } from "./effectparticles.js";
+import { startWithin } from "./particlespread.js";
+import { hidesLook, isLook, lookParticles, showingLooks } from "./classlooks.js";
 import { groundWithParticles } from "./bossareas.js";
 import { getIsLoaded, getMovementAllowed, getHandoffGap, getWalkAtSwitch, getGapReports, gapWalkStarted, noteGapFrame, finishGapWalk, gapFrameMs, handoffPace, cachedPlayerId, sendRequest, releaseCarried } from "./socket.js";
 import { setLiveWeather, setLiveWeatherType } from "./liveweather.ts";
@@ -7,12 +9,18 @@ import { getIsKeyPressed, getStickDirection, pressedKeys, setIsMoving, getIsMovi
 import Cache from "./cache.ts";
 import { renderNpcInteractBadge, stepNpcWalk, tickNpcGossip } from "./npc.js";
 import { drawSprite, particlePool, particleSprites } from "./particlesprites.js";
-import { queueSprite } from "./glowqueue.js";
+import { glowsOwn, queueSprite, restGlows, glowsUnder } from "./glowqueue.js";
+import { clearLayer } from "./layerclear.js";
+import { frameDrawn } from "./drawnframe.js";
+import { setSpriteView } from "./spriteview.js";
+import { drawUnderCovers, drawUnderCoversOn } from "./undercovers.js";
+import { smokeReach } from "./bodysmoke.js";
 import { getNearestNpcId, canInteractWith } from "./quest.js";
-import { stepCreatures, drawCreature, creatureEffects, drawMarkedGround, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, FEET_FRACTION, targetArrowFor } from "./creature.js";
+import { stepCreatures, drawCreature, drawCreatureAgain, creatureEffects, drawMarkedGround, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, FEET_FRACTION, targetArrowFor } from "./creature.js";
 import { drawTargetArrow, TARGET_ARROWS, ARROW_GAP, spriteArtTop } from "./targetmarker.js";
 import { backToFront, PLAYER_FEET, type Standing } from "./depthorder.js";
-import { middleOf, raisedBy, sizeOf } from "./playersize.js";
+import { trailsOf } from "./smokedepth.js";
+import { heightOn, middleOf, raisedBy, sizeOf } from "./playersize.js";
 import { updateUnitFrames } from "./targetframe.js";
 import { dropDistantTarget } from "./creatureinput.js";
 import { renderCreatureEditorOverlays, renderThreatPanel } from "./creaturedebug.js";
@@ -24,7 +32,8 @@ import { drawStanding, renderDungeonPortalGround, setPortalWalkers, standingDung
 import { stopAfterMapLoad } from "./mapstop.js";
 import { carries, FOLLOW_MS, FOLLOW_OWN_MS, glide } from "./carry.js";
 import { ownDragPoint, stepPlayerDrag } from "./playerdrag.js";
-import { selfPrediction, selfStunned } from "./selfpredict.js";
+import { facingOf } from "./facing.js";
+import { ChargeWalk, selfCharging, selfPrediction, selfStunned } from "./selfpredict.js";
 import { chestsOn } from "./chestblock.js";
 import { cameraHeight, hotbarCover } from "./hotbarcover.js";
 import { heldThroughWarp, portalRects, steerWaitPose, steerWalkInPose, steerWalkOutPose, transit, type PortalRect } from "./portaltransit.js";
@@ -40,19 +49,17 @@ const WEATHER_SOUND_EVERY = 100;
 import { updateNpcSounds, soundCenterRadius } from './npcsounds.ts';
 import { getShadowParams, SHADOW_MAX_OFFSET } from './shadows.js';
 import { renderMapPass, setShadowMaxOffset } from './glmap/index.js';
-import {
-  renderMapPass as renderMapPassMobile,
-  setShadowMaxOffset as setShadowMaxOffsetMobile,
-} from './glmap-mobile/index.js';
-import { MOBILE_RENDERER } from './renderpath.js';
-import { clearGameCanvas } from './gamecanvas.js';
+import { clearGameCanvas, worldContext } from './gamecanvas.js';
 import { renderLoot, renderLootInteractionHint } from './loot.js';
 import { renderSkeletons } from './skeletons.js';
-import { isSelfDead, isSelfGhost, isReleaseHidden, tickDeathOffer, tickReleaseCinematic, tickCorpseMarker, tickDeathWisps, tickGraveyardOffer } from './death.js';
+import { isSelfDead, isSelfGhost, isReleaseHidden, tickDeathOffer, tickReleaseCinematic, tickCorpseMarker, tickDeathWisps, tickGraveyardOffer, worldGrey } from './death.js';
 import { tickQuestMarkers } from './questmarkers.js';
 import { drawSpiritHealer, spiritHealerHere } from './spirithealer.js';
-import { renderLightMap } from './lightmap.js';
-import { applyWorldTransform, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldToScreen, worldZoom } from './worldzoom.js';
+import { getAmbientLevel } from './ambience.js';
+import { litLayers, renderLightMap } from './lightmap.js';
+import { skylight } from './skylight.js';
+import { lightDue } from './lightrate.js';
+import { applyWorldTransform, betweenPixels, snappedPixels, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldToScreen, worldZoom } from './worldzoom.js';
 import { updateTileSounds } from './tilesounds.js';
 import { waveWind } from './tilewaves.js';
 import { groundCover, snowCoverOn } from './snowcover.js';
@@ -70,6 +77,8 @@ import { renderTime, pushSample, pushPredicted, getLateness, positionAt, needsPo
 let lastDirection = "";
 let cameraX: number = 0, cameraY: number = 0, lastFrameTime: number = 0;
 let smoothMapX: number = 0, smoothMapY: number = 0;
+/** How much of a screen pixel WebGL moves the world by this frame (worldzoom.ts betweenPixels). */
+let worldShift = { x: 0, y: 0 };
 let cameraInitialized: boolean = false;
 // Free-pan editor camera state (used only while the tile editor is active).
 let editorCameraX: number = 0, editorCameraY: number = 0;
@@ -82,6 +91,9 @@ const CHUNK_FADE_DURATION = 0.5; // Fade duration in seconds
 // Tileset lookup cache for fast tile->tileset resolution
 
 import { countFrame } from "./fpscounter.js";
+import { EvenFrames, frameTime } from "./frameclock.js";
+import { noteFrame } from "./framereport.js";
+import { isWebkit } from "./renderpath.js";
 import { canvas, ctx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, fpsSlider, healthBar, staminaBar } from "./ui.js";
 import { editorOverlays } from "./editoroverlays.js";
 import { shownAt } from "./particlelife.js";
@@ -90,6 +102,8 @@ import { shownAt } from "./particlelife.js";
 let rafInterval = 1000 / 60;
 let lastRafTime = 0;
 let rafsSinceRender = 0;
+/** Safari's times for its frames are rough (frameclock.ts). */
+const evenFrames = isWebkit(navigator.userAgent) ? new EvenFrames() : null;
 
 // Typing-indicator <img> elements on document.body, mapped to their player.
 const typingBubbles = new Map<HTMLImageElement, any>();
@@ -116,6 +130,7 @@ function updateRemotePlayerInterpolation(player: any, deltaSeconds: number) {
 let transitPortals: { raw: unknown; map: string; rects: PortalRect[] } | null = null;
 // The local player's trips through a portal seen so far: each one holds the keys held through it (HeldKeys).
 let heldWarps = 0;
+const chargeWalk = new ChargeWalk();
 
 /** Shows this frame's players to the portal transit tracker (who goes into a portal and who comes out of one), and
  *  poses those walking out of one. */
@@ -331,6 +346,13 @@ function coveredBottom(): number {
   return bottomCover;
 }
 
+/** WebGL draws the weather with the world, over what is drawn by then. */
+let weatherWaits = false;
+function drawWeather(): void {
+  if (worldContext()) weatherWaits = true;
+  else if (weatherType) weather(weatherType, currentWeatherData);
+}
+
 function updateCamera(currentPlayer: any, deltaTime: number, focus?: { x: number; y: number }) {
   if (!getIsLoaded()) return;
 
@@ -355,7 +377,7 @@ function updateCamera(currentPlayer: any, deltaTime: number, focus?: { x: number
     updateNpcSounds(cameraX, cameraY); // (heard from the editor's camera while the map is edited)
     if (weatherType) {
       updateWeatherCanvas(cameraX, cameraY);
-      weather(weatherType, currentWeatherData);
+      drawWeather();
     }
     return;
   }
@@ -375,7 +397,7 @@ function updateCamera(currentPlayer: any, deltaTime: number, focus?: { x: number
     updateNpcSounds(cameraX, cameraY);
     if (weatherType) {
       updateWeatherCanvas(cameraX, cameraY);
-      weather(weatherType, currentWeatherData);
+      drawWeather();
     }
     return;
   }
@@ -403,7 +425,7 @@ function updateCamera(currentPlayer: any, deltaTime: number, focus?: { x: number
     updateNpcSounds(targetX, targetY); // (heard from the player, not the camera: a map's edge stops the camera)
     if (weatherType) {
       updateWeatherCanvas(cameraX, cameraY, targetX, targetY);
-      weather(weatherType, currentWeatherData);
+      drawWeather();
     }
   }
 }
@@ -1187,11 +1209,7 @@ function renderInfiniteZone() {
   ctx.restore();
 }
 
-if (MOBILE_RENDERER) {
-  setShadowMaxOffsetMobile(SHADOW_MAX_OFFSET);
-} else {
-  setShadowMaxOffset(SHADOW_MAX_OFFSET);
-}
+setShadowMaxOffset(SHADOW_MAX_OFFSET);
 
 function spriteOccluder(anim: any, staticImage: HTMLImageElement | null | undefined, cx: number, cy: number,
   scale: number): [number, number, number, number, number] {
@@ -1218,6 +1236,16 @@ function spriteOccluder(anim: any, staticImage: HTMLImageElement | null | undefi
   return [minX, minY, maxX, maxY, cy + frameHeight * FEET_FRACTION];
 }
 
+/** And to take in the smoke about it (bodysmoke.ts), which is under what covers the character as well. */
+function growBySmoke(box: [number, number, number, number, number], host: object): void {
+  const reach = smokeReach(host, performance.now());
+  if (!reach) return;
+  box[0] = Math.min(box[0], reach[0]);
+  box[1] = Math.min(box[1], reach[1]);
+  box[2] = Math.max(box[2], reach[2]);
+  box[3] = Math.max(box[3], reach[3]);
+}
+
 /** A character's occluder box grown to take in its nameplate (left, right and bottom from x, y). */
 function growByPlate(box: [number, number, number, number, number], plate: { left: number; right: number; bottom: number } | null | undefined, x: number, y: number): void {
   if (!plate) return;
@@ -1225,6 +1253,9 @@ function growByPlate(box: [number, number, number, number, number], plate: { lef
   box[2] = Math.max(box[2], x + plate.right);
   box[3] = Math.max(box[3], y + plate.bottom);
 }
+
+/** This frame's boxes: both passes of the map go by the same ones, or a tile at the edge of one is drawn by neither. */
+let occludersNow: Array<[number, number, number, number, number]> | null = null;
 
 function collectOccluders(): Array<[number, number, number, number, number]> {
   const margin = 256;
@@ -1244,6 +1275,7 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
     const box = spriteOccluder(p.layeredAnimation, null, x, y, 1);
     // The nameplate under the feet sorts with the player: covered by whatever covers them.
     growByPlate(box, p.nameplate, x, y);
+    growBySmoke(box, p);
     push(box, x, y);
   }
   for (const npc of cache.npcs as any[]) {
@@ -1261,6 +1293,7 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
     const box = spriteOccluder(c.anim, c.staticImage, c.renderX, c.renderY, c.scale > 0 ? c.scale : 1);
     // Its nameplate under the feet sorts with it too, as a player's does: covered by whatever covers it.
     growByPlate(box, c.nameplate, c.renderX, c.renderY);
+    growBySmoke(box, c);
     push(box, c.renderX, c.renderY);
   }
 
@@ -1270,6 +1303,8 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
 
 function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderingContext2D | null = ctx) {
   if (!targetCtx || !window.mapData) return;
+  if (phase === 'below' || !occludersNow) occludersNow = collectOccluders();
+  const occluders = occludersNow;
 
   // Calculate map size in pixels
   const mapWidth = window.mapData.width * window.mapData.tilewidth;
@@ -1294,32 +1329,6 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
   // The snow settled on this world (snowcover.ts), as the server sent it and the weather has built or melted it since.
   const snow = groundCover(snowCoverOn(weatherType, currentWeatherData, performance.now()));
 
-  if (MOBILE_RENDERER) {
-    // Mobile: glmap-mobile renders into its own page canvases (#map-below /
-    // #map-above) placed under targetCtx's canvas instead of copying into it.
-    renderMapPassMobile({
-      phase,
-      target: targetCtx,
-      offsetX,
-      offsetY,
-      visibleChunks: getVisibleChunksCached(),
-      cuts: window.mapData.layerCuts || [],
-      clip: { minX: clipMinX, minY: clipMinY, maxX: mapWidth, maxY: mapHeight },
-      shadow,
-      chunkAlpha: (chunkKey: string) => {
-        const loadTime = chunkLoadTimes.get(chunkKey);
-        if (loadTime === undefined || isEditorActive) return 1;
-        return Math.min((nowSeconds - loadTime) / CHUNK_FADE_DURATION, 1);
-      },
-      isLayerVisible: isEditorActive ? (name: string) => tileEditor.isLayerVisible(name) : null,
-      occluders: collectOccluders(),
-      now: performance.now(),
-      wind,
-      snow,
-    });
-    return;
-  }
-
   renderMapPass({
     phase,
     target: targetCtx,
@@ -1336,11 +1345,28 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
       return Math.min((nowSeconds - loadTime) / CHUNK_FADE_DURATION, 1);
     },
     isLayerVisible: isEditorActive ? (name: string) => tileEditor.isLayerVisible(name) : null,
-    occluders: collectOccluders(),
+    occluders,
     now: performance.now(),
     wind,
     snow,
+    shift: worldShift,
+    onto: worldContext()?.framebufferOf(phase === 'below' ? "scene" : "over"),
   });
+}
+
+/** Empties the canvas over the characters for a new frame. `ctx` is the game's, with the world's transform. */
+function clearAboveCanvas(ctx: CanvasRenderingContext2D): void {
+  if (!aboveCanvas || !aboveCtx) return;
+  if (aboveCanvas.width !== canvas.width || aboveCanvas.height !== canvas.height) {
+    aboveCanvas.width = canvas.width;
+    aboveCanvas.height = canvas.height;
+    aboveCanvas.style.width = canvas.style.width;
+    aboveCanvas.style.height = canvas.style.height;
+  }
+  aboveCtx.setTransform(1, 0, 0, 1, 0, 0);
+  aboveCtx.clearRect(0, 0, aboveCanvas.width, aboveCanvas.height);
+  aboveCtx.setTransform(ctx.getTransform());
+  aboveCtx.imageSmoothingEnabled = false;
 }
 
 /** How hard waving tiles move: the weather's wind with its gusts, when it blows from somewhere (as weather.ts windSpeed). */
@@ -1348,6 +1374,16 @@ function tileWaveWind(seconds: number): number {
   const direction = String(currentWeatherData?.wind_direction ?? "").trim().toLowerCase();
   const blowing = weatherType && ["left", "right", "up", "down"].includes(direction);
   return waveWind(blowing ? Number(currentWeatherData?.wind_speed) || 0 : 0, windGust(seconds));
+}
+
+/** An area that goes with its caster is where they are drawn. */
+function moveZone(zone: any): void {
+  for (const p of cache.players as any) {
+    if (p?.id !== zone.casterId) continue;
+    const at = p.renderPosition ?? p.position;
+    if (at) Object.assign(zone, { x: at.x, y: at.y });
+    return;
+  }
 }
 
 function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) {
@@ -1462,7 +1498,15 @@ function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) 
   // Render active ground AoE zones (full opacity)
   for (const zoneId in cache.activeGroundAoeZones) {
     const zone = cache.activeGroundAoeZones[zoneId];
-    if (!zone || !zone.radius) continue;
+    // (what is solid is shown by its particles alone)
+    if (!zone || !zone.radius || zone.solid) continue;
+    if (zone.follows) moveZone(zone);
+    else if (zone.drift) {
+      const seconds = Math.min(1, Math.max(0, now - (zone.driftedAt ?? now)) / 1000);
+      zone.x += zone.drift.x * seconds;
+      zone.y += zone.drift.y * seconds;
+    }
+    zone.driftedAt = now;
 
     const elapsed = (now - zone.createdAt) / 1000;
     const remaining = Math.max(0, zone.duration - elapsed);
@@ -1512,7 +1556,7 @@ function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) 
 function zonesWithParticles(): GroundEffect[] {
   return Object.values(cache.activeGroundAoeZones as Record<string, any>).flatMap((zone) => {
     if (!zone?.radius || !zone.particles?.length) return [];
-    zone.place ??= () => {
+    zone.place ??= zone.solid ? () => ({ x: (Math.random() - 0.5) * zone.solid, y: ((Math.random() - 0.5) * zone.solid) / 2 }) : () => {
       const out = Math.sqrt(Math.random()) * zone.radius, turn = Math.random() * Math.PI * 2;
       return { x: Math.cos(turn) * out, y: Math.sin(turn) * out };
     };
@@ -1528,10 +1572,12 @@ const ANIMATION_FRAMES_GONE_MS = 150;
 function askFrame() {
   if (frameAsked) return;
   frameAsked = true;
-  requestAnimationFrame(() => {
+  requestAnimationFrame((stamp) => {
     frameAsked = false;
+    const began = performance.now(), before = lastFrameTime;
     animationFrameAt = performance.now();
-    animationLoop();
+    animationLoop(stamp);
+    if (lastFrameTime !== before) noteFrame({ now: lastFrameTime, stamp, began, x: cameraX, y: cameraY, pixels: snappedPixels() }, () => `canvas ${canvas.width}x${canvas.height}, refresh ${rafInterval.toFixed(1)} ms, corrected ${selfPrediction.corrections}, snapped ${selfPrediction.snaps}`);
   });
 }
 
@@ -1541,14 +1587,15 @@ function viewLoaded(): boolean {
   return !!loaded && getVisibleChunksCached().every(chunk => loaded.has(`${chunk.x}-${chunk.y}`));
 }
 
-function animationLoop() {
+/** `stamp`: the browser's time for the frame; none for one the page draws without it. */
+function animationLoop(stamp?: number) {
   if (!ctx) return;
   globalFrameId++;
 
   const fpsTarget = parseFloat(fpsSlider.value);
   const uncapped = fpsTarget >= 240;
   const frameDuration = 1000 / fpsTarget;
-  const now = performance.now();
+  const now = frameTime(stamp, performance.now(), lastRafTime, evenFrames);
   let deltaTime = (now - lastFrameTime) / 1000;
 
   const maxDeltaTime = (frameDuration * 30) / 1000;
@@ -1559,7 +1606,8 @@ function animationLoop() {
   // Learn the display's refresh interval from rAF itself.
   const rafDelta = now - lastRafTime;
   lastRafTime = now;
-  if (rafDelta > 2 && rafDelta < 100) rafInterval += (rafDelta - rafInterval) * 0.05;
+  if (evenFrames?.every) rafInterval = evenFrames.every;
+  else if (rafDelta > 2 && rafDelta < 100) rafInterval += (rafDelta - rafInterval) * 0.05;
 
   if (!uncapped) {
     const stride = Math.max(1, Math.round(frameDuration / rafInterval));
@@ -1598,7 +1646,7 @@ function animationLoop() {
 
   for (const npc of cache.npcs) {
     // One that walks a path is moved along it first (npcwalking.ts).
-    stepNpcWalk(npc);
+    stepNpcWalk(npc, now);
     if ((npc as any).layeredAnimation) {
       updateLayeredAnimation((npc as any).layeredAnimation, deltaTime);
     }
@@ -1697,6 +1745,16 @@ function animationLoop() {
     lastDirection = "";
   }
 
+  // An effect that keeps the player from stopping: they walk the way they look, and stop once it is over with no key held.
+  const charge = chargeWalk.next(
+    getMovementAllowed() && !isSelfDead() && selfCharging(currentPlayer, Date.now()), selfPrediction.walking(),
+    facingOf(currentPlayer?.layeredAnimation?.currentAnimationName), moveKeyHeld || !!getStickDirection(), performance.now(),
+  );
+  if (charge) {
+    sendRequest({ type: "MOVEXY", data: charge.toUpperCase() });
+    lastDirection = "";
+  }
+
   if (getMovementAllowed() && getIsMoving() && getIsKeyPressed() && !isSelfDead()) {
     if (document.activeElement === chatInput || document.activeElement === friendsListSearch) {
       setIsMoving(false);
@@ -1731,9 +1789,40 @@ function animationLoop() {
     chunkLoadThrottle = 0;
   }
 
+  // (where WebGL draws the world, what is drawn on its canvas for the minimap goes before the frame, which covers it)
+  const world = worldContext();
+  if (world) frameDrawn(now);
   clearGameCanvas(ctx);
   applyWorldTransform(ctx, now);
   ctx.imageSmoothingEnabled = false;
+  // WebGL draws the world where it is, also between two pixels, so it goes along evenly. Not the player, nor what they
+  // wear: they stay on one pixel of the screen as they walk.
+  worldShift = betweenPixels(smoothMapX, smoothMapY, now);
+  world?.shift(worldShift.x, worldShift.y);
+  const withPlayer = (own: boolean, draw: () => void) => {
+    if (!world || !own) return draw();
+    world.shift(0, 0);
+    glowsOwn(true);
+    draw();
+    glowsOwn(false);
+    world.shift(worldShift.x, worldShift.y);
+  };
+  // What lies over the characters is on a canvas of its own, or in WebGL on a layer, drawn on with the game's own context.
+  const game = ctx, upperLayer = world ? game : aboveCtx;
+  const onUpper = (draw: () => void) => {
+    world?.onto("over");
+    draw();
+    world?.onto("scene");
+  };
+  // So are ghosts, who keep their colors when the world has none.
+  let ghosts = false;
+  const drawGhost = (into: CanvasRenderingContext2D, draw: (on: CanvasRenderingContext2D) => void) => {
+    if (!world) return draw(ghostCtx ?? into);
+    world.onto("ghosts", !ghosts);
+    ghosts = true;
+    draw(game);
+    world.onto("scene");
+  };
 
   const viewportLeft = cameraX - window.innerWidth / 2;
   const viewportTop = cameraY - window.innerHeight / 2;
@@ -1805,29 +1894,45 @@ function animationLoop() {
   }
 
   const effectSources: EffectSource[] = [];
+  const looks = showingLooks(visiblePlayers, currentPlayer, transitNow);
   for (const p of visiblePlayers) {
     const shown: any[] = [];
-    for (const effect of p.activeEffects ?? []) if (effect.endTime > Date.now() && Array.isArray(effect.particles)) shown.push(...effect.particles);
+    for (const effect of p.activeEffects ?? []) if (effect.endTime > Date.now() && !isLook(effect) && Array.isArray(effect.particles)) shown.push(...effect.particles);
     const source = effectsOn(p, p.renderPosition.x, p.renderPosition.y, shown);
-    if (source) effectSources.push(source);
+    if (source) effectSources.push(wornOn(source, p));
+    // The look of their class, where they are drawn: on a walk out of a portal along it, carried by an admin up with them.
+    const at = hidesLook(p) ? null : transit.drawnAt(String(p.id), transitNow, p.renderPosition);
+    if (!at) {
+      dropLook(p);
+      continue;
+    }
+    const look = lookOn(p, at.x, at.y - carries.height(p.id, transitNow), looks.has(String(p.id)) ? lookParticles(p.activeEffects) : null);
+    if (look) effectSources.push(look);
   }
-  effectSources.push(...creatureEffects(isInView), ...effectsOverGround([...zonesWithParticles(), ...groundWithParticles(now)]));
+  effectSources.push(...creatureEffects(isInView));
+  const onCharacters = new Set(effectSources);
+  effectSources.push(...effectsOverGround([...zonesWithParticles(), ...groundWithParticles(now)]));
   for (const source of effectSources) for (const particle of source.particles) {
-    const zIndex = particle.zIndex || 3;
+    const zIndex = particle.zIndex || EFFECT_Z;
     if (!particlesByLayer.has(zIndex)) particlesByLayer.set(zIndex, []);
     particlesByLayer.get(zIndex)!.push({ particle, source, sourceType: 'effect' });
   }
 
-  if ((window as any).tileEditor?.isActive && window.mapData?.infinite) {
-    renderInfiniteZone();
-  }
+  const infinite = (window as any).tileEditor?.isActive && window.mapData?.infinite;
+  if (infinite && !world) renderInfiniteZone();
   renderMap('below');
+  // (WebGL's map begins with an empty canvas, and this lies round the map)
+  if (infinite && world) renderInfiniteZone();
 
   const { x: offsetX, y: offsetY } = worldOffset(smoothMapX, smoothMapY);
   // the canvas's base transform (dpr, and on touch devices the 0.85 zoom: events.ts resizeGameCanvas), for the light map
   const baseTransform = ctx.getTransform();
   ctx.save();
   ctx.translate(offsetX, offsetY);
+  setSpriteView(ctx.getTransform(), canvas.width, canvas.height);
+  const placed = ctx.getTransform();
+  const litFrame = lightDue(now, { a: placed.a, e: placed.e + worldShift.x, f: placed.f + worldShift.y }, canvas.width, canvas.height);
+  restGlows(!litFrame);
 
   ctx.imageSmoothingEnabled = false;
 
@@ -1840,7 +1945,9 @@ function animationLoop() {
     const particlesAtLayer = particlesByLayer.get(zIdx);
     if (particlesAtLayer) {
       for (const { particle, source } of particlesAtLayer) {
-        source.updateParticle(particle, source, ctx, deltaTime);
+        glowsUnder(onCharacters.has(source));
+        withPlayer(source.wornBy?.id === cachedPlayerId, () => source.updateParticle(particle, source, ctx, deltaTime));
+        glowsUnder(false);
       }
     }
   }
@@ -1856,7 +1963,11 @@ function animationLoop() {
       if (p.isGhost || p.isStealth || p.isVanished) continue;
       const x = p.renderPosition?.x ?? p.position?.x, y = p.renderPosition?.y ?? p.position?.y;
       if (x === undefined || y === undefined) continue;
-      mirrored.push({ anim: p.layeredAnimation, x, y, scale: 1, feet: spriteOccluder(p.layeredAnimation, null, x, y, 1)[4] });
+      mirrored.push({
+        anim: p.layeredAnimation, x, y, scale: 1, feet: spriteOccluder(p.layeredAnimation, null, x, y, 1)[4],
+        figure: p.layeredAnimation ? (on, turned) => p.renderAgain(on, turned) : undefined,
+        effects: [p.effectSource, p.lookSource].filter(Boolean), smoke: smokeReach(p, now), size: sizeOf(p), heightOn: (at) => heightOn(p, y, at),
+      });
     }
     for (const npc of visibleNpcs as any[]) {
       if (npc.hidden || !npc.position) continue;
@@ -1866,7 +1977,10 @@ function animationLoop() {
     for (const c of creatures.values()) {
       if (c.state === "dead" || !isInView(c.renderX, c.renderY)) continue;
       const scale = c.scale > 0 ? c.scale : 1;
-      mirrored.push({ anim: c.anim, image: c.staticImage, x: c.renderX, y: c.renderY, scale, feet: spriteOccluder(c.anim, c.staticImage, c.renderX, c.renderY, scale)[4] });
+      mirrored.push({
+        anim: c.anim, image: c.staticImage, x: c.renderX, y: c.renderY, scale, feet: spriteOccluder(c.anim, c.staticImage, c.renderX, c.renderY, scale)[4],
+        figure: (on, turned) => drawCreatureAgain(on, c, turned), effects: (c as any).effectSource ? [(c as any).effectSource] : [], smoke: smokeReach(c, now),
+      });
     }
     drawReflections(ctx, mirrored, tilesetKey);
   }
@@ -1884,15 +1998,14 @@ function animationLoop() {
 
   const npcEditor = (window as any).npcEditor;
 
-  if (ghostCanvas && ghostCtx) {
+  if (!world && ghostCanvas && ghostCtx) {
     if (ghostCanvas.width !== canvas.width || ghostCanvas.height !== canvas.height) {
       ghostCanvas.width = canvas.width;
       ghostCanvas.height = canvas.height;
       ghostCanvas.style.width = canvas.style.width;
       ghostCanvas.style.height = canvas.style.height;
     }
-    ghostCtx.setTransform(1, 0, 0, 1, 0, 0);
-    ghostCtx.clearRect(0, 0, ghostCanvas.width, ghostCanvas.height);
+    clearLayer(ghostCtx);
     ghostCtx.setTransform(ctx.getTransform());
     ghostCtx.imageSmoothingEnabled = false;
   }
@@ -1918,13 +2031,13 @@ function animationLoop() {
     standing.push({
       feet: healer.y + PLAYER_FEET,
       x: healer.x,
-      draw: (into = scene) => drawSpiritHealer(ghostCtx ?? into),
+      draw: (into = scene) => drawGhost(into, drawSpiritHealer),
     });
   }
   for (const p of visiblePlayers) {
     // Ghosts keep to their idle poses, whatever they do (layeredAnimation.ts).
     setGhostPose(p.layeredAnimation, !!p.isGhost);
-    const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
+    const show = (into: CanvasRenderingContext2D, draw: (on: CanvasRenderingContext2D) => void) => p.isGhost ? drawGhost(into, draw) : draw(into);
     // On a walk out of a portal they are drawn along it, and not at all until past its plane; gone into one, not here.
     const at = transit.drawnAt(String(p.id), transitNow, p.renderPosition);
     if (!at) continue;
@@ -1938,7 +2051,7 @@ function animationLoop() {
       feet: at.y + PLAYER_FEET,
       own: p.id === cachedPlayerId,
       x: at.x,
-      draw: (into = scene) => walked ? showAt(p, at.x, at.y, ghost ?? into, currentPlayer) : p.show(ghost ?? into, currentPlayer),
+      draw: (into = scene) => show(into, (on) => walked ? showAt(p, at.x, at.y, on, currentPlayer) : p.show(on, currentPlayer)),
     });
   }
   // Those walking on into a portal, each where that walk is now, in front of its arch until they pass its plane,
@@ -1955,12 +2068,12 @@ function animationLoop() {
       through.push({ portal: gone.portal, anim: p.layeredAnimation, x: gone.x, y: gone.y });
       continue;
     }
-    const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
+    const show = (into: CanvasRenderingContext2D, draw: (on: CanvasRenderingContext2D) => void) => p.isGhost ? drawGhost(into, draw) : draw(into);
     standing.push({
       feet: gone.y + PLAYER_FEET,
       own: p.id === cachedPlayerId,
       x: gone.x,
-      draw: (into = scene) => showAt(p, gone.x, gone.y, ghost ?? into, currentPlayer),
+      draw: (into = scene) => show(into, (on) => showAt(p, gone.x, gone.y, on, currentPlayer)),
     });
   }
   // The local player between their walk in and their walk out, standing on the portal's plane, never gone.
@@ -1970,12 +2083,12 @@ function animationLoop() {
     setGhostPose(p.layeredAnimation, !!p.isGhost);
     steerWaitPose(p, waiting.key, waiting.pose, changeLayeredAnimation);
     if (p.layeredAnimation && !playersArray.includes(p)) updateLayeredAnimation(p.layeredAnimation, deltaTime);
-    const ghost = p.isGhost && ghostCtx ? ghostCtx : null;
+    const show = (into: CanvasRenderingContext2D, draw: (on: CanvasRenderingContext2D) => void) => p.isGhost ? drawGhost(into, draw) : draw(into);
     standing.push({
       feet: waiting.y + PLAYER_FEET,
       own: true,
       x: waiting.x,
-      draw: (into = scene) => showAt(p, waiting.x, waiting.y, ghost ?? into, currentPlayer),
+      draw: (into = scene) => show(into, (on) => showAt(p, waiting.x, waiting.y, on, currentPlayer)),
     });
   }
   for (const c of stepCreatures(isInView)) {
@@ -2000,15 +2113,31 @@ function animationLoop() {
   setPortalWalkers(through, transit.travellers());
   for (const portal of standingDungeonPortals(scene, performance.now(), isInView)) standing.push(portal);
   stepTornadoes(deltaTime, smoothMapX, smoothMapY);
-  if (!MOBILE_RENDERER && aboveCtx) {
+  if (upperLayer) {
     for (const twister of standingTornadoes()) standing.push({ feet: twister.feet, draw: (into = scene) => twister.draw(into) });
   }
-  for (const character of backToFront(standing)) drawStanding(scene, character);
+  // The smoke a character has left behind it, where something is between the two (smokedepth.ts).
+  const trailsOver: Array<{ own: boolean; draw: (on: CanvasRenderingContext2D) => void }> = [];
+  {
+    const others = [...standing];
+    const part = (host: object, feet: number, x: number, own: boolean) => {
+      for (const trail of trailsOf(host, feet, others.filter((o) => o.feet !== feet || o.x !== x))) {
+        if (trail.over) trailsOver.push({ own, draw: trail.draw });
+        else standing.push({ feet: trail.feet, own, draw: (into = scene) => trail.draw(into) });
+      }
+    };
+    for (const p of visiblePlayers) {
+      const at = p.isGhost ? null : transit.drawnAt(String(p.id), transitNow, p.renderPosition);
+      if (at) part(p, at.y + PLAYER_FEET, at.x, p.id === cachedPlayerId);
+    }
+    for (const c of creatures.values()) if (c.state !== "dead" && isInView(c.renderX, c.renderY)) part(c, creatureFeetY(c), c.renderX, false);
+  }
+  for (const character of backToFront(standing)) withPlayer(character.own === true, () => drawStanding(scene, character));
 
   drawFloatingTexts(ctx, (playerId) => {
     const p = playersArray.find((pl: any) => pl.id === playerId);
     return p ? { x: p.renderPosition?.x ?? p.position.x, y: (p.renderPosition?.y ?? p.position.y) - 10 } : null;
-  });
+  }, (playerId, draw) => withPlayer(playerId === cachedPlayerId, draw));
 
   renderCreatureEditorOverlays(ctx, String(window.mapData?.name ?? "").replace(".json", ""));
   renderGatherPreviewArea(ctx);
@@ -2111,10 +2240,10 @@ function animationLoop() {
           p.gravity = particleDef.gravity ? { x: Number(particleDef.gravity.x || 0), y: Number(particleDef.gravity.y || 0) } : { x: 0, y: 0 };
           p.velocity = particleDef.velocity ? { x: Number(particleDef.velocity.x || 0), y: Number(particleDef.velocity.y || 0) } : { x: 0, y: 0 };
           // Spread applies around the spawn point
-          const spreadX = (Math.random() - 0.5) * (Number(particleDef.spread?.x) || 0);
-          const spreadY = (Math.random() - 0.5) * (Number(particleDef.spread?.y) || 0);
-          p.worldX = spawnWX + spreadX;
-          p.worldY = spawnWY + spreadY;
+          const start = startWithin(particleDef, (projectile.particleArrays as Record<string, any[]>)[name]?.at(-1));
+          p.angle = start.angle;
+          p.worldX = spawnWX + start.x;
+          p.worldY = spawnWY + start.y;
           p.glow_intensity = Number(particleDef.glow_intensity) || 0;
 
           if (!(projectile.particleArrays as Record<string, any[]>)[name]) {
@@ -2220,29 +2349,17 @@ function animationLoop() {
 
   ctx.restore();
 
-  if (aboveCanvas && aboveCtx) {
-    if (aboveCanvas.width !== canvas.width || aboveCanvas.height !== canvas.height) {
-      aboveCanvas.width = canvas.width;
-      aboveCanvas.height = canvas.height;
-      aboveCanvas.style.width = canvas.style.width;
-      aboveCanvas.style.height = canvas.style.height;
-    }
-    aboveCtx.setTransform(1, 0, 0, 1, 0, 0);
-    aboveCtx.clearRect(0, 0, aboveCanvas.width, aboveCanvas.height);
-    aboveCtx.setTransform(ctx.getTransform());
-    aboveCtx.imageSmoothingEnabled = false;
-  }
+  if (!world) clearAboveCanvas(ctx);
 
   // Other players' cast bars: cleared every frame and drawn in the world's place, above the light layer.
-  if (castbarCanvas && castbarCtx) {
+  if (!world && castbarCanvas && castbarCtx) {
     if (castbarCanvas.width !== canvas.width || castbarCanvas.height !== canvas.height) {
       castbarCanvas.width = canvas.width;
       castbarCanvas.height = canvas.height;
       castbarCanvas.style.width = canvas.style.width;
       castbarCanvas.style.height = canvas.style.height;
     }
-    castbarCtx.setTransform(1, 0, 0, 1, 0, 0);
-    castbarCtx.clearRect(0, 0, castbarCanvas.width, castbarCanvas.height);
+    clearLayer(castbarCtx);
     castbarCtx.setTransform(ctx.getTransform());
     castbarCtx.imageSmoothingEnabled = false;
   }
@@ -2255,50 +2372,53 @@ function animationLoop() {
       debugLayerCanvas.style.width = canvas.style.width;
       debugLayerCanvas.style.height = canvas.style.height;
     }
-    debugLayerCtx.setTransform(1, 0, 0, 1, 0, 0);
-    debugLayerCtx.clearRect(0, 0, debugLayerCanvas.width, debugLayerCanvas.height);
+    clearLayer(debugLayerCtx);
     debugLayerCtx.setTransform(ctx.getTransform());
     debugLayerCtx.imageSmoothingEnabled = false;
   }
   /** Where debug drawing goes: the debug layer, over the whole world (USER REQUEST 2026-10-16). */
   const dbg = debugLayerCtx || ctx;
 
-  if (aboveCtx) {
-    renderMap('above', aboveCtx);
-  } else {
-    renderMap('above');
-  }
+  world?.onto("over", true);
+  renderMap('above', upperLayer ?? ctx);
   {
-    const coverCtx = aboveCtx || ctx;
+    const coverCtx = upperLayer ?? ctx;
     const at = worldOffset(smoothMapX, smoothMapY);
     coverCtx.save();
     coverCtx.translate(at.x, at.y);
-    drawTornadoesOverCovers(coverCtx, !MOBILE_RENDERER && !!aboveCtx);
+    drawTornadoesOverCovers(coverCtx, !!upperLayer);
     coverCtx.restore();
   }
 
   // Render upper particles (zIndex >= 3) after upper map layers
-  const upperCtx = aboveCtx || ctx;
+  const upperCtx = upperLayer ?? ctx;
   upperCtx.save();
   const upperOffsetX = worldOffset(smoothMapX, smoothMapY).x;
   const upperOffsetY = worldOffset(smoothMapX, smoothMapY).y;
   upperCtx.translate(upperOffsetX, upperOffsetY);
+
+  // Those on a character are hidden with it by what covers it; all others are over everything.
+  const upperParticles = (on: CanvasRenderingContext2D, worn: boolean) => {
+    for (const zIdx of upperZIndices) for (const { particle, source } of particlesByLayer.get(zIdx) ?? []) {
+      if (onCharacters.has(source) === worn) withPlayer(source.wornBy?.id === cachedPlayerId, () => source.updateParticle(particle, source, on, deltaTime));
+    }
+  };
 
   // Get all zIndex values >= 3 and sort them
   const upperZIndices = Array.from(particlesByLayer.keys())
     .filter(z => z >= 3)
     .sort((a, b) => a - b);
 
-  for (const zIdx of upperZIndices) {
-    const particlesAtLayer = particlesByLayer.get(zIdx);
-    if (particlesAtLayer) {
-      for (const { particle, source } of particlesAtLayer) {
-        source.updateParticle(particle, source, upperCtx, deltaTime);
-      }
-    }
-  }
+  const any = upperZIndices.some((z) => particlesByLayer.get(z)!.some(({ source }) => onCharacters.has(source)));
+  if (world) drawUnderCoversOn(world, any ? () => upperParticles(game, true) : null);
+  else if (aboveCtx) {
+    drawUnderCovers(aboveCtx, aboveCanvas, any ? (on) => upperParticles(on, true) : null);
+  } else upperParticles(upperCtx, true);
+  for (const trail of trailsOver) withPlayer(trail.own, () => trail.draw(upperCtx));
+  upperParticles(upperCtx, false);
 
   upperCtx.restore();
+  world?.onto("scene");
 
   // Render graveyards and warps on top of all tile layers when tile editor is active
   const tileEditor = (window as any).tileEditor;
@@ -2360,9 +2480,8 @@ function animationLoop() {
     drawMarkedTiles(dbg, (name) => name.includes('nopvp') || name.includes('no-pvp'), 'rgba(0, 255, 0, 0.2)', 'rgba(0, 255, 0, 0.6)');
   }
 
-  if (editorOverlays.shadows && window.mapData) {
-    const shadowLayerNames = window.mapData.shadowLayerNames;
-    if (!shadowLayerNames || shadowLayerNames.length === 0) { dbg.restore(); return; }
+  const shadowLayerNames = window.mapData?.shadowLayerNames;
+  if (editorOverlays.shadows && window.mapData && shadowLayerNames && shadowLayerNames.length > 0) {
 
     // Camera-position cache key (recompute every tile-width of movement)
     const tw = window.mapData.tilewidth;
@@ -2542,18 +2661,16 @@ function animationLoop() {
   ctx.translate(offsetX, offsetY);
   ctx.imageSmoothingEnabled = false;
 
-  const bubbleCtx = aboveCtx ?? ctx;
+  const bubbleCtx = upperLayer ?? ctx;
   if (bubbleCtx !== ctx) {
     bubbleCtx.save();
     bubbleCtx.translate(offsetX, offsetY);
     bubbleCtx.imageSmoothingEnabled = false;
   }
-  for (const npc of visibleNpcs) {
-    npc.dialogue(bubbleCtx);
-  }
-  for (const p of visiblePlayers) {
-    p.showChat(bubbleCtx, currentPlayer);
-  }
+  onUpper(() => {
+    for (const npc of visibleNpcs) npc.dialogue(bubbleCtx);
+    for (const p of visiblePlayers) withPlayer(p.id === cachedPlayerId, () => p.showChat(bubbleCtx, currentPlayer));
+  });
   if (bubbleCtx !== ctx) bubbleCtx.restore();
 
   const typingShown = new Set<HTMLImageElement>();
@@ -2575,6 +2692,8 @@ function animationLoop() {
       p._typingEl.style.top = at.y + "px";
       p._typingEl.style.width = size + "px";
       p._typingEl.style.height = size + "px";
+      // (and in WebGL the dark of night does not either)
+      if (world) p._typingEl.style.filter = `brightness(${(getAmbientLevel().reduce((sum, v) => sum + v, 0) / 3).toFixed(2)})`;
       p._typingEl.style.display = "block";
       typingShown.add(p._typingEl);
     }
@@ -2587,7 +2706,7 @@ function animationLoop() {
   }
 
   for (const p of visiblePlayers) {
-    p.showDamageNumbers(ctx);
+    withPlayer(p.id === cachedPlayerId, () => p.showDamageNumbers(ctx));
   }
 
   // Buff/debuff icons and the stun stars stand over the top tile layers too, the same way as the chat bubbles above.
@@ -2596,6 +2715,7 @@ function animationLoop() {
     bubbleCtx.translate(offsetX, offsetY);
     bubbleCtx.imageSmoothingEnabled = false;
   }
+  world?.onto("over");
   for (const p of visiblePlayers) {
     if (!p.targeted || !p.renderPosition) continue;
     const raised = raisedBy(p);
@@ -2614,9 +2734,7 @@ function animationLoop() {
     bubbleCtx.restore();
   }
   for (const p of visiblePlayers) {
-    if (p.showDebuffs) {
-      p.showDebuffs(bubbleCtx);
-    }
+    if (p.showDebuffs) withPlayer(p.id === cachedPlayerId, () => p.showDebuffs(bubbleCtx));
     // Render stunned indicator above stunned players
     if (Array.isArray(p.activeEffects)) {
       const isStunned = p.activeEffects.some((e: any) => e.id?.startsWith && e.id.startsWith("stun:") && e.endTime > Date.now());
@@ -2625,6 +2743,7 @@ function animationLoop() {
         const sx = p.renderPosition?.x ?? p.position.x;
         const frameH = 64;
         const sy = (p.renderPosition?.y ?? p.position.y) - frameH / 2 + 4;
+        withPlayer(p.id === cachedPlayerId, () => {
         bubbleCtx.save();
         for (let i = 0; i < 3; i++) {
           const angle = (now * 0.002 + i * Math.PI * 2 / 3) % (Math.PI * 2);
@@ -2641,27 +2760,30 @@ function animationLoop() {
           bubbleCtx.stroke();
         }
         bubbleCtx.restore();
+        });
       }
     }
   }
+  world?.onto("scene");
   if (bubbleCtx !== ctx) bubbleCtx.restore();
 
+  const drawCastbars = (on: CanvasRenderingContext2D) => {
+    for (const p of visiblePlayers) if (p.id !== cachedPlayerId) p.showCastbar(on);
+  };
   const barCtx = castbarCtx ?? ctx;
-  if (barCtx !== ctx) {
-    barCtx.save();
-    barCtx.translate(offsetX, offsetY);
-  }
-  for (const p of visiblePlayers) {
-    if (p.id !== cachedPlayerId) {
-      p.showCastbar(barCtx);
+  if (!world) {
+    if (barCtx !== ctx) {
+      barCtx.save();
+      barCtx.translate(offsetX, offsetY);
     }
+    drawCastbars(barCtx);
+    if (barCtx !== ctx) barCtx.restore();
   }
-  if (barCtx !== ctx) barCtx.restore();
 
   ctx.restore();
 
   // Additive light map: glowing emitters brighten the darkened night scene.
-  renderLightMap(canvas, baseTransform, offsetX, offsetY);
+  if (litFrame) renderLightMap(canvas, baseTransform, offsetX, offsetY);
 
   if (!(window as any).__firstFrameRendered && window.mapData) {
     (window as any).__firstFrameRendered = true;
@@ -2687,10 +2809,29 @@ function animationLoop() {
   // Screen-space editor panel (resets the transform itself).
   renderThreatPanel(ctx);
 
+  if (world) {
+    // Everything over each other, as the 2D renderer has it on the page: the world and its ghosts, what is over them, the
+    // weather, the light. The cast bars are over the light, so they show at night.
+    const grey = worldGrey();
+    if (grey) world.fade(grey);
+    if (ghosts) world.lay("ghosts");
+    world.lay("over", "source-over", grey);
+    if (weatherWaits && weatherType) weather(weatherType, currentWeatherData);
+    weatherWaits = false;
+    world.show(skylight(now, canvas.width, canvas.height), litLayers());
+    ctx.save();
+    ctx.setTransform(baseTransform);
+    ctx.translate(offsetX, offsetY);
+    drawCastbars(ctx);
+    ctx.restore();
+    world.flush();
+  }
   drawCutsceneLayer();
   captureFrame(viewLoaded);
 
+  setSpriteView(null);
   askFrame();
+  if (!world) frameDrawn(now);
 }
 
 setFrameDrawer(() => {

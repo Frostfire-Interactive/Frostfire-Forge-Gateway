@@ -1,6 +1,6 @@
 import { TELEPORT_PX, getTickMs, positionAt, pushSample } from "./movementsmoothing.ts";
 import { archBlocksStep, archesOnMap } from "./portalarch.ts";
-import { stoneBlocksStep, stonesAt } from "./stoneblock.ts";
+import { STONE_LIFT, stoneBlocksStep, stonesAt, type StoneAt } from "./stoneblock.ts";
 import { stonesOnMap } from "./stonelist.ts";
 
 /** px a second at 30 Hz (180 is 6 px a tick, as the engine's MOVEXY handler steps), and the mount and ghost multipliers: the server's game settings, sent at login and when they change. */
@@ -72,10 +72,19 @@ export interface WalkMap {
   summoningStones?: unknown;
 }
 
+/** The solid areas spells left on the ground (engine systems/solids.ts), by the area's id: boxes nobody walks through. */
+const solids = new Map<string, StoneAt>();
+export function raiseSolid(id: string, x: number, y: number, width: number): void {
+  solids.set(id, { x, foot: y + width / 4 + STONE_LIFT, half: width / 2, deep: width / 2 });
+}
+export const lowerSolid = (id: string): void => { solids.delete(id); };
+export const clearSolids = (): void => { solids.clear(); };
+
 /** Whether the player's box at (x, y) is on a wall tile, or a step there (from `from`, when known) walks onto a portal's arch. */
 export function blockedAt(map: WalkMap | null | undefined, x: number, y: number, from?: { x: number; y: number }): boolean {
   if (map?.dungeonPortals && archBlocksStep(archesOnMap(map.dungeonPortals), from ?? null, { x, y })) return true;
   if (map?.summoningStones && stoneBlocksStep(stonesAt(stonesOnMap(map.summoningStones).map((st) => ({ position: { x: st.x, y: st.y } }))), from ?? null, { x, y })) return true;
+  if (solids.size > 0 && stoneBlocksStep([...solids.values()], from ?? null, { x, y })) return true;
   if (!map || !(map.tilewidth > 0) || !(map.tileheight > 0) || !(map.chunkSize > 0)) return false;
   const left = Math.floor((x - PLAYER_WIDTH / 2 + MARGIN) / map.tilewidth);
   const right = Math.floor((x + PLAYER_WIDTH / 2 - MARGIN) / map.tilewidth);

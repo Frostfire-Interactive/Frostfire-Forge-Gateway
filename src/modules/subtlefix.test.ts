@@ -1,4 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, test, setDefaultTimeout } from "bun:test";
+
+// (thousands of simulated walks: over the usual 5 s when other tests run beside them)
+setDefaultTimeout(30_000);
 import { sampleTime, pushSample, pushPredicted, pushEcho, getLateness, interpolationDelay, renderTime, lastRenderTime, renderHeadroom, getClockOffset, positionAt, seedSamples, needsPositionSample, resetMovementClock, resetClockEpoch, setServerTickRate } from "../webserver/public/js/core/movementsmoothing";
 import { advanceSelf, gapDirection, applyEase, startEase, gapSampleTime, gapStepMs, stepWalkMs, planHandoffDone, hasAnchor, HandoffSettle, HandoffPace, planPaceArm, planStopPace, HANDOFF_PACE_RAMP_PER_MS, HANDOFF_PACE_LEAD_PX, HANDOFF_PACE_WINDOW_MS, HANDOFF_PACE_STALL_MS, HANDOFF_PACE_WAIT_MS, KeptWalkDating, keptWalkShift, HANDOFF_SNAP_PX, HANDOFF_KEEP_PX, HANDOFF_KEEP_WALK_PX, HANDOFF_KEEP_LEAD_MS, SETTLE_MS, KEPT_SHIFT_MAX_MS, KEPT_HEADROOM_SLACK_MS, KEPT_LEAD_SHIFT_MAX_MS, KEPT_CATCHUP_SPEED, KEPT_CATCHUP_LEAD_MAX_MS, keptWalkCover, clearHeld, HOLD_MAX_MS, releaseHeld, madeUpPoint, HANDOFF_CATCH_UP_MAX_MS, atMountSpeed } from "../webserver/public/js/core/handoffwalk";
 

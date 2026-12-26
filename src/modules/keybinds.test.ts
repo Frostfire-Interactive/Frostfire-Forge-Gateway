@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import {
-  ACTIONS, DEFAULT_BINDINGS, actionForCode, actionsShown, codeLabel, isBindableCode, parseBindings, rebind, serializeBindings,
+  ACTIONS, DEFAULT_BINDINGS, actionForCode, actionPressed, actionsShown, codeLabel, isBindableCode, parseBindings, rebind, serializeBindings,
 } from "../webserver/public/js/core/keybinds";
 
 test("the defaults are the keys that were hard-coded", () => {
@@ -14,6 +14,7 @@ test("the defaults are the keys that were hard-coded", () => {
   expect(DEFAULT_BINDINGS.achievements).toBe("KeyY");
   expect(DEFAULT_BINDINGS.questlog).toBe("KeyL");
   expect(DEFAULT_BINDINGS.worldmap).toBe("KeyM");
+  expect(DEFAULT_BINDINGS.subclass).toBe("KeyN");
   expect(DEFAULT_BINDINGS.guild).toBe("KeyG");
   expect(DEFAULT_BINDINGS.mount).toBe("KeyQ");
   expect(DEFAULT_BINDINGS.interact).toBe("KeyE");
@@ -38,17 +39,17 @@ test("no two actions share a default key", () => {
 test("an action is found by its key", () => {
   expect(actionForCode(DEFAULT_BINDINGS, "KeyB")).toBe("inventory");
   expect(actionForCode(DEFAULT_BINDINGS, "Digit0")).toBe("hotbar10");
-  expect(actionForCode(DEFAULT_BINDINGS, "KeyN")).toBeNull();
+  expect(actionForCode(DEFAULT_BINDINGS, "KeyH")).toBeNull();
 });
 
 test("rebinding to a free key moves the action there", () => {
-  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyN");
+  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyH");
   expect(r.ok).toBe(true);
   if (!r.ok) return;
-  expect(r.bindings.inventory).toBe("KeyN");
+  expect(r.bindings.inventory).toBe("KeyH");
   expect(r.swapped).toBeNull();
   expect(actionForCode(r.bindings, "KeyB")).toBeNull();
-  expect(actionForCode(r.bindings, "KeyN")).toBe("inventory");
+  expect(actionForCode(r.bindings, "KeyH")).toBe("inventory");
 });
 
 test("rebinding to a key another action holds swaps the two", () => {
@@ -98,9 +99,9 @@ test("an unknown action is refused", () => {
 
 test("only the changed keys are saved", () => {
   expect(JSON.parse(serializeBindings(DEFAULT_BINDINGS))).toEqual({});
-  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyN");
+  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyH");
   if (!r.ok) throw new Error("rebind failed");
-  expect(JSON.parse(serializeBindings(r.bindings))).toEqual({ inventory: "KeyN" });
+  expect(JSON.parse(serializeBindings(r.bindings))).toEqual({ inventory: "KeyH" });
 });
 
 test("saved keys load back, and a swap survives the round trip", () => {
@@ -150,4 +151,17 @@ test("Stealth and No-clip are admin keys, shown only to admins", () => {
   expect(shown(false)).toContain("mount");
   expect(shown(false).length).toBe(ACTIONS.length - 2);
   expect(shown(true)).toEqual(ACTIONS.map((a) => a.id));
+});
+
+test("the arrow keys walk beside W, A, S and D, until a player gives one to something else", () => {
+  expect(["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].map((code) => actionPressed(DEFAULT_BINDINGS, code))).toEqual(["moveUp", "moveLeft", "moveDown", "moveRight"]);
+  expect(actionPressed(DEFAULT_BINDINGS, "KeyW")).toBe("moveUp");
+  expect(actionPressed(DEFAULT_BINDINGS, "KeyH")).toBeNull();
+  const r = rebind(DEFAULT_BINDINGS, "inventory", "ArrowUp");
+  expect(r.ok).toBe(true);
+  if (!r.ok) return;
+  // The arrow was nobody's own key: nothing is swapped, and W still walks.
+  expect(r.swapped).toBeNull();
+  expect(actionPressed(r.bindings, "ArrowUp")).toBe("inventory");
+  expect(actionPressed(r.bindings, "KeyW")).toBe("moveUp");
 });

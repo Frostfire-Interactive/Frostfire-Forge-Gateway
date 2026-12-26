@@ -170,11 +170,22 @@ const paint: {
   warm: string;
   cool: [string, string];
   flare: { sunX: number; sunY: number; angle: number; color: string; opacity: number } | null;
-} = { fill: ["#000000"], warm: "#000000", cool: ["#2a2ab0", "#3a2088"], flare: null };
+  /** How strongly each shows, 0 to 1: the fill, the warm glow on it, the cool shine and the sun's rays. The page eases to them. */
+  strength: { fill: number; warm: number; cool: number; sun: number };
+} = { fill: ["#000000"], warm: "#000000", cool: ["#2a2ab0", "#3a2088"], flare: null, strength: { fill: 0, warm: 0, cool: 0, sun: 0 } };
 function getAmbiencePaint() { return paint; }
 
+function show(strength: Partial<typeof paint.strength>) {
+  Object.assign(paint.strength, strength);
+  const { fill, warm, cool, sun } = paint.strength;
+  ambience.style.opacity = fill.toFixed(2);
+  ambience.style.setProperty("--ambience-warm-opacity", warm.toFixed(2));
+  ambienceCool.style.opacity = cool.toFixed(2);
+  sunFlare.style.opacity = String(sun);
+}
+
 function hideSunFlare() {
-  sunFlare.style.opacity = "0";
+  show({ sun: 0 });
 }
 
 // Soft directional god rays from an always off-screen sun.
@@ -206,7 +217,7 @@ function updateSunFlare(hour24: number, stormy: boolean) {
   const rayColor = lerpColor("#fff3d2", "#ffb877", horizonness);
   const rayOpacity = (0.16 + horizonness * 0.24) * vis;
 
-  sunFlare.style.opacity = "1";
+  show({ sun: 1 });
   sunFlare.style.setProperty("--sun-x", `${sunX.toFixed(0)}px`);
   sunFlare.style.setProperty("--sun-y", `${sunY.toFixed(0)}px`);
   sunFlare.style.setProperty("--rays-angle", `${angleDeg.toFixed(1)}deg`);
@@ -219,10 +230,7 @@ function updateAmbience() {
   const effective = getEffectiveTime();
 
   if (scriptedHour === null && (!timeOfDay || !hasWeather)) {
-    ambience.style.opacity = "0";
-    ambience.style.setProperty("--ambience-warm-opacity", "0");
-    ambienceCool.style.opacity = "0";
-    hideSunFlare();
+    show({ fill: 0, warm: 0, cool: 0, sun: 0 });
     nightFactor = 0;
     daylight = 0;
     ambientLevel = [1, 1, 1];
@@ -233,13 +241,10 @@ function updateAmbience() {
 
   if (darknessActive) {
     ambience.style.background = "#05060d";
-    ambience.style.opacity = darknessOpacity.toFixed(2);
-    ambience.style.setProperty("--ambience-warm-opacity", "0");
     ambienceCool.style.background = "radial-gradient(ellipse 120% 100% at 50% 40%, #1a1a60 0%, #120c30 100%)";
-    ambienceCool.style.opacity = "0.06";
     paint.fill = ["#05060d"];
     paint.cool = ["#1a1a60", "#120c30"];
-    hideSunFlare();
+    show({ fill: darknessOpacity, warm: 0, cool: 0.06, sun: 0 });
     nightFactor = 1; // full night: the light map lets lanterns, torches and windows glow
     setAmbientLevel(["#05060d"], darknessOpacity);
     return;
@@ -247,11 +252,8 @@ function updateAmbience() {
 
   if (stormActive) {
     ambience.style.background = "#2a3045";
-    ambience.style.opacity = stormOpacity.toFixed(2);
-    ambience.style.setProperty("--ambience-warm-opacity", "0");
-    ambienceCool.style.opacity = "0";
     paint.fill = ["#2a3045"];
-    hideSunFlare();
+    show({ fill: stormOpacity, warm: 0, cool: 0, sun: 0 });
     nightFactor = 0.5;
     setAmbientLevel(["#2a3045"], stormOpacity);
     return;
@@ -284,14 +286,10 @@ function updateAmbience() {
   nightFactor = 1 - day;
 
   ambience.style.background = `linear-gradient(to bottom, ${top} 0%, ${bottom} 100%)`;
-  ambience.style.opacity = opacity.toFixed(2);
   setAmbientLevel([top, bottom], opacity);
   ambience.style.setProperty("--ambience-warm",`linear-gradient(to bottom, ${warm} 0%, transparent 70%)`);
-  ambience.style.setProperty("--ambience-warm-opacity", warmOpacity.toFixed(2));
-
-  const coolOpacity = nightFactor * 0.15;
   ambienceCool.style.background = "radial-gradient(ellipse 120% 100% at 50% 40%, #2a2ab0 0%, #3a2088 100%)";
-  ambienceCool.style.opacity = coolOpacity.toFixed(2);
+  show({ fill: opacity, warm: warmOpacity, cool: nightFactor * 0.15 });
   paint.fill = [top, bottom];
   paint.warm = warm;
   paint.cool = ["#2a2ab0", "#3a2088"];

@@ -6,6 +6,9 @@
 
 import { getVisibleLayersSorted, layersInPose } from "./layeredAnimation.js";
 import { tilePixels } from "./tilepixels.js";
+import { TileCopies } from "./tilesetpictures.js";
+import { drawAgain, reachOf, type EffectSource } from "./effectparticles.js";
+import { glowsOf, queueShine, type GlowDraw } from "./glowqueue.js";
 import { groundLayer, hiddenLayer, type LayerCut } from "./groundlayers.js";
 
 export { groundLayer };
@@ -51,63 +54,45 @@ export function reflectGids(tilesets: any[] | null | undefined, list: TileReflec
   return out;
 }
 
+/** The gid each cell of a rect reflects with, row by row from the cell `x0,y0`; 0 for one that does not reflect. */
+export type ReflectCells = { x0: number; y0: number; across: number; down: number; gids: Int32Array };
+
 /**
- * The cells (tile x, y) from `x0,y0` to `x1,y1` (inclusive) whose top ground tile reflects, as runs along each row:
- * [y, from x, to x]. A cell with something laid over the water (a lily pad, a bridge) does not reflect.
+ * The cells (tile x, y) from `x0,y0` to `x1,y1` (inclusive) whose top ground tile reflects, with that tile; null when none
+ * does. A cell with something laid over the water (a lily pad, a bridge) does not reflect.
  */
-export function reflectRuns(map: any, gids: Set<number>, x0: number, y0: number, x1: number, y1: number): Array<[number, number, number]> {
-  const runs: Array<[number, number, number]> = [];
-  const size = Number(map?.chunkSize) || 0;
-  if (!gids.size || !size || !map?.loadedChunks) return runs;
-  const cuts: LayerCut[] = map.layerCuts || [];
-  // each chunk's ground layers, top first, looked up once
-  const grounds = new Map<string, { w: number; h: number; layers: any[] } | null>();
-  const groundOf = (cx: number, cy: number) => {
-    const key = `${cx}-${cy}`;
-    let g = grounds.get(key);
-    if (g === undefined) {
-      const chunk: any = map.loadedChunks.get(key);
-      g = chunk?.layers ? {
-        w: Number(chunk.width) || size, h: Number(chunk.height) || size,
-        layers: chunk.layers.filter((l: any) => l?.data && !hiddenLayer(l.name) && groundLayer(Number(l.zIndex) || 0, cuts))
-          .sort((p: any, q: any) => (Number(q.zIndex) || 0) - (Number(p.zIndex) || 0)),
-      } : null;
-      grounds.set(key, g);
-    }
-    return g;
-  };
-  for (let ty = y0; ty <= y1; ty++) {
-    const cy = Math.floor(ty / size), ly = ty - cy * size;
-    let open = -1;
-    let cx = NaN, g: { w: number; h: number; layers: any[] } | null = null;
-    for (let tx = x0; tx <= x1 + 1; tx++) {
-      let reflects = false;
-      if (tx <= x1) {
-        const ncx = Math.floor(tx / size);
-        if (ncx !== cx) {
-          cx = ncx;
-          g = groundOf(cx, cy);
-        }
-        const lx = tx - cx * size;
-        if (g && lx < g.w && ly < g.h) {
-          const i = ly * g.w + lx;
-          for (const layer of g.layers) {
-            const gid = layer.data[i] & GID_MASK;
+export function reflectCells(map: any, reflecting: Set<number>, x0: number, y0: number, x1: number, y1: number): ReflectCells | null {
+  const size = Number(map?.chunkSize) || 0, across = x1 - x0 + 1, down = y1 - y0 + 1;
+  if (!reflecting.size || !size || !map?.loadedChunks || across <= 0 || down <= 0) return null;
+  const cuts: LayerCut[] = map.layerCuts || [], gids = new Int32Array(across * down);
+  let any = false;
+  for (let cy = Math.floor(y0 / size); cy <= Math.floor(y1 / size); cy++) {
+    for (let cx = Math.floor(x0 / size); cx <= Math.floor(x1 / size); cx++) {
+      const chunk: any = map.loadedChunks.get(`${cx}-${cy}`);
+      if (!chunk?.layers) continue;
+      const w = Number(chunk.width) || size, h = Number(chunk.height) || size, left = cx * size, top = cy * size;
+      const layers: any[] = chunk.layers.filter((l: any) => l?.data && !hiddenLayer(l.name) && groundLayer(Number(l.zIndex) || 0, cuts))
+        .sort((p: any, q: any) => (Number(q.zIndex) || 0) - (Number(p.zIndex) || 0)).map((l: any) => l.data);
+      const right = Math.min(x1, left + w - 1), bottom = Math.min(y1, top + h - 1);
+      for (let ty = Math.max(y0, top); ty <= bottom; ty++) {
+        for (let tx = Math.max(x0, left); tx <= right; tx++) {
+          const i = (ty - top) * w + tx - left;
+          for (const data of layers) {
+            const gid = data[i] & GID_MASK;
             if (!gid) continue;
-            reflects = gids.has(gid);
+            if (reflecting.has(gid)) { gids[(ty - y0) * across + tx - x0] = gid; any = true; }
             break;
           }
         }
       }
-      if (reflects && open < 0) open = tx;
-      else if (!reflects && open >= 0) {
-        runs.push([ty, open, tx - 1]);
-        open = -1;
-      }
     }
   }
-  return runs;
+  return any ? { x0, y0, across, down, gids } : null;
 }
+
+/** Whether a cell is one that reflects. */
+const reflectsAt = (cells: ReflectCells, tx: number, ty: number): boolean =>
+  tx >= cells.x0 && ty >= cells.y0 && tx < cells.x0 + cells.across && ty < cells.y0 + cells.down && cells.gids[(ty - cells.y0) * cells.across + tx - cells.x0] !== 0;
 
 /** How many rows lower than its own foot a stack of standing tiles takes the foot of one beside it: the sides of a tree's
  *  crown end a row or two over its trunk, and are mirrored about the trunk's foot with it. */
@@ -122,7 +107,7 @@ const FOOT_REACH = 2;
 export function standingFeet(standing: Iterable<number>): Map<number, number> {
   const rows = new Map<number, number[]>();
   for (const k of standing) {
-    const tx = (k % 65536) - 32768, ty = Math.floor(k / 65536) - 32768;
+    const [tx, ty] = cellOf(k);
     let list = rows.get(tx);
     if (!list) rows.set(tx, list = []);
     list.push(ty);
@@ -199,13 +184,13 @@ export function standingTiles(map: any, x0: number, y0: number, x1: number, y1: 
   return out;
 }
 
-/** Where a gid's tile is in its tileset's picture, for the current map's tilesets (null: its picture is not there yet). */
-type TileArt = { img: CanvasImageSource; sx: number; sy: number; w: number; h: number };
-let artFor: { tilesets: any; art: Map<number, TileArt> } = { tilesets: null, art: new Map() };
-function tileArt(gid: number): TileArt | null {
+/** Where a copy of a gid's tile is (tilesetpictures.ts), for the current map's tilesets (null: its picture is not there yet). */
+export type TileArt = { img: CanvasImageSource; sx: number; sy: number; w: number; h: number };
+let artFor = { tilesets: null as any, art: new Map<number, TileArt>(), copies: new TileCopies() };
+export function tileArt(gid: number): TileArt | null {
   const map = window.mapData;
   const tilesets: any[] = map?.tilesets ?? [];
-  if (artFor.tilesets !== map?.tilesets) artFor = { tilesets: map?.tilesets, art: new Map() };
+  if (artFor.tilesets !== map?.tilesets) artFor = { tilesets: map?.tilesets, art: new Map(), copies: new TileCopies() };
   const known = artFor.art.get(gid);
   if (known) return known;
   let index = -1;
@@ -222,17 +207,38 @@ function tileArt(gid: number): TileArt | null {
   const local = gid - Number(ts.firstgid);
   const sx = (local % perRow) * w, sy = Math.floor(local / perRow) * h;
   if (sx + w > iw || sy + h > ih) return null;
-  const art = { img, sx, sy, w, h };
+  const art = { ...(artFor.copies.copy(img, sx, sy, w, h) ?? { img, sx, sy }), w, h };
   artFor.art.set(gid, art);
   return art;
 }
 
 /** One who is mirrored: their sprite (layered, or one picture), where it is centred, its scale, and the line of its feet. */
-export interface Mirrored { anim: any; image?: HTMLImageElement | null; x: number; y: number; scale: number; feet: number }
+export interface Mirrored {
+  anim: any; image?: HTMLImageElement | null; x: number; y: number; scale: number; feet: number;
+  /** Draws them as they are drawn in the world, in place of their bare pictures; `turned`: their layers seen from the other side. */
+  figure?: (ctx: CanvasRenderingContext2D, turned: any[] | null) => void;
+  /** The effects on them. */
+  effects?: EffectSource[];
+  /** Where the smoke about them reaches: left, top, right, bottom. */
+  smoke?: readonly [number, number, number, number] | null;
+  /** Where a height on them is, for one drawn larger or smaller than their pictures (`size`). */
+  heightOn?: (at: number) => number;
+  size?: number;
+}
+/** How far from them (px) what is about them is mirrored too: past the longest trail one on a fast mount leaves, or its end is cut. */
+const ABOUT = 480;
+/** Mirrored up into the water above them, what trails behind a character running toward it would lie far out on the water, ahead
+ *  of them. Past the soles it fades out over this many px. */
+const TRAIL = 30;
+/** How far a character's body reaches to each side of its middle (px), for the water near it. */
+const HALF = 12;
+/** px round the pictures for the light along their edge (bodylook.ts). */
+const EDGE = 6;
 
-/** How strong the reflection is, its tint, and its ripple (px each way, waves per px, how fast). */
-const ALPHA = 0.42;
-const TINT = "rgba(120, 170, 215, 0.35)";
+/** How strong the reflection is, its tint, and its ripple (px each way, waves per px, how fast). A light tint or a weak picture brings
+ *  a dark body to just the brightness of the water: it can no longer be seen there. */
+const ALPHA = 0.78;
+const TINT = "rgba(120, 170, 215, 0.06)";
 const RIPPLE_PX = 1, RIPPLE_FREQ = 0.35, RIPPLE_SPEED = 3;
 /** The margin (tiles) round the view the cells are found for, and the grid its edges keep to. */
 const SCAN_MARGIN = 8, SCAN_GRID = 16;
@@ -240,34 +246,38 @@ const SCAN_MARGIN = 8, SCAN_GRID = 16;
 /** The reflections are drawn here side by side, then rippled into `rippled`, cut to the water, and shown. */
 let scratch: HTMLCanvasElement | null = null;
 let rippled: HTMLCanvasElement | null = null;
+/** What shines of them, as `rippled`: the light draws it at the end of the frame. */
+let shining: HTMLCanvasElement | null = null;
 /** The standing tiles whose reflection falls on the cells, by the foot they are mirrored about (world px): each one's
  *  gid and the cell it is in. */
 type StandingGroup = { foot: number; tiles: Array<[number, number, number]> };
-let cells: { key: string; at: number; path: Path2D | null; set: Set<number>; mask: HTMLCanvasElement | null; mx: number; my: number; mpx: number; mpy: number; standing: StandingGroup[] } =
-  { key: "", at: 0, path: null, set: new Set(), mask: null, mx: 0, my: 0, mpx: 1, mpy: 1, standing: [] };
+let cells: { key: string; at: number; path: Path2D | null; water: ReflectCells | null; mask: HTMLCanvasElement | null; mx: number; my: number; mpx: number; mpy: number; standing: StandingGroup[] } =
+  { key: "", at: 0, path: null, water: null, mask: null, mx: 0, my: 0, mpx: 1, mpy: 1, standing: [] };
 
 /**
  * The standing tiles of the cells from `x0,y0` to `x1,y1` whose reflection, mirrored about their foot (standingFeet),
- * falls on a reflective cell of `set`, grouped by that foot (tile rows).
+ * falls on a cell that `reflects`, grouped by that foot (tile rows).
  */
-export function standingReflected(tiles: Map<number, number[]>, set: Set<number>): Array<{ foot: number; tiles: Array<[number, number, number]> }> {
+export function standingReflected(tiles: Map<number, number[]>, reflects: (tx: number, ty: number) => boolean): Array<{ foot: number; tiles: Array<[number, number, number]> }> {
   const feet = standingFeet(tiles.keys());
   const groups = new Map<number, Array<[number, number, number]>>();
   for (const [k, gids] of tiles) {
     const foot = feet.get(k);
     if (foot === undefined) continue;
-    const tx = (k % 65536) - 32768, ty = Math.floor(k / 65536) - 32768;
+    const [tx, ty] = cellOf(k);
     // (the row it is mirrored onto, and the one under it for a tile taller than its cell)
     const row = 2 * foot - ty - 1;
-    if (!set.has(cellKey(tx, row)) && !set.has(cellKey(tx, row + 1))) continue;
+    if (!reflects(tx, row) && !reflects(tx, row + 1)) continue;
     let list = groups.get(foot);
     if (!list) groups.set(foot, list = []);
     for (const gid of gids) list.push([gid, tx, ty]);
   }
   return [...groups].map(([foot, list]) => ({ foot, tiles: list }));
 }
-/** A cell as one number, for the set of reflective cells. */
-const cellKey = (tx: number, ty: number): number => (ty + 32768) * 65536 + (tx + 32768);
+/** A cell as one number, up to 1024 cells before the map's first. (Below 2^30 on any map there is: numbers beyond are many times
+ *  slower to look up.) */
+export const cellKey = (tx: number, ty: number): number => (ty + 1024) * 65536 + (tx + 1024);
+const cellOf = (key: number): [number, number] => [(key % 65536) - 1024, Math.floor(key / 65536) - 1024];
 let gidsFor: { tilesets: any; rev: number; gids: Set<number> } = { tilesets: null, rev: -1, gids: new Set() };
 
 // Where on a reflective tile the water is. A shore tile is part water, part bank: only its water reflects. The water's
@@ -404,6 +414,7 @@ function frames(m: Mirrored, layers?: any[] | null): { parts: Array<[CanvasImage
     }
   }
   if (!parts.length && m.image?.complete && m.image.naturalWidth) add(m.image, m.image.width, m.image.height, 0, 0);
+  if (m.heightOn && parts.length) [top, bottom, head] = [m.heightOn(top), m.heightOn(bottom), m.heightOn(head)];
   return { parts, top, bottom, head };
 }
 
@@ -434,18 +445,51 @@ function turnedLayers(m: Mirrored): any[] | null {
   return null;
 }
 
+/** Where the head of a layer is while its animation plays (px from the character's middle, at its lowest), by its frames. */
+const layerHeads = new WeakMap<object, number>();
+
+/** The top of what a character shows, at one height for the whole of an animation: `head` as it is now goes up and down with
+ *  each breath, and a reflection that hung on it would jump, or come and go, while they stand still. */
+function steadyHead(m: Mirrored, head: number): number {
+  let top = Infinity;
+  for (const l of (m.anim?.layers && getVisibleLayersSorted(m.anim)) || []) {
+    if (!l.frames?.length) continue;
+    let own = layerHeads.get(l.frames);
+    if (own === undefined) {
+      own = -Infinity;
+      let all = true;
+      for (const frame of l.frames as any[]) {
+        const img = frame?.imageElement;
+        if (!frame?.width || !frame?.height || !img?.complete) all = false;
+        else own = Math.max(own, (frame.offset?.y || 0) - frame.height / 2 + blankShare(img, frame.width, frame.height) * frame.height);
+      }
+      if (all) layerHeads.set(l.frames, own);
+    }
+    if (own > -Infinity) top = Math.min(top, own);
+  }
+  if (top === Infinity) return head;
+  const y = m.y + top * (m.scale > 0 ? m.scale : 1);
+  return m.heightOn ? m.heightOn(y) : y;
+}
+
 /**
  * Where a character's reflection is mirrored from. The line of its feet when the water lies below them (the usual case,
- * and when they wade in it). The top of its head (`top`, its first seen px) when the water lies only above them, as on a
- * south shore: the reflection rises from the head into the water behind them. Mirrored about the water's edge instead,
- * it would float twice the head's distance from that edge away, and the edge is often a tile line above the head (a
- * shore tile that is not marked to reflect).
+ * and when they wade in it). The top of its head (`top`) when the water lies above them, as on a south shore: the
+ * reflection rises from the head into the water behind them. Mirrored about the water's edge instead, it would float twice
+ * the head's distance from that edge away, and the edge is often a tile line above the head (a shore tile that is not
+ * marked to reflect). Water counts as soon as the reflection reaches it, so it comes into view from its edge as they
+ * walk up to it, never all at once. `half`: how far they reach to each side.
  */
-export function mirrorLine(feet: number, top: number, x: number, reflects: (x: number, y: number) => boolean): number {
+export function mirrorLine(feet: number, top: number, x: number, reflects: (x: number, y: number) => boolean, half = 0): number {
   if (reflects(x, feet + 4)) return feet;
-  // (water anywhere from the feet up to just over the head: one standing on the shore, the water behind them)
-  for (let y = Math.floor(feet) - 1; y >= top - 12; y--) if (reflects(x, y)) return Math.min(top, feet);
-  return feet;
+  const head = Math.min(top, feet), tall = feet - head;
+  // (how far the water is above the head: 0 for one standing on the shore, the water behind them)
+  let above = Infinity, below = Infinity;
+  for (let at = x - half; at <= x + half; at += 4) {
+    for (let y = Math.floor(feet) - 1; y > head - Math.min(tall + TRAIL, above); y -= 2) if (reflects(at, y)) { above = Math.max(0, head - y); break; }
+    for (let y = feet; y < feet + Math.min(tall, below); y += 2) if (reflects(at, y)) { below = y - feet; break; }
+  }
+  return above < below ? head : feet;
 }
 
 /**
@@ -467,52 +511,76 @@ export function mapReflects(keyOf: (ts: any) => string): boolean {
 }
 
 /**
- * The water of the cells from `x0,y0` to `x1,y1` as a canvas, one px for each MASK_PX x MASK_PX world px, its alpha how
- * much of that is water, softened a little more so no edge is a straight line. Null when it cannot be worked out (the
- * cells' rects are used then).
+ * How much of each px of a rect of cells is water, 0 to 255, each cell `cols` x `rows` px, by the masks of their tiles
+ * (waterMask; null: all water). Into `alpha` as it is, and into `soft` (the alpha of px without color) with each px the mean
+ * of it and its eight neighbours, so no edge is a straight line. Both are to be clear before.
  */
-let maskBuf: { alpha: Uint8Array; img: ImageData } | null = null;
-function waterMaskCanvas(map: any, gids: Set<number>, set: Set<number>, x0: number, y0: number, x1: number, y1: number, tw: number, th: number): HTMLCanvasElement | null {
-  const mpx = tw % MASK_PX === 0 ? MASK_PX : 1, mpy = th % MASK_PX === 0 ? MASK_PX : 1;
-  const cols = tw / mpx, rows = th / mpy;
-  const W = (x1 - x0 + 1) * cols, H = (y1 - y0 + 1) * rows;
-  if (W <= 0 || H <= 0 || W * H > 4_000_000) return null;
-  if (water.map !== map || water.rev !== reflectRev) water = { map, rev: reflectRev, open: new Set(), palette: null, masks: new Map() };
-  // the gid on top of each reflective cell, and those in open water
-  const gidAt = new Map<number, number>();
-  const size = Number(map.chunkSize) || 0;
-  const cuts: LayerCut[] = map.layerCuts || [];
-  const topGid = (tx: number, ty: number): number => {
-    const cx = Math.floor(tx / size), cy = Math.floor(ty / size);
-    const chunk: any = map.loadedChunks?.get(`${cx}-${cy}`);
-    if (!chunk?.layers) return 0;
-    const w = Number(chunk.width) || size;
-    const i = (ty - cy * size) * w + (tx - cx * size);
-    let best = 0, bestZ = -Infinity;
-    for (const l of chunk.layers) {
-      const z = Number(l?.zIndex) || 0;
-      if (!l?.data || hiddenLayer(l.name) || !groundLayer(z, cuts) || z <= bestZ) continue;
-      const gid = l.data[i] & GID_MASK;
-      if (gid) {
-        best = gid;
-        bestZ = z;
+export function softWater(water: ReflectCells, cols: number, rows: number, maskOf: (gid: number) => Uint8Array | null, alpha: Uint8Array, soft: Uint32Array): void {
+  const { across, down, gids } = water, W = across * cols, H = down * rows;
+  const masks = new Map<number, Uint8Array | null>();
+  const full = new Uint8Array(across * down);
+  for (let ty = 0, k = 0; ty < down; ty++) {
+    for (let tx = 0; tx < across; tx++, k++) {
+      const gid = gids[k]!;
+      if (!gid) continue;
+      let tile = masks.get(gid);
+      if (tile === undefined) masks.set(gid, (tile = maskOf(gid)));
+      if (!tile) full[k] = 1;
+      for (let r = 0, at = ty * rows * W + tx * cols; r < rows; r++, at += W) {
+        if (tile) for (let c = 0; c < cols; c++) alpha[at + c] = tile[r * cols + c]!;
+        else alpha.fill(255, at, at + cols);
       }
     }
-    return best;
-  };
+  }
+  for (let ty = 0, k = 0; ty < down; ty++) {
+    for (let tx = 0; tx < across; tx++, k++) {
+      if (!gids[k]) continue;
+      // out on the water nothing is to be softened
+      if (tx > 0 && ty > 0 && tx < across - 1 && ty < down - 1 && full[k] && full[k - 1] && full[k + 1] && full[k - across] && full[k + across]
+        && full[k - across - 1] && full[k - across + 1] && full[k + across - 1] && full[k + across + 1]) {
+        for (let r = 0, at = ty * rows * W + tx * cols; r < rows; r++, at += W) soft.fill(0xff000000, at, at + cols);
+        continue;
+      }
+      // (and a px round the cell, onto the land beside it)
+      const ax = Math.max(0, tx * cols - 1), bx = Math.min(W - 1, (tx + 1) * cols);
+      const ay = Math.max(0, ty * rows - 1), by = Math.min(H - 1, (ty + 1) * rows);
+      for (let y = ay; y <= by; y++) {
+        for (let x = ax; x <= bx; x++) {
+          const at = y * W + x;
+          if (soft[at]) continue;
+          let sum = 0;
+          for (let yy = Math.max(0, y - 1); yy <= Math.min(H - 1, y + 1); yy++) {
+            for (let xx = Math.max(0, x - 1); xx <= Math.min(W - 1, x + 1); xx++) sum += alpha[yy * W + xx]!;
+          }
+          soft[at] = (Math.round(sum / 9) << 24) >>> 0;
+        }
+      }
+    }
+  }
+}
+
+/** The cells' water (softWater) as a canvas, one px for each MASK_PX x MASK_PX world px. Null when it cannot be worked out (the
+ *  cells' rects are used then). */
+let maskBuf: { alpha: Uint8Array; img: ImageData; soft: Uint32Array } | null = null;
+function waterMaskCanvas(map: any, here: ReflectCells, tw: number, th: number): HTMLCanvasElement | null {
+  const mpx = tw % MASK_PX === 0 ? MASK_PX : 1, mpy = th % MASK_PX === 0 ? MASK_PX : 1;
+  const cols = tw / mpx, rows = th / mpy, { across, down, gids } = here;
+  const W = across * cols, H = down * rows;
+  if (W * H > 4_000_000) return null;
+  if (water.map !== map || water.rev !== reflectRev) water = { map, rev: reflectRev, open: new Set(), palette: null, masks: new Map() };
+  // how often each tile lies here, and which lie in open water
   const seen = new Map<number, number>();
   let grew = false;
-  for (const k of set) {
-    const tx = (k % 65536) - 32768, ty = Math.floor(k / 65536) - 32768;
-    const gid = topGid(tx, ty);
-    if (!gids.has(gid)) continue;
-    gidAt.set(k, gid);
-    seen.set(gid, (seen.get(gid) ?? 0) + 1);
-    let open = true;
-    for (let dy = -1; dy <= 1 && open; dy++) for (let dx = -1; dx <= 1; dx++) if (!set.has(cellKey(tx + dx, ty + dy))) { open = false; break; }
-    if (open && !water.open.has(gid)) {
-      water.open.add(gid);
-      grew = true;
+  for (let ty = 0, k = 0; ty < down; ty++) {
+    for (let tx = 0; tx < across; tx++, k++) {
+      const gid = gids[k]!;
+      if (!gid) continue;
+      seen.set(gid, (seen.get(gid) ?? 0) + 1);
+      if (water.open.has(gid) || tx === 0 || ty === 0 || tx === across - 1 || ty === down - 1) continue;
+      if (gids[k - 1] && gids[k + 1] && gids[k - across - 1] && gids[k - across] && gids[k - across + 1] && gids[k + across - 1] && gids[k + across] && gids[k + across + 1]) {
+        water.open.add(gid);
+        grew = true;
+      }
     }
   }
   if (grew || !water.palette) {
@@ -521,48 +589,24 @@ function waterMaskCanvas(map: any, gids: Set<number>, set: Set<number>, x0: numb
   }
   const palette = water.palette;
   if (!palette) return null;
-  if (!maskBuf || maskBuf.alpha.length !== W * H) maskBuf = { alpha: new Uint8Array(W * H), img: new ImageData(W, H) };
-  else {
+  if (!maskBuf || maskBuf.img.width !== W || maskBuf.img.height !== H) {
+    const img = new ImageData(W, H);
+    maskBuf = { alpha: new Uint8Array(W * H), img, soft: new Uint32Array(img.data.buffer) };
+  } else {
     maskBuf.alpha.fill(0);
-    maskBuf.img.data.fill(0);
+    maskBuf.soft.fill(0);
   }
-  const alpha = maskBuf.alpha;
-  for (const [k, gid] of gidAt) {
-    const tx = (k % 65536) - 32768 - x0, ty = Math.floor(k / 65536) - 32768 - y0;
-    if (tx < 0 || ty < 0 || tx > x1 - x0 || ty > y1 - y0) continue;
+  softWater(here, cols, rows, (gid) => {
     let tile = water.masks.get(gid);
-    if (tile === undefined) {
-      tile = waterMask(gid, palette, cols, rows, mpx, mpy);
-      water.masks.set(gid, tile);
-    }
-    for (let r = 0; r < rows; r++) {
-      const at = (ty * rows + r) * W + tx * cols;
-      for (let c = 0; c < cols; c++) alpha[at + c] = tile ? tile[r * cols + c] : 255;
-    }
+    if (tile === undefined) water.masks.set(gid, (tile = waterMask(gid, palette, cols, rows, mpx, mpy)));
+    return tile;
+  }, maskBuf.alpha, maskBuf.soft);
+  const canvas = cells.mask ?? document.createElement("canvas");
+  if (canvas.width !== W || canvas.height !== H) {
+    canvas.width = W;
+    canvas.height = H;
   }
-  // softened once more (each px the mean of it and its eight neighbours), only round the water: the rest stays clear
-  const img = maskBuf.img;
-  const d = img.data;
-  for (const k of gidAt.keys()) {
-    const tx = (k % 65536) - 32768 - x0, ty = Math.floor(k / 65536) - 32768 - y0;
-    const ax = Math.max(0, tx * cols - 1), bx = Math.min(W - 1, (tx + 1) * cols);
-    const ay = Math.max(0, ty * rows - 1), by = Math.min(H - 1, (ty + 1) * rows);
-    for (let y = ay; y <= by; y++) {
-      for (let x = ax; x <= bx; x++) {
-        const o = (y * W + x) * 4 + 3;
-        if (d[o]) continue;
-        let sum = 0;
-        for (let yy = Math.max(0, y - 1); yy <= Math.min(H - 1, y + 1); yy++) {
-          for (let xx = Math.max(0, x - 1); xx <= Math.min(W - 1, x + 1); xx++) sum += alpha[yy * W + xx];
-        }
-        d[o] = Math.round(sum / 9);
-      }
-    }
-  }
-  const canvas = cells.mask && cells.mask.width === W && cells.mask.height === H ? cells.mask : document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  canvas.getContext("2d")?.putImageData(img, 0, 0);
+  canvas.getContext("2d")?.putImageData(maskBuf.img, 0, 0);
   return canvas;
 }
 
@@ -587,25 +631,22 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
   const edits = tileEditor?.isActive ? Number(tileEditor.editRevision) || 0 : -1;
   const key = `${map.name}|${x0},${y0},${x1},${y1}|${reflectRev}|${map.loadedChunks?.size ?? 0}|${edits}`;
   if (key !== cells.key) {
-    const runs = reflectRuns(map, gids, x0, y0, x1, y1);
+    const here = reflectCells(map, gids, x0, y0, x1, y1);
+    const visible = tileEditor?.isActive && typeof tileEditor.isLayerVisible === "function" ? (name: string) => tileEditor.isLayerVisible(name) : null;
+    const standing = here ? standingReflected(standingTiles(map, x0, y0, x1, y1, visible), (tx, ty) => reflectsAt(here, tx, ty)).map((g) => ({ foot: g.foot * th, tiles: g.tiles })) : [];
+    const mask = here && waterMaskCanvas(map, here, tw, th);
     let path: Path2D | null = null;
-    const set = new Set<number>();
-    if (runs.length) {
+    if (here && !mask) {
       path = new Path2D();
-      for (const [ty, from, to] of runs) {
-        path.rect(from * tw, ty * th, (to - from + 1) * tw, th);
-        for (let tx = from; tx <= to; tx++) set.add(cellKey(tx, ty));
-      }
+      for (let k = 0; k < here.gids.length; k++) if (here.gids[k]) path.rect((x0 + (k % here.across)) * tw, (y0 + Math.floor(k / here.across)) * th, tw, th);
     }
-    const editor = (window as any).tileEditor;
-    const visible = editor?.isActive && typeof editor.isLayerVisible === "function" ? (name: string) => editor.isLayerVisible(name) : null;
-    const standing = path ? standingReflected(standingTiles(map, x0, y0, x1, y1, visible), set).map((g) => ({ foot: g.foot * th, tiles: g.tiles })) : [];
-    cells = { key, at: now, path, set, mask: path ? waterMaskCanvas(map, gids, set, x0, y0, x1, y1, tw, th) : null, mx: x0 * tw, my: y0 * th, mpx: 1, mpy: 1, standing };
+    cells = { key, at: now, path, water: here, mask, mx: x0 * tw, my: y0 * th, mpx: 1, mpy: 1, standing };
     cells.mpx = tw % MASK_PX === 0 ? MASK_PX : 1;
     cells.mpy = th % MASK_PX === 0 ? MASK_PX : 1;
   }
-  if (!cells.path) return;
-  const reflects = (x: number, y: number) => cells.set.has(cellKey(Math.floor(x / tw), Math.floor(y / th)));
+  const here = cells.water;
+  if (!here) return;
+  const reflects = (x: number, y: number) => reflectsAt(here, Math.floor(x / tw), Math.floor(y / th));
   // where the water is, to the px of a shore tile (its mask, as worked out for the cells), for the water's edge
   const maskW = cells.mask?.width ?? 0, maskH = cells.mask?.height ?? 0;
   const wet = (x: number, y: number) => {
@@ -616,7 +657,7 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
   /** Whether any cell of the world rect reflects. */
   const anyIn = (x0: number, y0: number, x1: number, y1: number) => {
     for (let ty = Math.floor(y0 / th); ty <= Math.floor(y1 / th); ty++) {
-      for (let tx = Math.floor(x0 / tw); tx <= Math.floor(x1 / tw); tx++) if (cells.set.has(cellKey(tx, ty))) return true;
+      for (let tx = Math.floor(x0 / tw); tx <= Math.floor(x1 / tw); tx++) if (reflectsAt(here, tx, ty)) return true;
     }
     return false;
   };
@@ -628,7 +669,7 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
   const row = Math.max(1, Math.round(Math.abs(m.d)));
   const sway = RIPPLE_PX * row;
   // Each slot's drawing, into the canvas set to world px (the slot's rect at its own place), mirrored as it is drawn.
-  const shown: Array<{ paint: (r: CanvasRenderingContext2D) => void; dx0: number; dy0: number; w: number; h: number; slot: number }> = [];
+  const shown: Slot[] = [];
   let width = 0, height = 0;
 
   // The standing tiles (trees, rocks, walls) first, in one slot of their own: whoever stands in front of them is nearer
@@ -683,18 +724,56 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
   for (const who of mirrored) {
     let { parts, top: spriteTop, bottom: spriteBottom, head } = frames(who);
     if (!parts.length) continue;
-    const line = mirrorLine(who.feet, head, who.x, wet);
-    // (mirrored up into the water above them: the side facing it, so the face of one looking into it)
-    if (line !== who.feet) {
-      const turned = turnedLayers(who);
-      const back = turned ? frames(who, turned) : null;
-      if (back?.parts.length) ({ parts, top: spriteTop, bottom: spriteBottom } = back);
-    }
     let left = Infinity, right = -Infinity;
     for (const [, x, , w] of parts) {
       left = Math.min(left, x);
       right = Math.max(right, x + w);
     }
+    // (none near: nothing to look for)
+    const tall = who.feet - Math.min(head, who.feet) + 8;
+    const line = anyIn(left, who.feet - 2 * tall - TRAIL, right, who.feet + tall) ? mirrorLine(who.feet, steadyHead(who, head), who.x, wet, HALF) : who.feet;
+    let turnedTo: any[] | null = null;
+    // (mirrored up into the water above them: the side facing it, so the face of one looking into it)
+    if (line !== who.feet) {
+      const turned = turnedLayers(who);
+      const back = turned ? frames(who, turned) : null;
+      if (back?.parts.length) {
+        ({ parts, top: spriteTop, bottom: spriteBottom } = back);
+        turnedTo = turned;
+      }
+    }
+    if (turnedTo) {
+      left = Infinity;
+      right = -Infinity;
+      for (const [, x, , w] of parts) {
+        left = Math.min(left, x);
+        right = Math.max(right, x + w);
+      }
+    }
+    if (who.size) [left, right] = [who.x + (left - who.x) * who.size, who.x + (right - who.x) * who.size];
+    // what is about them, as far as it reaches
+    if (who.figure) {
+      left -= EDGE;
+      right += EDGE;
+      spriteTop -= EDGE;
+      spriteBottom += EDGE;
+    }
+    for (const effect of who.effects ?? []) {
+      const { across, up, down } = reachOf(effect, who.x, who.y, ABOUT);
+      left = Math.min(left, who.x - across);
+      right = Math.max(right, who.x + across);
+      spriteTop = Math.min(spriteTop, who.y - up);
+      spriteBottom = Math.max(spriteBottom, who.y + down);
+    }
+    if (who.smoke) {
+      left = Math.min(left, Math.max(who.x - ABOUT, who.smoke[0]));
+      spriteTop = Math.min(spriteTop, Math.max(who.y - ABOUT, who.smoke[1]));
+      right = Math.max(right, Math.min(who.x + ABOUT, who.smoke[2]));
+      spriteBottom = Math.max(spriteBottom, Math.min(who.y + ABOUT, who.smoke[3]));
+    }
+    // (where it is gone, and where it begins to fade)
+    const fade: [number, number] | undefined = line !== who.feet && spriteBottom > who.feet ? [2 * line - who.feet - TRAIL, 2 * line - who.feet] : undefined;
+    if (fade) spriteBottom = Math.min(spriteBottom, who.feet + TRAIL);
     // (mirrored about the line, the sprite spans from 2 line - its bottom to 2 line - its top)
     const wy0 = 2 * line - spriteBottom, wy1 = 2 * line - spriteTop;
     if (!anyIn(left, wy0, right, wy1)) continue;
@@ -708,49 +787,106 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
       paint: (r) => {
         r.translate(0, 2 * line);
         r.scale(1, -1);
-        for (const [img, x, y, pw, ph] of drawn) r.drawImage(img, x, y, pw, ph);
+        for (const effect of who.effects ?? []) drawAgain(effect, r, false, !!turnedTo);
+        if (who.figure) who.figure(r, turnedTo);
+        else for (const [img, x, y, pw, ph] of drawn) r.drawImage(img, x, y, pw, ph);
+        for (const effect of who.effects ?? []) drawAgain(effect, r, true, !!turnedTo);
       },
-      dx0, dy0, w, h, slot: width,
+      dx0, dy0, w, h, slot: width, fade,
     });
     width += w;
     height = Math.max(height, h);
   }
   if (!shown.length) return;
 
-  if (!scratch) scratch = document.createElement("canvas");
-  if (!rippled) rippled = document.createElement("canvas");
-  // (never small: a small canvas is kept off the graphics card, and copying from it then costs far more)
-  for (const c of [scratch, rippled]) {
-    if (c.width < width || c.height < height) {
-      c.width = Math.max(c.width, width, 1024);
-      c.height = Math.max(c.height, height, 512);
-    }
-  }
-  const r = scratch.getContext("2d"), q = rippled.getContext("2d");
-  if (!r || !q) return;
+  scratch = roomFor(scratch, width, height);
+  rippled = roomFor(rippled, width, height);
+  const r = scratch.getContext("2d");
+  if (!r) return;
   r.setTransform(1, 0, 0, 1, 0, 0);
   r.clearRect(0, 0, width, height);
   r.imageSmoothingEnabled = false;
+  const shines: Array<{ slot: Slot; glows: GlowDraw[] }> = [];
   for (const s of shown) {
-    r.setTransform(m.a, 0, 0, m.d, m.e - s.dx0 + s.slot, m.f - s.dy0);
-    // (only into its own slot: a tile's edge may lie past the slot's rect)
-    r.save();
-    r.beginPath();
-    r.rect((s.dx0 - m.e) / m.a, (s.dy0 - m.f) / m.d, s.w / m.a, s.h / m.d);
-    r.clip();
-    s.paint(r);
-    r.restore();
+    const glows = glowsOf(() => within(r, s, m, () => s.paint(r)));
+    if (glows.length) shines.push({ slot: s, glows });
   }
   r.setTransform(1, 0, 0, 1, 0, 0);
   r.globalCompositeOperation = "source-atop";
   r.fillStyle = TINT;
   r.fillRect(0, 0, width, height);
   r.globalCompositeOperation = "source-over";
+  layOnWater(rippled, shown, m, row, now);
 
-  // rippled row by row, then cut to the reflective cells once for them all (a clip on the screen's canvas, or one
-  // per row, costs several times the whole of the rest)
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.globalAlpha = ALPHA;
+  for (const s of shown) ctx.drawImage(rippled, s.slot, 0, s.w, s.h, s.dx0, s.dy0, s.w, s.h);
+  ctx.restore();
+
+  // what shines of them in the dark, for the light over it
+  if (!shines.length) return;
+  shining = roomFor(shining, width, height);
+  r.clearRect(0, 0, width, height);
+  for (const { slot, glows } of shines) {
+    within(r, slot, m, () => {
+      r.globalCompositeOperation = "lighter";
+      r.imageSmoothingEnabled = true;
+      for (const g of glows) {
+        r.setTransform(g.m);
+        r.globalAlpha = Math.min(1, g.a);
+        if (g.from) r.drawImage(g.img, g.from.x, g.from.y, g.from.size, g.from.high ?? g.from.size, g.x, g.y, g.w, g.h);
+        else r.drawImage(g.img, g.x, g.y, g.w, g.h);
+      }
+    });
+  }
+  const lit = shines.map(({ slot }) => slot);
+  layOnWater(shining, lit, m, row, now);
+  for (const s of lit) queueShine(shining, { x: s.slot, y: 0 }, s.dx0, s.dy0, s.w, s.h, ALPHA);
+}
+
+/** A reflection's place: its rect on the screen, and where it lies on the canvases on which it is made. */
+interface Slot { paint: (r: CanvasRenderingContext2D) => void; dx0: number; dy0: number; w: number; h: number; slot: number; fade?: [number, number] | undefined }
+
+/** `canvas`, made large enough. (Never small: a small canvas is kept off the graphics card, and copying from it then costs far more.) */
+function roomFor(canvas: HTMLCanvasElement | null, width: number, height: number): HTMLCanvasElement {
+  canvas ??= document.createElement("canvas");
+  if (canvas.width < width || canvas.height < height) {
+    canvas.width = Math.max(canvas.width, width, 1024);
+    canvas.height = Math.max(canvas.height, height, 512);
+  }
+  return canvas;
+}
+
+/** Draws in world px into a slot, and only there: a tile's edge may lie past the slot's rect. */
+function within(r: CanvasRenderingContext2D, s: Slot, m: DOMMatrix, draw: () => void): void {
+  r.setTransform(m.a, 0, 0, m.d, m.e - s.dx0 + s.slot, m.f - s.dy0);
+  r.save();
+  r.beginPath();
+  r.rect((s.dx0 - m.e) / m.a, (s.dy0 - m.f) / m.d, s.w / m.a, s.h / m.d);
+  r.clip();
+  draw();
+  if (s.fade) {
+    r.setTransform(m.a, 0, 0, m.d, m.e - s.dx0 + s.slot, m.f - s.dy0);
+    const out = r.createLinearGradient(0, s.fade[0], 0, s.fade[1]);
+    // (softly at both ends: a straight fade is seen as an edge)
+    for (const [at, gone] of [[0, 1], [0.25, 0.84], [0.5, 0.5], [0.75, 0.16], [1, 0]] as const) out.addColorStop(at, `rgba(0, 0, 0, ${gone})`);
+    r.globalAlpha = 1;
+    r.globalCompositeOperation = "destination-out";
+    r.fillStyle = out;
+    r.fillRect((s.dx0 - m.e) / m.a, (s.dy0 - m.f) / m.d, s.w / m.a, s.fade[1] - (s.dy0 - m.f) / m.d);
+  }
+  r.restore();
+}
+
+/** Copies the slots of `scratch` to `target` rippled row by row, then cut to the reflective cells once for them all (a clip on the
+ *  screen's canvas, or one per row, costs several times the whole of the rest). */
+function layOnWater(target: HTMLCanvasElement, shown: Slot[], m: DOMMatrix, row: number, now: number): void {
+  const q = target.getContext("2d");
+  if (!q || !scratch) return;
   q.setTransform(1, 0, 0, 1, 0, 0);
-  q.clearRect(0, 0, width, height);
+  q.clearRect(0, 0, target.width, target.height);
   q.imageSmoothingEnabled = false;
   const t = (now / 1000) * RIPPLE_SPEED;
   for (const s of shown) {
@@ -776,17 +912,10 @@ export function drawReflections(ctx: CanvasRenderingContext2D, mirrored: Mirrore
       const my1 = Math.min(cells.mask.height, Math.ceil((Math.max(s.dy0 - m.f, s.dy0 + s.h - m.f) / m.d - cells.my) / cells.mpy) + 1);
       if (mx1 > mx0 && my1 > my0) q.drawImage(cells.mask, mx0, my0, mx1 - mx0, my1 - my0, mx0, my0, mx1 - mx0, my1 - my0);
       else q.clearRect(mx0, my0, 0, 0);
-    } else {
+    } else if (cells.path) {
       q.setTransform(m.a, 0, 0, m.d, m.e - s.dx0 + s.slot, m.f - s.dy0);
       q.fill(cells.path);
     }
     q.restore();
   }
-
-  ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.imageSmoothingEnabled = false;
-  ctx.globalAlpha = ALPHA;
-  for (const s of shown) ctx.drawImage(rippled, s.slot, 0, s.w, s.h, s.dx0, s.dy0, s.w, s.h);
-  ctx.restore();
 }

@@ -14,6 +14,7 @@ const defs = [
   { id: "achievements", label: "Achievements", group: "Windows", defaultCode: "KeyY" },
   { id: "questlog", label: "Quest Log", group: "Windows", defaultCode: "KeyL" },
   { id: "professions", label: "Professions", group: "Windows", defaultCode: "KeyJ", late: true },
+  { id: "subclass", label: "Specialization", group: "Windows", defaultCode: "KeyN", late: true },
   { id: "worldmap", label: "World Map", group: "Windows", defaultCode: "KeyM" },
   { id: "hotbar1", label: "Hotbar 1", group: "Spells", defaultCode: "Digit1" },
   { id: "hotbar2", label: "Hotbar 2", group: "Spells", defaultCode: "Digit2" },
@@ -178,9 +179,22 @@ export function getKey(action: ActionId): string {
   return current[action];
 }
 
+/** The arrow keys walk too, beside the keys chosen for it, until a player gives one to something else. */
+const SECOND_KEYS: Readonly<Record<string, ActionId>> = { ArrowUp: "moveUp", ArrowLeft: "moveLeft", ArrowDown: "moveDown", ArrowRight: "moveRight" };
+
+/** The action a key triggers with these bindings, its own or as a second key, or null. */
+export function actionPressed(bindings: Readonly<Bindings>, code: string): ActionId | null {
+  return actionForCode(bindings, code) ?? (Object.hasOwn(SECOND_KEYS, code) ? SECOND_KEYS[code]! : null);
+}
+
 /** The action a key triggers now, or null. */
 export function actionFor(code: string): ActionId | null {
-  return actionForCode(current, code);
+  return actionPressed(current, code);
+}
+
+/** The second key an action has now, or null. */
+export function secondKeyOf(action: ActionId): string | null {
+  return Object.keys(SECOND_KEYS).find((code) => SECOND_KEYS[code] === action && actionForCode(current, code) === null) ?? null;
 }
 
 /** The key an action had before anything was rebound: the name its handler and the movement code know it by. */
