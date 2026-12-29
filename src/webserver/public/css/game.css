@@ -14787,6 +14787,31 @@ html.hand-held, html.hand-held * { cursor: none !important; }
   border: 1px solid rgba(200, 50, 50, 0.5);
 }
 
+.duel-result-none {
+  background: linear-gradient(180deg, rgba(120, 120, 130, 0.3) 0%, rgba(70, 70, 80, 0.25) 100%);
+  border: 1px solid rgba(190, 190, 200, 0.5);
+}
+
+.duel-forfeit-button {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10000;
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(200, 50, 50, 0.6);
+  background: rgba(40, 14, 14, 0.8);
+  color: #FFF1DA;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.duel-forfeit-button:hover {
+  background: rgba(110, 28, 28, 0.9);
+}
+
 .duel-result-text {
   color: #FFF1DA;
   font-size: 28px;

@@ -1,14 +1,18 @@
-// Client-side duel state and UI: countdown overlay, radius indicator, result banner.
+// Client-side duel state and UI: countdown overlay, the duel's ground and flag, the give-up button, result banner.
+// What it says is worked out in duellogic.ts.
 
 import Cache from "./cache.js";
-import { cachedPlayerId } from "./socket.js";
+import { cachedPlayerId, sendRequest } from "./socket.js";
 import { showNotification } from "./notifications.js";
+import { countdownText, duelOutcome, duelResultText, duelStateOf, opponentName } from "./duellogic.ts";
 
 const cache = Cache.getInstance();
 
 let countdownInterval: ReturnType<typeof setInterval> | null = null;
 let countdownOverlay: HTMLDivElement | null = null;
 let resultBanner: HTMLDivElement | null = null;
+let resultTimer: ReturnType<typeof setTimeout> | null = null;
+let forfeitButton: HTMLButtonElement | null = null;
 /** Preloaded center marker image (when configured via game settings). */
 let markerImage: HTMLImageElement | null = null;
 
@@ -16,107 +20,102 @@ function selfId(): string {
   return cachedPlayerId ?? "";
 }
 
-function opponentUsername(data: any): string {
-  const self = selfId();
-  return data.challengerId === self ? data.acceptorUsername : data.challengerUsername;
+function div(className: string, text?: string): HTMLDivElement {
+  const el = document.createElement("div");
+  el.className = className;
+  // (names come from other players: they are text, never markup)
+  if (text !== undefined) el.textContent = text;
+  return el;
 }
 
-/** Show "5... 4... 3... 2... 1... DUEL!" countdown overlay. */
+/** The countdown has begun: the duel's ground and flag are drawn from now on, and nothing is fought until it is over. */
 export function startDuelCountdown(data: any): void {
-  // Store duel state
-  cache.duel = {
-    duelId: data.duelId,
-    center: data.center,
-    radiusPx: data.radiusPx,
-    challengerId: data.challengerId,
-    acceptorId: data.acceptorId,
-    challengerUsername: data.challengerUsername,
-    acceptorUsername: data.acceptorUsername,
-    centerMarker: data.centerMarker,
-  };
+  cache.duel = duelStateOf(data);
+  cache.inDuel = false;
 
   // Preload custom marker image if configured
   markerImage = null;
-  if (data.centerMarker) {
+  if (cache.duel.centerMarker) {
     const img = new Image();
-    img.src = data.centerMarker;
     img.onload = () => { markerImage = img; };
+    img.src = cache.duel.centerMarker;
   }
 
-  // Remove any existing overlay
   removeCountdownOverlay();
   removeResultBanner();
 
-  const opponent = opponentUsername(data);
-  let remaining = data.countdownSeconds;
+  const endsAt = performance.now() + (Number(data.countdownSeconds) || 0) * 1000;
+  const left = () => (endsAt - performance.now()) / 1000;
 
-  countdownOverlay = document.createElement("div");
+  countdownOverlay = div("duel-countdown-overlay");
   countdownOverlay.id = "duel-countdown";
-  countdownOverlay.className = "duel-countdown-overlay";
-  countdownOverlay.innerHTML = `
-    <div class="duel-countdown-title">Duel vs ${opponent}</div>
-    <div class="duel-countdown-number">${remaining}</div>
-  `;
+  countdownOverlay.appendChild(div("duel-countdown-title", `Duel vs ${opponentName(cache.duel, selfId())}`));
+  const numberEl = div("duel-countdown-number", countdownText(left()));
+  countdownOverlay.appendChild(numberEl);
   document.body.appendChild(countdownOverlay);
 
-  const numberEl = countdownOverlay.querySelector(".duel-countdown-number") as HTMLDivElement;
+  showForfeitButton("Call off duel");
 
+  // By the clock, not by counting ticks: a tab in the background does not fall behind.
   countdownInterval = setInterval(() => {
-    remaining--;
-    if (remaining > 0) {
-      if (numberEl) numberEl.textContent = String(remaining);
-    } else if (remaining === 0) {
-      if (numberEl) {
-        numberEl.textContent = "DUEL!";
-        numberEl.classList.add("duel-countdown-go");
-      }
-    } else {
-      removeCountdownOverlay();
-    }
-  }, 1000);
+    const seconds = left();
+    numberEl.textContent = countdownText(seconds);
+    if (seconds <= 0) numberEl.classList.add("duel-countdown-go");
+    // The server says when the duel begins (DUEL_STARTED); this only tidies up if that was lost.
+    if (seconds < -2) removeCountdownOverlay();
+  }, 100);
 }
 
 /** Countdown ended, duel is now active. */
-export function onDuelStarted(data: any): void {
+export function onDuelStarted(_data: any): void {
   removeCountdownOverlay();
+  if (!cache.duel) return;
   cache.inDuel = true;
-
-  // Show brief notification
-  const opponent = cache.duel ? opponentUsername(cache.duel) : "opponent";
-  showNotification(`Duel started against ${opponent}!`, true);
+  showForfeitButton("Give up duel");
+  showNotification(`Duel started against ${opponentName(cache.duel, selfId())}!`, true);
 }
 
 /** Duel ended — show result banner, clean up state. */
 export function onDuelEnded(data: any): void {
   removeCountdownOverlay();
+  removeForfeitButton();
   cache.inDuel = false;
   cache.duel = null;
   markerImage = null;
 
-  const self = selfId();
-  const isWinner = data.winnerId === self;
+  const outcome = duelOutcome(data, selfId());
 
-  const reasonText: Record<string, string> = {
-    defeat: isWinner ? "You defeated your opponent!" : "You were defeated!",
-    left_radius: isWinner ? "Your opponent left the duel area." : "You left the duel area.",
-    no_action: isWinner ? "Your opponent was inactive." : "You were inactive.",
-    disconnect: isWinner ? "Your opponent disconnected." : "You disconnected.",
-    cancelled: "The duel was cancelled.",
-  };
-
-  const message = reasonText[data.reason] || (isWinner ? "You won the duel!" : "You lost the duel.");
-
-  // Remove any existing banner
   removeResultBanner();
-
-  resultBanner = document.createElement("div");
+  resultBanner = div(`duel-result-banner duel-result-${outcome === "won" ? "win" : outcome === "lost" ? "loss" : "none"}`);
   resultBanner.id = "duel-result";
-  resultBanner.className = `duel-result-banner ${isWinner ? "duel-result-win" : "duel-result-loss"}`;
-  resultBanner.innerHTML = `<div class="duel-result-text">${message}</div>`;
+  resultBanner.appendChild(div("duel-result-text", duelResultText(String(data?.reason ?? ""), outcome)));
   document.body.appendChild(resultBanner);
 
   // Auto-remove after 4 seconds
-  setTimeout(() => removeResultBanner(), 4000);
+  resultTimer = setTimeout(() => removeResultBanner(), 4000);
+}
+
+/** The button that calls off a duel that counts down, or gives up one that has begun. */
+function showForfeitButton(label: string): void {
+  if (!forfeitButton) {
+    forfeitButton = document.createElement("button");
+    forfeitButton.id = "duel-forfeit";
+    forfeitButton.className = "duel-forfeit-button";
+    forfeitButton.type = "button";
+    forfeitButton.addEventListener("click", () => {
+      if (!cache.duel) return;
+      sendRequest({ type: "DUEL_FORFEIT", data: null });
+    });
+    document.body.appendChild(forfeitButton);
+  }
+  forfeitButton.textContent = label;
+}
+
+function removeForfeitButton(): void {
+  if (forfeitButton) {
+    forfeitButton.remove();
+    forfeitButton = null;
+  }
 }
 
 function removeCountdownOverlay(): void {
@@ -131,47 +130,77 @@ function removeCountdownOverlay(): void {
 }
 
 function removeResultBanner(): void {
+  if (resultTimer) {
+    clearTimeout(resultTimer);
+    resultTimer = null;
+  }
   if (resultBanner) {
     resultBanner.remove();
     resultBanner = null;
   }
 }
 
-/** Draw duel radius indicator and center marker on the game canvas.
- *  Called each frame while in duel. Uses world coordinates (canvas transform already applied). */
+/** The flag that stands at the center of a duel: a pole with its foot on the center, and a pennant that sways. */
+function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, now: number): void {
+  const height = 30, sway = Math.sin(now * 0.004) * 2;
+  // Shadow at its foot
+  ctx.beginPath();
+  ctx.ellipse(x, y, 6, 2.5, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.fill();
+  // Pole
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.lineTo(x, y - height);
+  ctx.strokeStyle = "rgba(70, 45, 20, 0.95)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // Pennant
+  ctx.beginPath();
+  ctx.moveTo(x, y - height);
+  ctx.lineTo(x + 16 + sway, y - height + 6);
+  ctx.lineTo(x, y - height + 12);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(220, 50, 40, 0.95)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(120, 20, 15, 0.95)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+}
+
+/** Draws the duel's ground (lit, with its edge) and the flag at its center, from the moment the countdown begins.
+ *  Called each frame. Uses world coordinates (canvas transform already applied). */
 export function drawDuelOverlay(ctx: CanvasRenderingContext2D): void {
-  if (!cache.inDuel || !cache.duel) return;
-  const { center, radiusPx } = cache.duel;
+  const duel = cache.duel;
+  if (!duel) return;
+  const { center, radiusPx } = duel;
   const now = performance.now();
 
-  // Dashed radius circle with gentle pulse
-  const pulse = 0.3 + 0.15 * Math.sin(now * 0.003);
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-  ctx.strokeStyle = `rgba(255, 200, 50, ${pulse})`;
-  ctx.lineWidth = 2;
-  ctx.setLineDash([8, 6]);
-  ctx.stroke();
-  ctx.setLineDash([]);
+  // The ground a duelist must stay on: shown only while leaving it loses the duel.
+  if (duel.avoidance && radiusPx > 0) {
+    const pulse = 0.5 + 0.2 * Math.sin(now * 0.003);
+    const light = ctx.createRadialGradient(center.x, center.y, radiusPx * 0.2, center.x, center.y, radiusPx);
+    light.addColorStop(0, "rgba(255, 220, 120, 0.05)");
+    light.addColorStop(1, "rgba(255, 200, 50, 0.16)");
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+    ctx.fillStyle = light;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 200, 50, ${pulse})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([8, 6]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
 
-  // Center marker: custom image if configured, otherwise default diamond
+  // Center marker: a custom image if one is configured, otherwise the flag
   if (markerImage) {
     const w = markerImage.naturalWidth;
     const h = markerImage.naturalHeight;
     ctx.drawImage(markerImage, center.x - w / 2, center.y - h, w, h);
   } else {
-    ctx.beginPath();
-    ctx.moveTo(center.x, center.y - 8);
-    ctx.lineTo(center.x + 5, center.y);
-    ctx.lineTo(center.x, center.y + 8);
-    ctx.lineTo(center.x - 5, center.y);
-    ctx.closePath();
-    ctx.fillStyle = "rgba(255, 200, 50, 0.6)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255, 170, 30, 0.8)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
+    drawFlag(ctx, center.x, center.y, now);
   }
   ctx.restore();
 }

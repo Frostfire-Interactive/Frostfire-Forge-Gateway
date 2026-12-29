@@ -308,8 +308,8 @@ function createContextMenu(event: MouseEvent, id: string) {
     // One trade at a time: not offered while the window is open.
     if (action === 'trade-player' && isTrading()) return;
 
-    // No duel option while already dueling, or if the target is dead or in a duel.
-    if (action === 'duel-player' && (cache.inDuel || targetedPlayer?.isDead || targetedPlayer?.isGhost)) return;
+    // No duel option from the moment one counts down until it is over, nor against the dead.
+    if (action === 'duel-player' && (cache.duel || targetedPlayer?.isDead || targetedPlayer?.isGhost)) return;
 
     if (action === 'add-friend' && isFriend) return;
 
