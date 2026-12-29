@@ -91,11 +91,17 @@ A creature of the world can kill a duelist. That ends the duel with the reason `
 | `no_action` | One player did not attack in time | The other. Nobody, when neither attacked |
 | `death` | One player died of something that was not the duel | The other |
 | `disconnect` | One player left the game or this server node | The other |
-| `cancelled` | The duel ended during its countdown, for any of the reasons above | Nobody |
+| `cancelled` | The duel ended during its countdown, for any of the reasons above. Or staff took one of the two away, at any time | Nobody |
 
 Leaving the ground and not attacking only end a duel while `duelAvoidanceEnabled` is on. Dying, leaving the map or its layer, and leaving the game always end it.
 
-Duelists are not moved between layers while their duel lasts: joining a party's layer and the emptying of overflow layers both wait until it is over. A duelist who is taken to another layer on purpose (a summon, an admin command) has left the duel.
+Nobody but the two decides a duel, so a duelist is not taken off its ground by somebody else:
+
+- **Layers.** Duelists are not moved between layers while their duel lasts. Joining a party's layer and the emptying of overflow layers both wait until it is over.
+- **Summoning stones.** A player in a duel cannot be summoned. The players at the stone are told "*Name* is in a duel.", when they ask and again when the summon is accepted. Left alone, the summon would move its target off the ground and they would lose.
+- **Staff.** An admin's summon or teleport is never refused. It calls the duel off first (`cancelDuel`), with the reason `cancelled` and no winner, so the player who was taken away does not lose and their opponent is not handed a win. The same holds for an admin in a duel who teleports away.
+
+The check that ends a duel when its two are on different layers (`left_radius`) stays as a safeguard: nothing in the engine should reach it now, but a duel whose players can no longer reach each other must not be left hanging.
 
 An attack counts against inactivity whether or not it lands: a spell that is dodged, missed or fully absorbed still counts.
 
@@ -138,7 +144,7 @@ listener.on(Events.DUEL_ENDED, (event) => {
 });
 ```
 
-`DUEL_STARTED` is emitted when the countdown is over, not when the request is accepted. A duel called off during its countdown emits `DUEL_ENDED` with the reason `cancelled` and no `DUEL_STARTED` before it.
+`DUEL_STARTED` is emitted when the countdown is over, not when the request is accepted. A duel called off during its countdown emits `DUEL_ENDED` with the reason `cancelled` and no `DUEL_STARTED` before it. One called off by staff after it began emits `cancelled` too, so a plugin that needs to tell the two apart can go by whether it saw `DUEL_STARTED` for that `duelId`.
 
 A player who has left the game is given as `{ id, username }` rather than a live player object.
 
