@@ -177,6 +177,31 @@ function drawFlag(ctx: CanvasRenderingContext2D, x: number, y: number, now: numb
   ctx.stroke();
 }
 
+/** The side of the picture of the lit ground, in px. */
+const GROUND_ART_PX = 256;
+let groundArt: HTMLCanvasElement | null = null;
+
+/**
+ * The light on a duel's ground, painted once. It is the same soft circle for every duel, whatever its size, so one
+ * small picture is stretched over the ground each frame. It never changes, so the browser keeps it as it is; making
+ * and filling the gradient anew each frame painted a circle up to 200 tiles across every time.
+ */
+function groundPicture(): HTMLCanvasElement {
+  if (groundArt) return groundArt;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = GROUND_ART_PX;
+  const art = canvas.getContext("2d")!;
+  const r = GROUND_ART_PX / 2;
+  const light = art.createRadialGradient(r, r, r * 0.2, r, r, r);
+  light.addColorStop(0, "rgba(255, 220, 120, 0.05)");
+  light.addColorStop(1, "rgba(255, 200, 50, 0.16)");
+  art.beginPath();
+  art.arc(r, r, r, 0, Math.PI * 2);
+  art.fillStyle = light;
+  art.fill();
+  return (groundArt = canvas);
+}
+
 /** Draws the duel's ground (lit, with its edge) and the flag at its center, from the moment the countdown begins.
  *  Called each frame. Uses world coordinates (canvas transform already applied). */
 export function drawDuelOverlay(ctx: CanvasRenderingContext2D): void {
@@ -189,13 +214,12 @@ export function drawDuelOverlay(ctx: CanvasRenderingContext2D): void {
   // The ground a duelist must stay on: shown only while leaving it loses the duel.
   if (duel.avoidance && radiusPx > 0) {
     const pulse = 0.5 + 0.2 * Math.sin(now * 0.003);
-    const light = ctx.createRadialGradient(center.x, center.y, radiusPx * 0.2, center.x, center.y, radiusPx);
-    light.addColorStop(0, "rgba(255, 220, 120, 0.05)");
-    light.addColorStop(1, "rgba(255, 200, 50, 0.16)");
+    // (stretched smoothly: the game draws its pixel art unsmoothed)
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(groundPicture(), center.x - radiusPx, center.y - radiusPx, radiusPx * 2, radiusPx * 2);
+    // Only its edge changes from frame to frame: one stroked line.
     ctx.beginPath();
     ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
-    ctx.fillStyle = light;
-    ctx.fill();
     ctx.strokeStyle = `rgba(255, 200, 50, ${pulse})`;
     ctx.lineWidth = 2;
     ctx.setLineDash([8, 6]);
