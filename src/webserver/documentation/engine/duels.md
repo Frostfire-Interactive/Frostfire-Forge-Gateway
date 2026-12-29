@@ -69,9 +69,15 @@ Between the two of a running duel:
 - No-PvP areas and `PVP=false` do not apply. Single-target spells, areas and ground areas all reach the opponent, and Tab can target them.
 - Sharing a party does not stop them fighting. A party heal does not reach the opponent.
 
-When a duel that was fought ends, the damage over time, the stuns, the slows and the harmful ground areas the two left on each other are removed. For 3 seconds afterwards they cannot harm each other, and a spell already in the air leaves nothing on its target, so the player left at 1 health is not killed by what was cast during the duel.
+When a duel that was fought ends, what the two left on each other goes with it:
 
-Not removed when a duel ends: changes to stats (such as an armor reduction) and damage a player has put off with a spell of their own. Neither records who caused it.
+- damage over time, stuns, slows and harmful ground areas
+- harmful stat changes, such as an armor reduction
+- damage put off: the parts still owed of each other's hits are not paid
+
+For 3 seconds afterwards they cannot harm each other, and a spell already in the air leaves nothing on its target. Together this means the player left at 1 health is not killed by anything from the duel.
+
+Only what the opponent caused is removed. A debuff from a creature or another player, and damage put off from a hit before the duel, stay: a duel is not a way to get rid of them. To tell the two apart, each of these records who caused it: stuns and slows (`by`), stat changes (`ModifierChange.by` in `systems/modifiers.ts`) and the parts of put-off damage (`Part.by` in `systems/aftermath.ts`). Stat changes and put-off damage did not record this before duels, because a modifier is kept per spell and a debt was one sum for all hits.
 
 A creature of the world can kill a duelist. That ends the duel with the reason `death`.
 
