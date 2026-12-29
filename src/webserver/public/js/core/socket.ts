@@ -40,7 +40,7 @@ import { startStatPreview, noteSelfSpritesChanged } from "./preview.js";
 import { createInvitationPopup, createDungeonSizePopup } from "./invites.ts";
 import { inPartyOf, selectedPlayerOf, setFarPartyTarget, setFarPartyTargetAnim, setPartyTarget } from "./partytarget.ts";
 import { showTrade, closeTrade } from "./trade.ts";
-import { startDuelCountdown, onDuelStarted, onDuelEnded } from "./duel.ts";
+import { startDuelCountdown, onDuelStarted, onDuelEnded, clearDuel } from "./duel.ts";
 import { showVendor, closeVendor, refreshVendor } from "./vendor.ts";
 import { showAuctionList, showAuctionMine, auctionAnswer, refreshAuction } from "./auction.ts";
 import { setMailboxes, showMail, mailSent, setUnreadMail, closeMail, refreshMail } from "./mail.ts";
@@ -1060,6 +1060,9 @@ function sendLogin() {
   const gap = handoffResume && gapReports && getHandoffGap()
     ? (gapLog.started ? gapLog.report() : { segments: [], held: gapDirection(pressedKeys, getStickDirection()) })
     : null;
+  // A session that logs in has no duel: one does not outlast a lost connection, nor a move to another server node,
+  // and what said that it ended went to the connection before this one (duel.ts).
+  clearDuel();
   sendRequest({ type: "LOGIN", data: null });
   // The maps this page keeps (mapmeta.ts): one the node finds unchanged comes as its spawn only.
   sendRequest({ type: "AUTH", data: sessionToken, language, mapMeta: heldMapHashes(), ...(gap ? { gap } : {}) });
@@ -1720,6 +1723,8 @@ async function handleSocketClose(info: any) {
   cancelKeptWalk();
   endHandoffGap();
   closePreOpened(preOpened);
+  // The node ends a duel when one of its two is gone: its ground, flag and button do not stay while the page reconnects.
+  clearDuel();
 
   progressBarContainer.style.display = "none";
 

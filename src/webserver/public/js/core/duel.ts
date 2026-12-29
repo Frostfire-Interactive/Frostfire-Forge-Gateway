@@ -75,13 +75,22 @@ export function onDuelStarted(_data: any): void {
   showNotification(`Duel started against ${opponentName(cache.duel, selfId())}!`, true);
 }
 
-/** Duel ended — show result banner, clean up state. */
-export function onDuelEnded(data: any): void {
+/**
+ * Takes the duel off the screen: its countdown, its button, its ground and flag. Also called when the duel is gone
+ * without a word from the server: the connection was lost, or another server node took the player over. A duel does
+ * not outlast either, and the DUEL_ENDED that says so was sent to a connection that is no longer read.
+ */
+export function clearDuel(): void {
   removeCountdownOverlay();
   removeForfeitButton();
   cache.inDuel = false;
   cache.duel = null;
   markerImage = null;
+}
+
+/** Duel ended — show result banner, clean up state. */
+export function onDuelEnded(data: any): void {
+  clearDuel();
 
   const outcome = duelOutcome(data, selfId());
 
