@@ -40,10 +40,12 @@ Each of the two players stands in one of three kinds of place, and the setting f
 A request is refused, with a message to the player who asked, when either player:
 
 - is a guest, dead, a ghost, held in a cutscene, trading, already in a duel, or being moved to another server node
-- is on a different map, or further away than `duelRadiusTiles`
+- is in combat. A duel keeps everyone else out, so one begun in the middle of a fight would be a way out of that fight
+- is on a different map, on a different layer of the map, or further away than `duelRadiusTiles`
+- is played on another server node (see [Limits](#limits))
 - stands in a kind of place where duels are not allowed
 
-The same checks run again when the request is accepted. Requests are rate-limited like trade requests. The request uses the engine's invitation path (`INVITATION` and `INVITATION_RESPONSE` with the action `DUEL_REQUEST`).
+The same checks run again when the request is accepted, for both players: a fight that began after the challenge was sent keeps it from being accepted. Requests are rate-limited like trade requests. The request uses the engine's invitation path (`INVITATION` and `INVITATION_RESPONSE` with the action `DUEL_REQUEST`).
 
 ## What a duel lets through
 
@@ -57,6 +59,9 @@ Every hit on a player passes through `takeHit` in `systems/hits.ts`, which asks 
 | Duelist | Themselves | Allowed | Allowed |
 | A creature of the world | Duelist | Lands as usual | Lands as usual |
 | A minion | Anyone | Counts as its owner's | Counts as its owner's |
+| Anyone | A minion | As its owner may be harmed | As its owner may be harmed |
+
+What a spell would leave on its target (a stun, a slow, damage over time) follows the same table: `applySpellEffects` in `systems/spelleffects.ts` asks `duelShields` before it puts anything on a player. A cast is also asked again when it lands, because a duel can begin or end while a spell is being cast or is in the air.
 
 Between the two of a running duel:
 
@@ -64,7 +69,9 @@ Between the two of a running duel:
 - No-PvP areas and `PVP=false` do not apply. Single-target spells, areas and ground areas all reach the opponent, and Tab can target them.
 - Sharing a party does not stop them fighting. A party heal does not reach the opponent.
 
-When a duel that was fought ends, the damage over time and the harmful ground areas the two left on each other are removed. For 3 seconds afterwards they cannot harm each other, so a spell already in the air does not kill the player left at 1 health.
+When a duel that was fought ends, the damage over time, the stuns, the slows and the harmful ground areas the two left on each other are removed. For 3 seconds afterwards they cannot harm each other, and a spell already in the air leaves nothing on its target, so the player left at 1 health is not killed by what was cast during the duel.
+
+Not removed when a duel ends: changes to stats (such as an armor reduction) and damage a player has put off with a spell of their own. Neither records who caused it.
 
 A creature of the world can kill a duelist. That ends the duel with the reason `death`.
 
@@ -74,13 +81,15 @@ A creature of the world can kill a duelist. That ends the duel with the reason `
 |--------|---------|--------|
 | `defeat` | One player was brought to 1 health | The other |
 | `forfeit` | One player gave up | The other |
-| `left_radius` | One player left the duel's ground, or the map | The other |
+| `left_radius` | One player left the duel's ground, the map, or the layer of the map | The other |
 | `no_action` | One player did not attack in time | The other. Nobody, when neither attacked |
 | `death` | One player died of something that was not the duel | The other |
 | `disconnect` | One player left the game or this server node | The other |
 | `cancelled` | The duel ended during its countdown, for any of the reasons above | Nobody |
 
-Leaving the ground and not attacking only end a duel while `duelAvoidanceEnabled` is on. Dying, leaving the map and leaving the game always end it.
+Leaving the ground and not attacking only end a duel while `duelAvoidanceEnabled` is on. Dying, leaving the map or its layer, and leaving the game always end it.
+
+Duelists are not moved between layers while their duel lasts: joining a party's layer and the emptying of overflow layers both wait until it is over. A duelist who is taken to another layer on purpose (a summon, an admin command) has left the duel.
 
 An attack counts against inactivity whether or not it lands: a spell that is dodged, missed or fully absorbed still counts.
 
@@ -142,11 +151,12 @@ The wording of the banner and the countdown is in `duellogic.ts`, which has no p
 
 ## Limits
 
-- **One server node.** A duel is held on the node its two players are on. A player handed to another node during a duel leaves it (`disconnect`), and players on another node count as outsiders.
+- **One server node.** A duel is held on the node its two players are on. A player who is seen here but played on a neighbouring node cannot be challenged. A player handed to another node during a duel leaves it (`disconnect`), and players on another node count as outsiders: their hits, heals and effects do not reach a duelist, and a duelist's do not reach them.
+- **After a reconnect.** A duel does not outlast a lost connection. The client takes the duel off the screen when its connection closes and when it logs in again, without a result banner: the `DUEL_ENDED` that named the result went to the connection that was lost.
 
 ## Tests
 
-`src/tests/duels.test.ts` in the engine covers the settings, the life of a duel, what lands between the two, what is kept out, and every way a duel ends.
+`src/tests/duels.test.ts` in the engine covers the settings, who may be challenged, the life of a duel, what lands between the two, what is kept out, what a spell leaves on a duelist, minions, layers, and every way a duel ends. `src/tests/cluster-playerhits-receiver.test.ts` covers a hit from another node on a duelist.
 
 ## Ideas for later
 
