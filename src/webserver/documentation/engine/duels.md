@@ -1,118 +1,158 @@
 ---
 title: Duels
-description: How the 1v1 duel system works, its game settings, damage clamping, interference blocking, plugin events, and the client-side UI.
+description: How the 1v1 duel system works, its game settings, what a duel keeps out, how one ends, its plugin events, and the client-side UI.
 order: 160
 ---
 
-A duel is a 1v1 fight between two players that ends when one reaches 1 HP. The loser does not die. Outside players, creatures and heals cannot interfere. Configurable rules enforce a duel radius and an inactivity forfeit.
+A duel is a fight between two players that ends when one of them reaches 1 health. The loser does not die. Nobody else has a part in it: other players can neither harm nor heal the two, and the two cannot harm anyone else. Optional avoidance rules end the duel for a player who leaves its ground or does not fight.
 
 ## Flow
 
 1. Player A right-clicks Player B and chooses **Request Duel**.
 2. Player B sees an invitation popup and clicks **Accept** or **Decline**.
-3. Both players see a countdown overlay (default 5 seconds).
-4. The duel begins. Damage between the two is clamped so the loser stops at 1 HP.
-5. The duel ends. A result banner tells each player whether they won or lost, and why.
-
-## State machine
+3. Both see a countdown (5 seconds by default). The duel's ground and the flag at its center are drawn from this moment. Nothing harmful passes between the two yet.
+4. The duel begins. The two fight as enemies, wherever they stand and whether or not they share a party.
+5. The duel ends. A banner tells each player how it ended for them.
 
 ```text
 Request → Countdown → Active → Ended
 ```
 
-The server ticks the duel state at 500 ms intervals. During **countdown**, no damage passes. During **active**, every damage path runs through the duel filter. When the duel ends (by defeat, forfeit, leaving the radius, inactivity, or disconnect), both players are told, cross-duelist DoTs are cleaned up, and the duel is removed.
-
 ## Game settings
 
-All settings are under the **Duels** section of the [Game Settings](#/tools/game-settings) editor.
+All settings are in the **Duels** section of the [Game Settings](#/tools/game-settings) editor. Each applies from the next duel or the next request, never to a duel already made.
 
-| Setting | Default | Range | Description |
-|---------|---------|-------|-------------|
-| `duelCountdownSeconds` | 5 | 1–30 | Countdown before the duel begins |
-| `duelAllowInWorld` | 1 (yes) | 0–1 | Allow duels on open world maps |
-| `duelAllowInTown` | 1 (yes) | 0–1 | Allow duels in no-PvP zones |
-| `duelAllowInDungeon` | 0 (no) | 0–1 | Allow duels in dungeon instances |
-| `duelAvoidanceEnabled` | 1 (on) | 0–1 | Enable the radius and inactivity rules |
-| `duelRadiusTiles` | 15 | 5–100 | Max tiles from the duel's centre |
-| `duelInactivitySeconds` | 30 | 0–300 | Seconds without offensive action before forfeit (0 = off) |
+| Setting | Default | Range | What it does |
+|---------|---------|-------|--------------|
+| `duelCountdownSeconds` | 5 | 1–30 | How long the countdown lasts |
+| `duelAllowInWorld` | 1 (yes) | 0–1 | Allow duels in the open world: where PvP is allowed, outside dungeons |
+| `duelAllowInTown` | 1 (yes) | 0–1 | Allow duels in towns: no-PvP areas, outside dungeons |
+| `duelAllowInDungeon` | 0 (no) | 0–1 | Allow duels inside dungeon instances |
+| `duelAvoidanceEnabled` | 1 (on) | 0–1 | Turn the two avoidance rules (radius and inactivity) on or off |
+| `duelRadiusTiles` | 15 | 5–100 | How far from the center a duelist may go, and how far apart two players may stand to begin a duel |
+| `duelInactivitySeconds` | 30 | 0–300 | How long a duelist may go without attacking the other. 0 turns this rule off |
+| `duelCenterMarker` | `flag` | text | `flag` draws the built-in flag. Anything else is the path of an image drawn at the center instead |
 
-Changes apply from the next duel, not to one already running.
+Each of the two players stands in one of three kinds of place, and the setting for that kind decides. A request is refused if either player's place does not allow duels.
 
-## Damage clamping
+## Requesting a duel
 
-Every damage application site calls `duelDamageFilter` before subtracting from health:
+A request is refused, with a message to the player who asked, when either player:
 
-- **Between duelists**: damage is clamped so health cannot drop below 1. When it would, the duel ends with reason `defeat`.
-- **Outsider → duelist**: damage is blocked (returned as 0).
-- **Duelist → outsider**: also blocked, keeping duelists focused.
-- **No duel**: the filter is a no-op passthrough.
+- is a guest, dead, a ghost, held in a cutscene, trading, already in a duel, or being moved to another server node
+- is on a different map, or further away than `duelRadiusTiles`
+- stands in a kind of place where duels are not allowed
 
-The filter is wired into direct spells (`combat.ts`), AoE splash (`spellhits.ts`), DoT ticks (`dots.ts`) and ground AoE zones (`groundaoe.ts`).
+The same checks run again when the request is accepted. Requests are rate-limited like trade requests. The request uses the engine's invitation path (`INVITATION` and `INVITATION_RESPONSE` with the action `DUEL_REQUEST`).
 
-## Interference blocking
+## What a duel lets through
 
-| Source | Rule |
-|--------|------|
-| Other players' damage | Blocked by the damage filter |
-| Other players' heals | Blocked by `duelHealFilter` (self-heals allowed) |
-| Creatures | `damagePlayer` and `dazePlayer` return early for duelists |
-| PvP zone checks | Duelists bypass no-PvP restrictions in `canAttack()` |
+Every hit on a player passes through `takeHit` in `systems/hits.ts`, which asks `systems/duels.ts` two questions: must this hit not land at all (`duelShields`), and how much may health lose (`duelClamp`). Casts are refused earlier, before mana, a cooldown or a shield is spent (`duelCastRefusal`).
+
+| From | To | During the countdown | Once the duel has begun |
+|------|----|----------------------|-------------------------|
+| Duelist | Their opponent | Nothing harmful lands. Harmful area casts are refused too | Lands, but never takes the last point of health |
+| Duelist | Anyone else | Nothing harmful lands | Nothing harmful lands |
+| Anyone else | Duelist | Neither harm nor healing lands | Neither harm nor healing lands |
+| Duelist | Themselves | Allowed | Allowed |
+| A creature of the world | Duelist | Lands as usual | Lands as usual |
+| A minion | Anyone | Counts as its owner's | Counts as its owner's |
+
+Between the two of a running duel:
+
+- The hit that would take the last point of health is cut to leave 1, and the duel ends for whoever dealt it. This holds for direct hits, area hits, damage over time, ground areas, and damage that is passed on, reflected or put off.
+- No-PvP areas and `PVP=false` do not apply. Single-target spells, areas and ground areas all reach the opponent, and Tab can target them.
+- Sharing a party does not stop them fighting. A party heal does not reach the opponent.
+
+When a duel that was fought ends, the damage over time and the harmful ground areas the two left on each other are removed. For 3 seconds afterwards they cannot harm each other, so a spell already in the air does not kill the player left at 1 health.
+
+A creature of the world can kill a duelist. That ends the duel with the reason `death`.
+
+## How a duel ends
+
+| Reason | Meaning | Winner |
+|--------|---------|--------|
+| `defeat` | One player was brought to 1 health | The other |
+| `forfeit` | One player gave up | The other |
+| `left_radius` | One player left the duel's ground, or the map | The other |
+| `no_action` | One player did not attack in time | The other. Nobody, when neither attacked |
+| `death` | One player died of something that was not the duel | The other |
+| `disconnect` | One player left the game or this server node | The other |
+| `cancelled` | The duel ended during its countdown, for any of the reasons above | Nobody |
+
+Leaving the ground and not attacking only end a duel while `duelAvoidanceEnabled` is on. Dying, leaving the map and leaving the game always end it.
+
+An attack counts against inactivity whether or not it lands: a spell that is dodged, missed or fully absorbed still counts.
+
+When both players are out at the same moment, nobody wins.
 
 ## Packets
 
 | Packet | Direction | Payload |
 |--------|-----------|---------|
-| `DUEL_COUNTDOWN` | Server → Client | `duelId`, both player IDs/names, `center`, `radiusPx`, `countdownSeconds` |
+| `DUEL_REQUEST` | Client → Server | `id`: the player to challenge |
+| `DUEL_FORFEIT` | Client → Server | none. Calls the duel off during the countdown; gives it up once it has begun |
+| `DUEL_COUNTDOWN` | Server → Client | `duelId`, `challengerId`, `challengerUsername`, `acceptorId`, `acceptorUsername`, `center`, `radiusPx`, `countdownSeconds`, `avoidance`, `centerMarker` (only when an image is set) |
 | `DUEL_STARTED` | Server → Client | `duelId` |
-| `DUEL_ENDED` | Server → Client | `duelId`, `winnerId`, `loserId`, winner/loser usernames, `reason` |
-| `DUEL_REQUEST` | Client → Server | target player `id` |
-| `DUEL_FORFEIT` | Client → Server | (no data) |
+| `DUEL_ENDED` | Server → Client | `duelId`, `reason`, `winnerId`, `loserId`, `winnerUsername`, `loserUsername`. The last four are `null` when nobody won |
+
+Both client-to-server types are listed in `packetTypes` in `socket/types.ts`. The engine closes the connection of a client that sends a type that is not listed there.
 
 ## Plugin events
 
-Two events are emitted on the [event bus](#/engine/listener-events):
-
-### `DUEL_STARTED`
+Two events are emitted on the [event bus](#/engine/listener-events).
 
 ```typescript
 listener.on(Events.DUEL_STARTED, (event) => {
   // event.duelId: string
-  // event.challenger: Player
-  // event.acceptor: Player
+  // event.time: number                 when the fight began, ms since the epoch
+  // event.players: [Player, Player]    who challenged, then who accepted
+  // event.challenger, event.acceptor: Player
   // event.map: string
   // event.center: { x: number; y: number }
+  // event.radius: number               px
 });
-```
 
-### `DUEL_ENDED`
-
-```typescript
 listener.on(Events.DUEL_ENDED, (event) => {
   // event.duelId: string
-  // event.winner: Player
-  // event.loser: Player
-  // event.reason: "defeat" | "left_radius" | "no_action" | "disconnect" | "cancelled"
+  // event.time: number                 when it ended, ms since the epoch
+  // event.reason: "defeat" | "forfeit" | "left_radius" | "no_action" | "death" | "disconnect" | "cancelled"
+  // event.players: [Player, Player]
+  // event.winner: Player | null        null when nobody won
+  // event.loser: Player | null
 });
 ```
 
-## End reasons
+`DUEL_STARTED` is emitted when the countdown is over, not when the request is accepted. A duel called off during its countdown emits `DUEL_ENDED` with the reason `cancelled` and no `DUEL_STARTED` before it.
 
-| Reason | Meaning |
-|--------|---------|
-| `defeat` | The opponent was reduced to 1 HP |
-| `left_radius` | A duelist moved outside the radius or changed maps |
-| `no_action` | No offensive action within the inactivity timeout |
-| `disconnect` | A duelist disconnected or logged out |
-| `cancelled` | A duelist forfeited (during countdown or active) |
-
-## Request validation
-
-A request is refused when either player is dead, a ghost, in a cutscene, in a trade, a guest, already in a duel, in a handoff, on a different map, or in a location where duels are not allowed.
+A player who has left the game is given as `{ id, username }` rather than a live player object.
 
 ## Client UI
 
-- **Context menu**: "Request Duel" appears on right-click (hidden when you are in a duel, the target is dead, or the target is a ghost).
-- **Invitation popup**: the challenged player sees "Duel Challenge" with Accept / Decline.
-- **Countdown overlay**: the number counts down on screen and ends with "DUEL!".
-- **Result banner**: "You won/lost!" with the reason, fading after four seconds.
-- **Canvas overlay**: `drawDuelOverlay` is exported from `duel.ts` and draws the radius circle and centre marker when wired into the render loop.
+| Part | File | What it does |
+|------|------|--------------|
+| Context menu | `actions.ts` | **Request Duel** on another player. Hidden from the moment a duel of yours counts down until it is over, and on dead players |
+| Invitation | `invites.ts` | The **Duel Challenge** popup with Accept and Decline |
+| Countdown | `duel.ts` | The opponent's name and the seconds left, ending on "DUEL!" |
+| Ground and flag | `duel.ts`, called from `renderer.ts` | From the start of the countdown: the lit circle with a dashed edge (only while the avoidance rules are on) and the flag, or the configured image, at the center |
+| Give-up button | `duel.ts` | **Call off duel** during the countdown, **Give up duel** once it has begun. Sends `DUEL_FORFEIT` |
+| Result banner | `duel.ts` | Won, lost, or a neutral banner when nobody won. Fades after four seconds |
+
+The wording of the banner and the countdown is in `duellogic.ts`, which has no page code in it and is covered by `src/modules/duellogic.test.ts`.
+
+## Limits
+
+- **One server node.** A duel is held on the node its two players are on. A player handed to another node during a duel leaves it (`disconnect`), and players on another node count as outsiders.
+
+## Tests
+
+`src/tests/duels.test.ts` in the engine covers the settings, the life of a duel, what lands between the two, what is kept out, and every way a duel ends.
+
+## Ideas for later
+
+- **Rules a challenger picks.** No healing, no consumables, best of three.
+- **A stake.** Each side puts up currency or an item, held as a trade holds it, and the winner takes both.
+- **Arenas.** A named place duels are sent to, with its own ground, in place of the open world.
+- **Spectators.** Tell players nearby that a duel is about to begin, and show them its ground and result.
+- **Records.** Wins and losses per player, an achievement criterion, a ladder.
+- **Across nodes.** Hold the duel's state where both nodes can read it, so a duel survives a handoff.
