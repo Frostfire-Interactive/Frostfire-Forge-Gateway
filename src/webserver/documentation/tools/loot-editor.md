@@ -64,7 +64,7 @@ Each row rolls its chance on its own. When it hits, the amount that drops is pic
 
 The number at the top of the page is how many pieces of gear every roll of the table holds. Give a boss 1, and it never dies without dropping something to wear.
 
-The rows roll first. When they gave fewer pieces than the number, the rest is drawn from the gear in the table that did not drop, a piece with a higher chance more often. No piece comes twice. Gear is anything worn: bags do not count, and a row with a chance of 0 is never drawn. In a dungeon every player has a roll of their own, so each of them gets the guaranteed gear. 0, as on a new table, leaves it all to the chances.
+The rows roll first. When they gave fewer pieces than the number, the rest is drawn from the gear in the table that did not drop, a piece with a higher chance more often. No piece comes twice. Gear is anything worn: bags do not count, and a row with a chance of 0 is never drawn. Bosses inside a dungeon or raid do not use this number: how many pieces they drop is set in [Game Settings](#/tools/game-settings), under Dungeons, and drawn from the gear in the rows. 0, as on a new table, leaves it all to the chances.
 
 ### Adding an item
 

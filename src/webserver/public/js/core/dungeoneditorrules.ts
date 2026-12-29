@@ -1,4 +1,4 @@
-// The dungeon editor's checks and words that need no page.
+// The instance editor's checks and words that need no page.
 
 export interface MapOption { name: string; widthPx: number; heightPx: number }
 

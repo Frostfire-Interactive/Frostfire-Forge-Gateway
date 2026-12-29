@@ -70,7 +70,9 @@ The preview has no wind, so "Affected by weather" can only be judged in the game
 | Colour | The colour of the round particle |
 | Z-index | Its place in the drawing order |
 | Visible | Off: the game does not draw it. When a time window is set, the window decides instead. |
-| Shape | **Round** (the default) is a soft dot. **Star** is a glint with four points, for sparkles: use a Size of 7 or more, a short Lifetime and a smaller size at the end. **Ring** is one whole ring, such as a halo: Spread X and Spread Y are its width and height, Size is how thick its front is, and Glow softens it. A flat ring is shaded as if seen from above, deeper at the back and lighter in front. Turn on Static light for one that stays. An image takes the place of either. Saved as `shape`. |
+| Shape | **Round** (the default) is a soft dot. **Star** is a glint with four points, for sparkles: use a Size of 7 or more, a short Lifetime and a smaller size at the end. **Ring** is one whole ring, such as a halo: Spread X and Spread Y are its width and height, Size is how thick its front is, and Glow softens it. A flat ring is shaded as if seen from above, deeper at the back and lighter in front. Turn on Static light for one that stays. The other shapes have a hard edge, and Size is how long they are. **Spark**, **Flame**, **Drop** and **Shard** point the way they fly. **Bolt**, **Slash**, **Orb**, **Nova**, **Wisp**, **Leaf** and **Chip** lie any way and tumble with Spin. All but Drop, Leaf and Chip are eaten away as they age instead of fading. **Smolder** is a soft patch of heat. On the ground of a spell it is not strewn about: all of that ground smolders in its Color, with small embers, for as long as the spell lies there. **Ray** is an upright cross of light, **Rune** a sign in outline that tumbles with Spin, and **Toll** a thin broken ring. **Nova**, **Slash**, **Ray**, **Rune** and **Toll** open at once and linger at their size at the end. An image takes the place of any. Saved as `shape`. |
+| Hot middle | 0 to 1: how much of a shape with a hard edge is white hot, as the heart of a flame is. At 0 it is all in its own color. Saved as `core`. |
+| Size variation | 0 to 1: how much smaller some are than others. At 0 all have the same size. Saved as `vary`. |
 | Blend | **Light** (the default) adds the particle's light to what is behind it: right for glows, sparks and fire, but white adds nothing to white, so a white particle cannot be seen over snow. **Normal** lays its colour over what is behind it, as paint does: right for smoke, dust and steam, which then show on bright ground too. An image is always laid over. Saved as `blend` (`light` or `normal`) in the `particles` table. |
 
 ### Light and glow
@@ -142,6 +144,13 @@ Walking diagonally counts as facing left or right. The preview shows the normal 
 | --- | --- | --- |
 | Velocity X, Velocity Y | px/s | The speed each particle starts with |
 | Gravity X, Gravity Y | px/s² | A steady pull, added every second |
+| Burst | px/s | How fast each flies outward from the middle, in pixels a second, on top of Velocity: for what a blow throws off. Less than 0 draws them in to the middle, best with Ring on. All of them leave at once as the effect begins, and again with each new hit. A particle with Burst or Drag is not held to its Velocity. Saved as `burst`. |
+| Drag |  | How quickly the air slows them. A high Burst with some Drag starts fast and hangs. At 0 they keep their speed. Saved as `drag`. |
+| Spin | °/s | Degrees a second a shape that does not point its way tumbles, some one way and some the other. Saved as `spin`. |
+| Aim |  | 0 to 1: how much of what bursts out of a hit flies on the way the spell came. At 0 it flies all round, as it also does when nothing flew there. Saved as `aim`. |
+| Orbit | °/s | How fast those that start on a ring (Ring on) go around it. Less than 0 goes the other way. Saved as `orbit`. |
+| Weave | px | How far to each side the trail of a spell in flight winds, as two strands that cross. Saved as `weave`. |
+| Delay | ms | How long after an effect begins the first is given off, so that a hit is seen in steps. Saved as `delay`. |
 
 ### Time and weather
 

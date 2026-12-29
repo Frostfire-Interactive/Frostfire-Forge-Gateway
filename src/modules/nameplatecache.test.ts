@@ -32,10 +32,10 @@ function world(scale: number) {
 test("a name is drawn once, then only stamped, centred on x with its baseline at y", () => {
   const ctx = world(1);
   textDrawn = 0;
-  const half = plates.drawPlateText(ctx, "Alice", 100, 200, "14px 'Comic Relief'", "#fff", 2);
-  plates.drawPlateText(ctx, "Alice", 300, 400, "14px 'Comic Relief'", "#fff", 2);
-  expect(textDrawn).toBe(2);
-  expect(half).toBe(17.5);
+  const half = plates.drawPlateText(ctx, "Alice", 100, 200, "14px 'Comic Relief'", "#fff");
+  plates.drawPlateText(ctx, "Alice", 300, 400, "14px 'Comic Relief'", "#fff");
+  expect(textDrawn).toBe(3);
+  expect(half).toBe(18);
   expect(ctx.stamped[0].x + ctx.stamped[0].w / 2).toBe(100);
   expect(ctx.stamped[0].y).toBe(200 - 4 - 11);
   expect(ctx.stamped[1].x - ctx.stamped[0].x).toBe(200);
@@ -44,17 +44,17 @@ test("a name is drawn once, then only stamped, centred on x with its baseline at
 test("a name is stamped on whole pixels of the screen, wherever the character stands", () => {
   const ctx = world(1);
   ctx.getTransform = () => ({ a: 1, b: 0, c: 0, d: 1, e: 640.4, f: 360.7 });
-  plates.drawPlateText(ctx, "Alice", 100.3, 200.8, "14px x", "#fff", 2);
+  plates.drawPlateText(ctx, "Alice", 100.3, 200.8, "14px x", "#fff");
   for (const v of [ctx.stamped[0].x + 640.4, ctx.stamped[0].y + 360.7]) expect(Math.abs(v - Math.round(v))).toBeLessThan(1e-6);
 });
 
 test("another colour, or a zoom past the next quarter step, draws it again", () => {
   textDrawn = 0;
-  plates.drawPlateText(world(1), "Bob", 0, 0, "14px x", "#fff", 2);
-  plates.drawPlateText(world(1), "Bob", 0, 0, "14px x", "#0f0", 2);
-  plates.drawPlateText(world(1.05), "Bob", 0, 0, "14px x", "#fff", 2);
-  plates.drawPlateText(world(1.5), "Bob", 0, 0, "14px x", "#fff", 2);
-  expect(textDrawn).toBe(6);
+  plates.drawPlateText(world(1), "Bob", 0, 0, "14px x", "#fff");
+  plates.drawPlateText(world(1), "Bob", 0, 0, "14px x", "#0f0");
+  plates.drawPlateText(world(1.05), "Bob", 0, 0, "14px x", "#fff");
+  plates.drawPlateText(world(1.5), "Bob", 0, 0, "14px x", "#fff");
+  expect(textDrawn).toBe(9);
 });
 
 test("the zoom is taken in quarter steps, never under a quarter", () => {

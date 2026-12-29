@@ -1,5 +1,6 @@
 import Cache from "./cache.js";
-import { creatures, parseCreatureTarget, levelColor } from "./creature.js";
+import { creatures, parseCreatureTarget } from "./creature.js";
+import { levelColor } from "./levelcolor.js";
 import { drawHead, drawWhole } from "./portrait.js";
 import { getFarPartyTarget } from "./partytarget.js";
 import { frameEffects, type FrameEffect } from "./frameeffects.js";
@@ -19,9 +20,9 @@ interface UnitView {
   maxHealth: number;
   /** Barrier absorb on top of health; 0 when none. */
   absorb: number;
-  /** Mana (stamina); null for creatures, which have none. */
-  stamina: number | null;
-  maxStamina: number;
+  /** Mana; null for creatures, which have none. */
+  mana: number | null;
+  maxMana: number;
   /** Layered animation to take the head from, if the unit has one. */
   anim: any | null;
   /** Single image for static-sprite creatures. */
@@ -67,7 +68,7 @@ class UnitFrame {
     const pick = (cls: string) => this.root!.querySelector<HTMLElement>(`.${cls}`);
     this.portrait = this.root.querySelector<HTMLCanvasElement>(".uf-portrait");
     this.portraitCtx = this.portrait?.getContext("2d") ?? null;
-    for (const cls of ["uf-name", "uf-level", "uf-health-fill", "uf-health-text", "uf-absorb", "uf-stamina-fill", "uf-stamina-text", "uf-buffs", "uf-debuffs"]) {
+    for (const cls of ["uf-name", "uf-level", "uf-health-fill", "uf-health-text", "uf-absorb", "uf-mana-fill", "uf-mana-text", "uf-buffs", "uf-debuffs"]) {
       this.el[cls] = pick(cls);
     }
     return true;
@@ -172,7 +173,7 @@ class UnitFrame {
     const portraitId = `${view.id}|${view.anim?.layers?.armor_helmet?.spriteSheet?.name ?? ""}`;
     if (this.portraitFor !== portraitId && this.drawPortrait(view)) this.portraitFor = portraitId;
 
-    const key = `${view.id}|${view.name}|${view.level}|${view.levelColor}|${view.health}|${view.maxHealth}|${view.absorb}|${view.stamina}|${view.maxStamina}|${view.dead ? 1 : 0}`;
+    const key = `${view.id}|${view.name}|${view.level}|${view.levelColor}|${view.health}|${view.maxHealth}|${view.absorb}|${view.mana}|${view.maxMana}|${view.dead ? 1 : 0}`;
     if (key === this.lastKey) return;
     this.lastKey = key;
 
@@ -193,11 +194,12 @@ class UnitFrame {
     if (el["uf-health-text"]) el["uf-health-text"].textContent = view.dead ? "Dead" : view.maxHealth > 0 ? `${view.health} / ${view.maxHealth}` : "";
 
     // Players have mana; creatures do not, and the frame lays out differently.
-    const hasMana = view.stamina !== null && view.maxStamina > 0;
+    const hasMana = view.mana !== null && view.maxMana > 0;
     this.root.classList.toggle("has-mana", hasMana);
+    this.root.classList.toggle("is-dead", !!view.dead);
     if (hasMana) {
-      el["uf-stamina-fill"]?.style.setProperty("--stamina-scale", String(clamp01(view.stamina! / view.maxStamina)));
-      if (el["uf-stamina-text"]) el["uf-stamina-text"].textContent = `${view.stamina} / ${view.maxStamina}`;
+      el["uf-mana-fill"]?.style.setProperty("--mana-scale", String(clamp01(view.mana! / view.maxMana)));
+      if (el["uf-mana-text"]) el["uf-mana-text"].textContent = `${view.mana} / ${view.maxMana}`;
     }
     this.root.classList.add("visible");
   }
@@ -224,8 +226,8 @@ function creatureView(playerLevel: number): UnitView | null {
     health: c.health,
     maxHealth: c.maxHealth,
     absorb: 0,
-    stamina: null,
-    maxStamina: 0,
+    mana: null,
+    maxMana: 0,
     anim: c.anim,
     image: c.staticImage,
     dead: c.state === "dead",
@@ -247,8 +249,8 @@ function playerView(player: any, withEffects = false): UnitView | null {
     health: Number(stats.health) || 0,
     maxHealth: Number(stats.total_max_health || stats.max_health) || 0,
     absorb: Number(stats.absorbtion) || 0,
-    stamina: Number(stats.stamina) || 0,
-    maxStamina: Number(stats.total_max_stamina || stats.max_stamina) || 0,
+    mana: Number(stats.mana) || 0,
+    maxMana: Number(stats.total_max_mana || stats.max_mana) || 0,
     anim: player.layeredAnimation ?? null,
     image: null,
   };

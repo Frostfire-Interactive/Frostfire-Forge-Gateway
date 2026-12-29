@@ -1,7 +1,7 @@
 import type { EditorShell } from "./tooleditor.js";
 import type { ToolHost } from "./dungeontoolparts.js";
 
-// What the three tabs of the Dungeon Tool (dungeontoolbridge.ts) share: asking for the list, a refused or unanswered tab,
+// What the tabs of the Instance Editor (dungeontoolbridge.ts) share: asking for the list, a refused or unanswered tab,
 // a save or delete sent and waited for, and the problems shown over the form. Each tab keeps its own records, form and
 // words for what it saved. No DOM here, so the tests can drive it on a shell of their own.
 

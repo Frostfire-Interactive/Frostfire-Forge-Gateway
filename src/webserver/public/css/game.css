@@ -224,6 +224,7 @@ body > #game-notifications,
 body > #loot-list,
 body > #zone-banner,
 body > #boss-warning,
+body > #battle-hud,
 body > #stun-mark,
 body > #achievement-popup,
 body > #creature-loot-popup,
@@ -264,7 +265,7 @@ body:has(> #staff-toolbar) {
 #hotbar,
 #spell-book-container,
 #collectables-container,
-#achievements-container,
+:is(#achievements-container, #finder-container, #battle-container),
 #quest-frame-container,
 #quest-log-container,
 #quest-tracker,
@@ -1351,20 +1352,19 @@ body:has(> #staff-toolbar) {
 #castbar,
 #castbar-active-clone {
   position: fixed;
-  bottom: 200px;
+  bottom: 190px;
   left: 50%;
   transform: translateX(-50%);
-  width: 320px;
+  /* the bar and the letters under it, as on the plates over the heads (castbar.ts drawCastBar), and larger */
+  width: 260px;
   height: 36px;
-  border-radius: 6px;
-  background: linear-gradient(180deg, rgba(20, 20, 30, 0.95) 0%, rgba(10, 10, 18, 0.98) 100%);
-  border: 1px solid rgba(180, 170, 150, 0.35);
+  box-sizing: border-box;
+  background: none;
+  border: none;
+  outline: none;
   display: none;
-  box-shadow:
-    0 2px 12px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  margin: 2px;
   z-index: 100;
-  overflow: hidden;
 }
 
 /* The timing bar of an activity: where the cast bar is, and a little taller. */
@@ -1497,50 +1497,54 @@ body:has(> #staff-toolbar) {
   }
 }
 
-#castbar-progress {
-  background: linear-gradient(180deg, #f0c84a 0%, #d4a826 50%, #b8901e 100%);
-  box-sizing: border-box;
-  border-radius: 5px;
-  height: 100%;
-  will-change: transform;
-  transform: scaleX(var(--xscale, 1));
-  transform-origin: left;
-  box-shadow:
-    0 0 16px rgba(212, 168, 38, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
-  position: relative;
-}
-
-#castbar-progress::after {
-  content: '';
+.castbar-track {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 40%;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), transparent);
-  border-radius: 5px 5px 0 0;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid rgba(0, 0, 0, 0.6);
+  background: rgba(0, 0, 0, 0.6) padding-box;
+  overflow: hidden;
+}
+#castbar-progress {
+  width: 100%;
+  height: 100%;
+  background: var(--bar, #ffb020) 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  will-change: transform;
+}
+
+#castbar-text,
+#castbar-time {
+  position: absolute;
+  top: 16px;
+  height: 20px;
+  line-height: 20px;
+  color: #ffffff;
+  font-family: "Comic Relief";
+  font-size: 15px;
+  font-weight: 700;
+  -webkit-text-stroke: 3px #000000;
+  paint-order: stroke fill;
+  text-shadow: none;
+  white-space: nowrap;
   pointer-events: none;
+  z-index: 2;
 }
 
 #castbar-text {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  color: #e8e0d0;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  text-shadow:
-    0 1px 3px rgba(0, 0, 0, 0.95),
-    0 0 8px rgba(0, 0, 0, 0.7);
-  pointer-events: none;
-  z-index: 2;
+  /* (room for the dark edge of the letters, which is cut off with them) */
+  left: -2px;
+  padding-left: 2px;
+  right: 44px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#castbar-time {
+  right: 0;
 }
 
 .empty {
@@ -1920,6 +1924,32 @@ input {
   will-change: transform;
 }
 
+/* What the bars stand at, while the mouse is over the hotbar: as on the unit frames (.uf-health-text). */
+.hotbar-value {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: #fff1da;
+  font-family: "Alfa Slab One", sans-serif;
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 103;
+  text-shadow:
+    -1px -1px 0 rgba(0, 0, 0, 0.9),
+    1px -1px 0 rgba(0, 0, 0, 0.9),
+    -1px 1px 0 rgba(0, 0, 0, 0.9),
+    1px 1px 0 rgba(0, 0, 0, 0.9),
+    0 1px 3px rgba(0, 0, 0, 0.8);
+}
+@media (hover: hover) {
+  #hotbar:hover .hotbar-value { display: flex; }
+}
+
 /* Loading screen. Like the rotate screen further down, it shares the look of
    the account pages and the documentation site, with the values written out
    because the game page does not load those stylesheets. The client only
@@ -2123,7 +2153,7 @@ html:not(.ui-scaled) #loading-screen > * {
   filter: hue-rotate(250deg);
 }
 
-#stamina-bar-container {
+#mana-bar-container {
   position: absolute;
   top: 50;
   z-index: 101;
@@ -2132,12 +2162,12 @@ html:not(.ui-scaled) #loading-screen > * {
   width: 179px;
 }
 
-#stamina-progress-bar {
+#mana-progress-bar {
   height: 100%;
   will-change: transform;
   transform: scaleX(var(--xscale, 1));
   transform-origin: left;
-  background: url("../img/ui/ui-stamina.png");
+  background: url("../img/ui/ui-mana.png");
   background-repeat: no-repeat;
 }
 
@@ -2375,7 +2405,7 @@ html:not(.ui-scaled) #loading-screen > * {
   right: 32px;
   font-size: 12px;
   font-weight: 700;
-  color: #7a5c2e;
+  color: #3d2b12;
 }
 
 #network-pages {
@@ -2414,7 +2444,7 @@ html:not(.ui-scaled) #loading-screen > * {
 }
 
 #network-container .net-value {
-  color: #5a4318;
+  color: #3d2b12;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -2470,7 +2500,7 @@ html:not(.ui-scaled) #loading-screen > * {
   left: 6px;
   font-size: 11px;
   font-weight: 700;
-  color: #7a5c2e;
+  color: #3d2b12;
 }
 
 @media (max-width: 560px) {
@@ -3000,7 +3030,8 @@ html:not(.ui-scaled) #loading-screen > * {
 #stats-screen-armor-label,
 #stats-screen-crit-chance-label,
 #stats-screen-crit-damage-label,
-#stats-screen-avoidance-label {
+#stats-screen-avoidance-label,
+#stats-screen-resilience-label {
   padding-top: 15px;
   padding-left: 10px;
   text-align: left;
@@ -3126,20 +3157,23 @@ html:not(.ui-scaled) #loading-screen > * {
 }
 
 /*
- * Notifications (js/core/notifications.ts): stacked at the top of the screen, in the middle, the
- * newest at the top, so each one that arrives moves the others down. Over every other layer of the
- * page, the loading screen included: the z-index is the most there is.
+ * Notifications (js/core/notifications.ts): at the bottom right, in line with the tracked quests, each on a faint dark
+ * ground of its own as theirs is, which fades to nothing under its last line. The newest is lowest, so each one that
+ * arrives moves the others up, and each fades away when its time is over. Over every other layer of the page, the loading screen included: the z-index is the most there is.
  */
 #game-notifications {
   position: fixed;
-  top: max(12px, env(safe-area-inset-top, 12px));
-  left: 50%;
-  transform: translateX(-50%);
+  right: calc(25px + var(--staff-bar) / var(--ui-scale, 1));
+  /* (--over-bags: how high the open bags reach) */
+  bottom: max(20px, env(safe-area-inset-bottom, 20px), var(--over-bags, 0px));
   z-index: 2147483647;
   display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  width: min(560px, calc(100vw - 40px));
+  flex-direction: column;
+  width: 244px;
+  color: #f4ead6;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 12px;
+  text-shadow: 1px 0 rgba(0, 0, 0, 0.75), -1px 0 rgba(0, 0, 0, 0.75), 0 1px rgba(0, 0, 0, 0.75), 0 -1px rgba(0, 0, 0, 0.75), 0 0 2px #000;
   /* Only the notifications themselves take clicks: the game under the gaps stays reachable. */
   pointer-events: none;
 }
@@ -3360,43 +3394,37 @@ html:not(.ui-scaled) #loading-screen > * {
 }
 
 .game-notification {
-  position: relative;
   display: flex;
+  flex: none;
   align-items: flex-start;
-  gap: 10px;
+  gap: 4px;
   box-sizing: border-box;
   width: 100%;
-  max-width: 100%;
-  margin-bottom: 8px;
-  /* inside the frame's edges (24 14 10 18) */
-  padding: 26px 18px 14px 22px;
+  margin-bottom: 4px;
+  padding: 5px 8px 11px;
   overflow: hidden;
+  background: linear-gradient(to top, transparent 0, rgba(0, 0, 0, 0.03) 3px, rgba(0, 0, 0, 0.1) 7px, rgba(0, 0, 0, 0.17) 11px, rgba(0, 0, 0, 0.2) 14px);
   pointer-events: auto;
-  /* The game windows' frame: ui-book.png in nine slices at the picture's own size, as the staff bar. */
-  background: none;
-  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
-  -webkit-box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-  font-family: 'Comic Relief';
-  color: #FFF1DA;
-  /* Comes down from the top edge, and goes back up to it while the stack closes up under it. */
+  cursor: pointer;
+  /* Comes in from below. */
   opacity: 0;
-  transform: translateY(-16px);
-  transition: opacity 0.2s ease, transform 0.2s ease, height 0.2s ease, margin 0.2s ease, padding 0.2s ease;
+  transform: translateY(8px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
 .game-notification.in {
   opacity: 1;
-  transform: translateY(0);
+  transform: none;
 }
 
+/* Its time is over (LEAVE_MS in notifications.ts): it fades where it is, and then the others close up. */
 .game-notification.leaving {
   opacity: 0;
-  transform: translateY(-16px);
   margin-bottom: 0;
   padding-top: 0;
   padding-bottom: 0;
   pointer-events: none;
+  transition: opacity 0.8s ease, height 0.2s ease 0.8s, margin 0.2s ease 0.8s, padding 0.2s ease 0.8s;
 }
 
 /* The same message arrived again while it was shown. */
@@ -3412,49 +3440,35 @@ html:not(.ui-scaled) #loading-screen > * {
 .game-notification-text {
   flex: 1 1 auto;
   min-width: 0;
-  /* Centered in the panel: the close button (22px and the 10px gap) and the frame's right edge (18px) on the right
-     are matched on the left by the frame's left edge (22px) and this margin. */
-  margin-left: 28px;
-  text-align: center;
-  max-height: 40vh;
-  overflow-y: auto;
-  font-size: 0.9em;
-  font-weight: 600;
-  line-height: 1.35;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  line-height: 16px;
   /* A message of several lines (a list an admin asked for) keeps them. */
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
 
-/* The windows' close button (.menu-close-button), smaller. */
+/* A plain mark, there while the pointer is on the notification: a click anywhere on it closes it. */
 .game-notification-close {
   flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 22px;
-  height: 22px;
+  width: 14px;
+  height: 14px;
   padding: 0;
-  margin: -2px 0 0 0;
-  border: 2px solid #7a3838;
+  margin: 0;
+  border: none;
   outline: none;
-  border-radius: 4px;
-  background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
-  -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.2);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.2);
-  color: #FFF1DA;
-  font-family: 'Comic Relief';
+  background: none;
+  color: inherit;
+  font-family: inherit;
   font-size: 11px;
   font-weight: 700;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  line-height: 14px;
+  text-shadow: inherit;
+  opacity: 0;
   cursor: pointer;
 }
 
-.game-notification-close:hover,
+.game-notification:hover .game-notification-close,
 .game-notification-close:focus-visible {
-  background: linear-gradient(180deg, #b86565 0%, #a85555 100%);
+  opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3479,41 +3493,24 @@ html:not(.ui-scaled) #loading-screen > * {
     right: auto;
     transform: translateX(-50%);
     flex-direction: column-reverse;
-    align-items: center;
-    width: min(340px, calc(100vw - 24px));
   }
 
   .game-notification {
-    margin-top: 0;
-    margin-bottom: 6px;
-    padding: 24px 16px 12px 20px;
-    /* Comes down from the top edge, and goes back up to it. */
-    transform: translateY(-16px);
+    transform: translateY(-8px);
   }
 
-  .game-notification.in {
-    transform: translateY(0);
-  }
-
-  .game-notification.leaving {
-    transform: translateY(-16px);
-    margin-bottom: 0;
-  }
-
-  .game-notification-text {
-    font-size: 0.8em;
-    max-height: 30vh;
+  .game-notification-close {
+    opacity: 0.8;
   }
 }
 
 /*
  * A phone held sideways has the player's frame at the top left and the minimap at the top right,
- * and the frame is the wider of the two: the notifications are narrower there and a little right of
- * the middle, which is the middle of the room between them.
+ * and the frame is the wider of the two: the notifications are a little right of the middle, which
+ * is the middle of the room between them.
  */
 @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 450px) {
   #game-notifications {
-    width: min(300px, calc(100vw - 24px));
     left: calc(50% + 44px);
   }
 }
@@ -3651,7 +3648,7 @@ input[type=range]:disabled {
   opacity: 0.5;
 }
 
-#invitation-popup,
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup),
 #dungeon-size-popup {
   position: fixed;
   z-index: 1000;
@@ -3669,14 +3666,14 @@ input[type=range]:disabled {
   justify-content: flex-start;
 }
 
-#invitation-popup button,
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) button,
 #dungeon-size-popup button {
   border-radius: 5px;
   border: none;
   outline: none;
 }
 
-#invitation-popup h2,
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) h2,
 #dungeon-size-popup h2 {
   margin: 0;
   margin-bottom: 10px;
@@ -3688,7 +3685,7 @@ input[type=range]:disabled {
   letter-spacing: 0.5px;
 }
 
-#invitation-popup p,
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) p,
 #dungeon-size-popup p {
   margin: 10px 0;
   font-family: Comic Relief;
@@ -3700,7 +3697,7 @@ input[type=range]:disabled {
   line-height: 1.4;
 }
 
-#invitation-popup .button-container,
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) .button-container,
 #dungeon-size-popup .button-container {
   display: flex;
   flex-direction: row;
@@ -3726,7 +3723,7 @@ input[type=range]:disabled {
   border-color: #6b3d3d;
 }
 
-#accept-invitation {
+:is(#accept-invitation, #finder-accept, #battle-accept) {
   width: 100px;
   height: 32px;
   border: none;
@@ -3745,20 +3742,20 @@ input[type=range]:disabled {
   transition: all 0.2s ease;
 }
 
-#accept-invitation:hover {
+:is(#accept-invitation, #finder-accept, #battle-accept):hover {
   background: linear-gradient(180deg, #6aa06a 0%, #5a8f5a 100%);
   transform: translateY(-2px);
   -webkit-box-shadow: 0 6px 12px rgba(0, 0, 0, 0.5), inset 0 1px 2px rgba(255, 255, 255, 0.3);
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.5), inset 0 1px 2px rgba(255, 255, 255, 0.3);
 }
 
-#accept-invitation:active {
+:is(#accept-invitation, #finder-accept, #battle-accept):active {
   transform: translateY(0px);
   -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(0, 0, 0, 0.3);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
-#decline-invitation,
+:is(#decline-invitation, #finder-decline, #battle-decline),
 #decline-graveyard-revive {
   width: 100px;
   height: 32px;
@@ -3778,7 +3775,7 @@ input[type=range]:disabled {
   transition: all 0.2s ease;
 }
 
-#decline-invitation:hover,
+:is(#decline-invitation, #finder-decline, #battle-decline):hover,
 #decline-graveyard-revive:hover {
   background: linear-gradient(180deg, #b86565 0%, #a85555 100%);
   transform: translateY(-2px);
@@ -3786,7 +3783,7 @@ input[type=range]:disabled {
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.5), inset 0 1px 2px rgba(255, 255, 255, 0.3);
 }
 
-#decline-invitation:active,
+:is(#decline-invitation, #finder-decline, #battle-decline):active,
 #decline-graveyard-revive:active {
   transform: translateY(0px);
   -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -5603,27 +5600,6 @@ input[type=range]:disabled {
   user-select: none;
 }
 
-/* The member's subclass and role under the name, both on the frame's name plate. */
-.party-member-role {
-  padding: 0 10px 0 25px;
-  color: #fff1da;
-  font-family: "Comic Relief";
-  font-size: 9px;
-  line-height: 11px;
-  text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.45);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  user-select: none;
-}
-.party-member.has-role { justify-content: flex-start; }
-.party-member.has-role .party-member-bars { margin-top: auto; }
-.party-member.has-role .party-member-username {
-  padding-top: 4px;
-  font-size: 11px;
-  line-height: 11px;
-}
-
 .party-member-bars {
   display: flex;
   flex-direction: column;
@@ -5632,13 +5608,33 @@ input[type=range]:disabled {
 }
 
 .party-member-health-bar,
-.party-member-stamina-bar {
+.party-member-mana-bar {
   position: relative;
   width: 91px;
   height: 10px;
   margin-left: 6px;
   margin-bottom: 2px;
   overflow: hidden;
+}
+
+/* The numbers on the bars, only while the mouse is over the frame, as on the player's own (.uf-health-text). */
+.party-member-value {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: #fff1da;
+  font-family: "Comic Relief";
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.9), -1px -1px 0 rgba(0, 0, 0, 0.9), 1px -1px 0 rgba(0, 0, 0, 0.9), -1px 1px 0 rgba(0, 0, 0, 0.9);
+  user-select: none;
+}
+.party-member:hover .party-member-value {
+  display: flex;
 }
 
 .party-member-health-progress {
@@ -5665,12 +5661,12 @@ input[type=range]:disabled {
   pointer-events: none;
 }
 
-.party-member-stamina-progress {
+.party-member-mana-progress {
   height: 100%;
-  background: url("../img/ui/ui-party-stamina.png");
+  background: url("../img/ui/ui-party-mana.png");
   background-size: cover;
   width: 100%;
-  transform: scaleX(var(--stamina-scale, 1));
+  transform: scaleX(var(--mana-scale, 1));
   transform-origin: left;
   will-change: transform;
 }
@@ -5686,7 +5682,7 @@ input[type=range]:disabled {
 
 /* Offline party members: greyscale the bars (toggled via .party-offline). */
 .party-member.party-offline .party-member-health-progress,
-.party-member.party-offline .party-member-stamina-progress,
+.party-member.party-offline .party-member-mana-progress,
 .party-member.party-offline .party-member-health-absorb {
   filter: grayscale(1);
   opacity: 0.65;
@@ -5699,18 +5695,18 @@ input[type=range]:disabled {
   right: 25px;
   box-sizing: border-box;
   max-width: min(360px, calc(100vw - 40px));
-  padding: 26px 18px 14px 22px;
+  padding: 11px 10px 6px 13px;
   background: none;
-  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 24px 14px 10px 18px stretch;
-  -webkit-box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  border-image: url("../img/ui/ui-book.png") 24 14 10 18 fill / 12px 7px 5px 9px stretch;
+  -webkit-box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
   z-index: 100000000000;
   font-family: 'Comic Relief';
-  color: #FFF1DA;
-  font-size: 0.9em;
+  color: #2a1c10;
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.35;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+  line-height: 16px;
+  text-shadow: none;
 }
 
 .notification p {
@@ -6113,12 +6109,6 @@ body.mobile-landscape {
     right: auto;
     transform: translateX(-50%) scale(0.8);
     transform-origin: top center;
-    width: 290px;
-    height: 32px;
-  }
-
-  #castbar-text {
-    font-size: 11px;
   }
 
   #inventory {
@@ -6156,11 +6146,6 @@ body.mobile-landscape {
 
   .party-member-username {
     font-size: 0.7em;
-  }
-
-  /* (no room for a second line on a frame this small) */
-  .party-member-role {
-    display: none;
   }
 
   #server-time-container {
@@ -6218,10 +6203,9 @@ body.mobile-landscape {
   .notification {
     bottom: 8px;
     right: 8px;
-    padding: 24px 16px 12px 20px;
-    font-size: 12px;
-    transform: scale(0.75);
-    transform-origin: bottom right;
+    padding: 10px 9px 5px 12px;
+    font-size: 11.5px;
+    line-height: 15px;
   }
 
 }
@@ -7996,7 +7980,7 @@ body.tiny-landscape #stats-container {
     display: flex;
   }
 
-  #invitation-popup,
+  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup),
   #dungeon-size-popup {
     width: 340px;
     max-width: 90vw;
@@ -8005,13 +7989,13 @@ body.tiny-landscape #stats-container {
     background-size: 100% 100%;
   }
 
-  #invitation-popup h2,
+  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) h2,
   #dungeon-size-popup h2 {
     font-size: 1.1em;
     margin-bottom: 6px;
   }
 
-  #invitation-popup p,
+  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) p,
   #dungeon-size-popup p {
     font-size: 0.8em;
     margin: 6px 0;
@@ -8083,12 +8067,8 @@ body.tiny-landscape #stats-container {
     bottom: 90px !important;
     left: 50% !important;
     right: auto !important;
-    transform: translateX(-50%) !important;
+    transform: translateX(-50%) scale(0.75) !important;
     transform-origin: bottom center !important;
-  }
-
-  #castbar-text {
-    text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.45) !important;
   }
 
   /* a row under the player's frame and the chat button: the right edge now holds the minimap and the quest tracker (a
@@ -8126,21 +8106,8 @@ body.tiny-landscape #stats-container {
     text-align: left !important;
   }
 
-  .party-member.has-role .party-member-username {
-    font-size: 8px !important;
-    line-height: 8px;
-    padding-top: 4px !important;
-  }
-
-  .party-member-role {
-    display: block;
-    padding: 0 10px 0 18px;
-    font-size: 7px;
-    line-height: 8px;
-  }
-
   .party-member-health-bar,
-  .party-member-stamina-bar {
+  .party-member-mana-bar {
     width: 72px !important;
     height: 7px !important;
     margin-left: 5px !important;
@@ -8360,9 +8327,9 @@ body.tiny-landscape #stats-container {
 
   #stats-container,
   #health-bar-container,
-  #stamina-bar-container,
+  #mana-bar-container,
   #health-progress-bar,
-  #stamina-progress-bar {
+  #mana-progress-bar {
     display: none !important;
   }
 
@@ -8512,7 +8479,7 @@ body.tiny-landscape #stats-container {
 /* Brown panel under the name: health. Centred in the brown section, which
    spans x 64-176 of the 240px image: 100px wide with 6px either side. */
 .unit-frame .uf-health,
-.unit-frame .uf-stamina {
+.unit-frame .uf-mana {
   position: absolute;
   left: 29.17%;
   width: 41.67%;
@@ -8520,7 +8487,7 @@ body.tiny-landscape #stats-container {
 }
 .unit-frame .uf-health { top: 62%; }
 .unit-frame .uf-health-fill,
-.unit-frame .uf-stamina-fill {
+.unit-frame .uf-mana-fill {
   position: absolute;
   inset: 0;
   background-size: 100% 100%;
@@ -8544,7 +8511,7 @@ body.tiny-landscape #stats-container {
   box-shadow: 0 0 4px rgba(180, 220, 255, 0.7), inset -2px 0 0 rgba(210, 235, 255, 0.6);
 }
 .unit-frame .uf-health-text,
-.unit-frame .uf-stamina-text {
+.unit-frame .uf-mana-text {
   position: absolute;
   inset: 0;
   display: flex;
@@ -8563,25 +8530,29 @@ body.tiny-landscape #stats-container {
     0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
-/* Mana (stamina): players only, in a second row under health. */
-.unit-frame .uf-stamina { top: 64%; display: none; }
-.unit-frame .uf-stamina-fill {
+/* The numbers show only while the mouse is over the frame (js/core/events.ts); "Dead" always does. */
+.unit-frame:not(.hovered) .uf-mana-text,
+.unit-frame:not(.hovered, .is-dead) .uf-health-text { display: none; }
+
+/* Mana: players only, in a second row under health. */
+.unit-frame .uf-mana { top: 64%; display: none; }
+.unit-frame .uf-mana-fill {
   background-image: url("../img/ui/ui-mana-target.png");
-  transform: scaleX(var(--stamina-scale, 1));
+  transform: scaleX(var(--mana-scale, 1));
 }
 
 /* With mana showing, health moves up to make room for a second row. The level
    slot is part of the frame image, so the level stays put either way. */
-.unit-frame.has-mana .uf-stamina { display: block; }
+.unit-frame.has-mana .uf-mana { display: block; }
 .unit-frame.has-mana .uf-health { top: 52%; }
-.unit-frame.has-mana .uf-stamina { top: 65%; }
+.unit-frame.has-mana .uf-mana { top: 65%; }
 
 /* A subclass's resource: a third row in the brown panel, pips or a thin bar in the resource's own color. The bars over
    it move up a little to make room. */
 .unit-frame .uf-resource { display: none; }
 .unit-frame.has-mana.has-resource .uf-health { top: 50.5%; }
-.unit-frame.has-mana.has-resource .uf-stamina { top: 61.5%; }
-.unit-frame.has-resource :is(.uf-health-text, .uf-stamina-text) { font-size: calc(var(--tf-width) * 0.034); }
+.unit-frame.has-mana.has-resource .uf-mana { top: 61.5%; }
+.unit-frame.has-resource :is(.uf-health-text, .uf-mana-text) { font-size: calc(var(--tf-width) * 0.034); }
 .unit-frame.has-resource .uf-resource {
   position: absolute;
   top: 73.5%;
@@ -8644,7 +8615,7 @@ body.tiny-landscape #stats-container {
   /* (beside the chat while that is open, not under it) */
   body:has(#mobile-chat.open) #target-frame .uf-effects { left: calc(var(--mobile-chat-left) + 50px + min(320px, 44vw) - var(--tf-width) * 235 / 240); width: 208px; }
   /* The desktop outline and drop shadow are too heavy on the smaller frame's
-     text; use the same soft shadow as the other touch HUD text (#castbar-text). */
+     text; use the same soft shadow as the other touch HUD text. */
   .unit-frame .uf-name,
   .unit-frame .uf-level {
     text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.45);
@@ -8652,7 +8623,7 @@ body.tiny-landscape #stats-container {
   /* The bar numbers need more than that to read over the bars, but still
      lighter than desktop's full outline. */
   .unit-frame .uf-health-text,
-  .unit-frame .uf-stamina-text {
+  .unit-frame .uf-mana-text {
     text-shadow: 1px 1px 1px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.7);
   }
 }
@@ -8980,7 +8951,7 @@ body.tiny-landscape #stats-container {
 .buff-icon .buff-timer,
 .buff-icon .buff-stacks,
 .unit-frame .uf-health-text,
-.unit-frame .uf-stamina-text,
+.unit-frame .uf-mana-text,
 .unit-frame .uf-level {
   font-family: 'Alfa Slab One', sans-serif;
 }
@@ -9045,9 +9016,8 @@ body.tiny-landscape #stats-container {
 .quest-note {
   margin: 14px 0 2px;
   padding: 7px 10px;
-  border-left: 3px solid #a0522d;
   background: rgba(160, 82, 45, 0.1);
-  color: #7a2e1a;
+  color: #6e150c;
   font-size: 13px;
 }
 #quest-frame-left {
@@ -9085,7 +9055,7 @@ body.tiny-landscape #stats-container {
   align-items: center;
   gap: 10px;
   font-weight: 700;
-  color: #5a4318;
+  color: #3d2b12;
   margin-bottom: 6px;
   min-height: 16px;
 }
@@ -9167,7 +9137,7 @@ body.tiny-landscape #stats-container {
 }
 .quest-level {
   font-size: 12px;
-  color: #7a5c2e;
+  color: #3d2b12;
   margin-bottom: 8px;
 }
 .quest-text {
@@ -9227,7 +9197,7 @@ body.tiny-landscape #stats-container {
 }
 .quest-rewards-title {
   font-weight: 700;
-  color: #5a4318;
+  color: #3d2b12;
   margin-bottom: 4px;
 }
 .quest-buttons {
@@ -9364,7 +9334,7 @@ body.tiny-landscape #stats-container {
   right: 32px;
   font-size: 12px;
   font-weight: 700;
-  color: #7a5c2e;
+  color: #3d2b12;
 }
 #quest-log-pages {
   position: absolute;
@@ -9409,7 +9379,7 @@ body.tiny-landscape #stats-container {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.6px;
-  color: #6b4f22;
+  color: #3d2b12;
   text-align: left;
 }
 .ql-zone:first-child {
@@ -9438,7 +9408,7 @@ body.tiny-landscape #stats-container {
 }
 .ql-zone-count {
   font-size: 11px;
-  color: #8b7030;
+  color: #3d2b12;
 }
 .ql-row {
   display: flex;
@@ -9496,7 +9466,7 @@ body.tiny-landscape #stats-container {
 .ql-level {
   flex: 0 0 auto;
   min-width: 14px;
-  color: #8b7030;
+  color: #3d2b12;
   font-size: 12px;
   font-weight: 700;
   text-align: right;
@@ -9517,7 +9487,7 @@ body.tiny-landscape #stats-container {
   flex: 0 0 auto;
   font-size: 11px;
   font-weight: 700;
-  color: #9a7c48;
+  color: #3d2b12;
 }
 /* The gold question mark of a quest ready to hand in: at 16 px, pixelated, its thin outline dropped out and it melted
    into the light row, so it is larger, scaled smoothly and rimmed dark. */
@@ -9541,7 +9511,7 @@ body.tiny-landscape #stats-container {
 }
 .ql-empty-text {
   font-size: 12px;
-  color: #7a5c2e;
+  color: #3d2b12;
   line-height: 1.4;
 }
 
@@ -9551,7 +9521,7 @@ body.tiny-landscape #stats-container {
   max-width: 220px;
   text-align: center;
   font-size: 13px;
-  color: #7a5c2e;
+  color: #3d2b12;
 }
 .ql-scroll {
   flex: 1 1 auto;
@@ -9568,7 +9538,7 @@ body.tiny-landscape #stats-container {
 }
 .ql-meta {
   font-size: 12px;
-  color: #7a5c2e;
+  color: #3d2b12;
   margin: 2px 0 8px;
 }
 /* "Ready to turn in" on the right page: a flat strip in the book's own gold and ink, with the same rimmed question
@@ -9608,7 +9578,7 @@ body.tiny-landscape #stats-container {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.8px;
-  color: #6b4f22;
+  color: #3d2b12;
 }
 .ql-heading::after {
   content: "";
@@ -9653,16 +9623,16 @@ body.tiny-landscape #stats-container {
   min-width: 0;
 }
 .ql-objective.done .ql-objective-label {
-  color: #8b7030;
+  color: #3d2b12;
 }
 .ql-objective-count {
   flex: 0 0 auto;
   font-size: 12px;
   font-weight: 700;
-  color: #5a4318;
+  color: #3d2b12;
 }
 .ql-objective.done .ql-objective-count {
-  color: #8b7030;
+  color: #3d2b12;
 }
 .ql-bar {
   height: 5px;
@@ -9683,7 +9653,7 @@ body.tiny-landscape #stats-container {
 }
 .ql-reward-note {
   font-size: 12px;
-  color: #5a4318;
+  color: #3d2b12;
   margin: 4px 0 0;
 }
 .ql-payout {
@@ -9692,30 +9662,33 @@ body.tiny-landscape #stats-container {
   gap: 12px;
   margin: 6px 0 4px;
   font-weight: 700;
-  color: #5a4318;
+  color: #3d2b12;
 }
 .ql-buttons {
   flex: 0 0 auto;
   margin-top: 6px;
 }
 
-/* Tracked quests (js/core/quest.ts renderTracker), under the minimap: no box behind it, only outlined text over the
-   world, a header that folds the list, gold quest names and what is left of each quest. */
+/* Tracked quests (js/core/quest.ts renderTracker), under the minimap: outlined text on a faint dark ground, so that it
+   reads over sand and snow, which fades to nothing under the last line, a header that folds the list, gold quest names and what is left of each quest. */
 #quest-tracker {
   position: fixed;
   top: 310px;
   right: calc(25px + var(--staff-bar) / var(--ui-scale, 1));
   z-index: 1001;
-  width: 230px;
+  width: 244px;
   max-height: calc(100vh - 280px);
   overflow-y: auto;
   overflow-x: hidden;
   display: none;
-  padding: 0 2px 4px 0;
+  box-sizing: border-box;
+  padding: 6px 8px 40px;
+  background: linear-gradient(to top, transparent 0, rgba(0, 0, 0, 0.03) 10px, rgba(0, 0, 0, 0.1) 24px, rgba(0, 0, 0, 0.17) 38px, rgba(0, 0, 0, 0.2) 48px);
   color: #f4ead6;
   font-family: 'Comic Relief', sans-serif;
   font-size: 12px;
-  text-shadow: 0 0 2px #000, 0 0 1px #000;
+  /* (a dark edge all round, as the names over heads have: the ground behind is only faint) */
+  text-shadow: 1px 0 rgba(0, 0, 0, 0.75), -1px 0 rgba(0, 0, 0, 0.75), 0 1px rgba(0, 0, 0, 0.75), 0 -1px rgba(0, 0, 0, 0.75), 0 0 2px #000;
 }
 #quest-tracker button {
   font-family: inherit;
@@ -9746,7 +9719,7 @@ body.tiny-landscape #stats-container {
   flex: 1 1 auto;
 }
 #quest-tracker .qt-head-count {
-  color: rgba(255, 241, 218, 0.75);
+  color: rgba(255, 241, 218, 0.9);
   font-size: 11px;
   font-weight: 600;
 }
@@ -10649,7 +10622,7 @@ body.tiny-landscape #stats-container {
 }
 
 /* Achievements (key Y, js/core/achievements.ts): a book panel like the quest log, one row per achievement. */
-#achievements-container {
+:is(#achievements-container, #finder-container, #battle-container) {
   width: 404px;
   height: 388px;
   top: 100px;
@@ -10657,7 +10630,7 @@ body.tiny-landscape #stats-container {
   flex-direction: column;
   box-sizing: border-box;
 }
-#achievements-title {
+:is(#achievements-title, #finder-title, #battle-title) {
   flex: 0 0 auto;
   text-align: center;
   font-family: 'Comic Relief', sans-serif;
@@ -10737,19 +10710,19 @@ body.tiny-landscape #stats-container {
   color: #3d2b12;
 }
 .achievement-description {
-  color: #5a4318;
+  color: #3d2b12;
 }
 .achievement-earned {
   color: #2f6b2f;
   font-weight: 700;
 }
 .achievement-reward {
-  color: #7a5c2e;
+  color: #3d2b12;
   font-size: 12px;
 }
 .achievements-empty {
   text-align: center;
-  color: #7a5c2e;
+  color: #3d2b12;
   margin-top: 20px;
 }
 
@@ -10801,7 +10774,7 @@ body.tiny-landscape #stats-container {
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 1px;
-  color: #7a5c2e;
+  color: #3d2b12;
 }
 .achievement-popup-name {
   font-size: 17px;
@@ -10813,13 +10786,13 @@ body.tiny-landscape #stats-container {
 }
 .achievement-popup-reward {
   font-size: 12px;
-  color: #5a4318;
+  color: #3d2b12;
   margin-top: 2px;
 }
 
 /* On a touch screen the window stands where the other book panels do (see the rules for #collectables-container). */
 @media (hover: none) and (pointer: coarse) {
-  #achievements-container {
+  :is(#achievements-container, #finder-container, #battle-container) {
     position: fixed !important;
     top: calc((20px + min(env(safe-area-inset-top, 0px), 12px)) / var(--pz, 1)) !important;
     right: calc((20px + min(env(safe-area-inset-right, 0px), 12px) + var(--staff-bar)) / var(--pz, 1)) !important;
@@ -10831,7 +10804,7 @@ body.tiny-landscape #stats-container {
     visibility: hidden !important;
     z-index: 9500 !important;
   }
-  #achievements-container.open {
+  :is(#achievements-container, #finder-container, #battle-container).open {
     opacity: 1 !important;
     visibility: visible !important;
     pointer-events: auto !important;
@@ -11053,7 +11026,8 @@ body.tiny-landscape #stats-container {
   font-size: clamp(16px, 2vw, 26px);
   color: #ffb27a;
   text-align: center;
-  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.85), 0 0 2px rgba(0, 0, 0, 0.9);
+  /* a dark edge all round: it is read on snow as well as on dark ground */
+  text-shadow: 2px 0 0 #1c1208, -2px 0 0 #1c1208, 0 2px 0 #1c1208, 0 -2px 0 #1c1208, 1px 1px 0 #1c1208, -1px 1px 0 #1c1208, 1px -1px 0 #1c1208, -1px -1px 0 #1c1208, 0 3px 5px rgba(0, 0, 0, 0.7);
   opacity: 0;
   transition: opacity 0.2s ease;
 }
@@ -11149,7 +11123,7 @@ body.tiny-landscape #stats-container {
   text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -11162,31 +11136,31 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.25);
 }
 
-#professions-window .profession-list::-webkit-scrollbar,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list::-webkit-scrollbar {
+:is(#professions-window, #finder-container, #battle-container) .profession-list::-webkit-scrollbar,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar {
   width: 4px;
   height: 4px;
 }
 
-#professions-window .profession-list::-webkit-scrollbar-track,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list::-webkit-scrollbar-track {
+:is(#professions-window, #finder-container, #battle-container) .profession-list::-webkit-scrollbar-track,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar-track {
   background: rgba(101, 59, 29, 0.35);
   border-radius: 4px;
 }
 
-#professions-window .profession-list::-webkit-scrollbar-thumb,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list::-webkit-scrollbar-thumb {
+:is(#professions-window, #finder-container, #battle-container) .profession-list::-webkit-scrollbar-thumb,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #ffab25 0%, #e08900 100%);
   border-radius: 4px;
   border: 1px solid #b87100;
 }
 
-#professions-window .profession-list::-webkit-scrollbar-thumb:hover,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-list::-webkit-scrollbar-thumb:hover {
+:is(#professions-window, #finder-container, #battle-container) .profession-list::-webkit-scrollbar-thumb:hover,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, #ffc25e 0%, #ffab25 100%);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-row {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-row {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -11197,13 +11171,13 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.3);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-head {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-head {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name {
   flex: 1;
   min-width: 0;
   font-size: 13px;
@@ -11214,7 +11188,7 @@ body.tiny-landscape #stats-container {
   text-overflow: ellipsis;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-amount {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-amount {
   flex: none;
   width: 44px;
   height: 22px;
@@ -11227,12 +11201,12 @@ body.tiny-landscape #stats-container {
   color: #FFF1DA;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-make:disabled {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-make:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-materials {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-materials {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
@@ -11241,17 +11215,17 @@ body.tiny-landscape #stats-container {
 }
 
 /* Fewer held than the recipe needs. */
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-material.short {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-material.short {
   color: #ff6b6b;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-none {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-none {
   margin: auto;
   font-size: 13px;
   opacity: 0.8;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button {
   flex: none;
   min-width: 62px;
   height: 24px;
@@ -11269,38 +11243,38 @@ body.tiny-landscape #stats-container {
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button:hover:not(:disabled) {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button:hover:not(:disabled) {
   filter: brightness(1.1);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button:disabled {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.danger {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.danger {
   border-color: #7a3838;
   background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.small {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.small {
   border-color: rgba(255, 241, 218, 0.35);
   background: rgba(0, 0, 0, 0.35);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .button-container {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .button-container {
   display: flex;
   justify-content: center;
   gap: 10px;
 }
 
 /* What a recipe still teaches the player. */
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name.craft-orange { color: #ff9a4d; }
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name.craft-yellow { color: #ffe94d; }
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name.craft-green { color: #62cf5c; }
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-name.craft-gray { color: #b0a99c; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-orange { color: #ff9a4d; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-yellow { color: #ffe94d; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-green { color: #62cf5c; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-gray { color: #b0a99c; }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-group {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-group {
   flex: none;
   padding: 4px 2px 0;
   font-size: 12px;
@@ -11308,44 +11282,44 @@ body.tiny-landscape #stats-container {
   opacity: 0.85;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-where,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-progress,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-price {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-where,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-progress,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-price {
   flex: none;
   font-size: 12px;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-about {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-about {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-words {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-words {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-words .craft-name {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-words .craft-name {
   flex: none;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-note {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-note {
   margin: 0;
   font-size: 12px;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-question {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-question {
   margin: 0;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
   font-size: 13px;
   text-align: center;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-bar {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-bar {
   position: relative;
   height: 18px;
   overflow: hidden;
@@ -11357,19 +11331,19 @@ body.tiny-landscape #stats-container {
   text-align: center;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-bar > span {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-bar > span {
   position: relative;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.9);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) .profession-fill {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-fill {
   position: absolute;
   inset: 0 auto 0 0;
   background: linear-gradient(180deg, #62b858 0%, #3f8a39 100%);
 }
 
 /* What training asks for: green when the player has it, red when not. */
-:is(#professions-window, #trainer-window) .profession-needs {
+:is(#professions-window, #trainer-window, #finder-container, #battle-container) .profession-needs {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
@@ -11377,11 +11351,11 @@ body.tiny-landscape #stats-container {
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#professions-window, #trainer-window) .profession-need {
+:is(#professions-window, #trainer-window, #finder-container, #battle-container) .profession-need {
   color: #ff9d9d;
 }
 
-:is(#professions-window, #trainer-window) .profession-need.met {
+:is(#professions-window, #trainer-window, #finder-container, #battle-container) .profession-need.met {
   color: #a9e89f;
 }
 
@@ -11406,13 +11380,13 @@ body.tiny-landscape #stats-container {
 }
 
 /* A recipe: how what it makes looks, beside its name and materials. */
-:is(#craft-window, #professions-window) .craft-recipe {
+:is(#craft-window, #professions-window, #finder-container, #battle-container) .craft-recipe {
   flex-direction: row;
   align-items: center;
   gap: 8px;
 }
 
-:is(#craft-window, #professions-window) .craft-body {
+:is(#craft-window, #professions-window, #finder-container, #battle-container) .craft-body {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -11425,7 +11399,7 @@ body.tiny-landscape #stats-container {
   width: 680px;
 }
 
-#professions-window .profession-pages {
+:is(#professions-window, #finder-container, #battle-container) .profession-pages {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
   gap: 12px;
@@ -11433,7 +11407,7 @@ body.tiny-landscape #stats-container {
   max-height: 62vh;
 }
 
-#professions-window .profession-list {
+:is(#professions-window, #finder-container, #battle-container) .profession-list {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -11446,7 +11420,7 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.25);
 }
 
-#professions-window .profession-detail {
+:is(#professions-window, #finder-container, #battle-container) .profession-detail {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -11454,14 +11428,14 @@ body.tiny-landscape #stats-container {
   min-height: 0;
 }
 
-#professions-window .profession-detail .craft-list {
+:is(#professions-window, #finder-container, #battle-container) .profession-detail .craft-list {
   flex: 1;
   height: auto;
   min-height: 90px;
   max-height: none;
 }
 
-#professions-window .profession-group {
+:is(#professions-window, #finder-container, #battle-container) .profession-group {
   flex: none;
   display: flex;
   justify-content: space-between;
@@ -11472,11 +11446,11 @@ body.tiny-landscape #stats-container {
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-#professions-window .profession-list > * ~ .profession-group {
+:is(#professions-window, #finder-container, #battle-container) .profession-list > * ~ .profession-group {
   margin-top: 6px;
 }
 
-#professions-window .profession-pick {
+:is(#professions-window, #finder-container, #battle-container) .profession-pick {
   flex: none;
   display: flex;
   align-items: center;
@@ -11492,16 +11466,16 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.3);
 }
 
-#professions-window .profession-pick:hover {
+:is(#professions-window, #finder-container, #battle-container) .profession-pick:hover {
   background: rgba(0, 0, 0, 0.45);
 }
 
-#professions-window .profession-pick[aria-pressed="true"] {
+:is(#professions-window, #finder-container, #battle-container) .profession-pick[aria-pressed="true"] {
   border-color: #ffd98a;
   background: rgba(0, 0, 0, 0.5);
 }
 
-#professions-window .profession-free {
+:is(#professions-window, #finder-container, #battle-container) .profession-free {
   flex: none;
   padding: 7px 8px;
   font-size: 12px;
@@ -11510,7 +11484,7 @@ body.tiny-landscape #stats-container {
   opacity: 0.8;
 }
 
-#professions-window .profession-about {
+:is(#professions-window, #finder-container, #battle-container) .profession-about {
   flex: none;
   gap: 8px;
   padding: 10px;
@@ -11519,20 +11493,20 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.42);
 }
 
-#professions-window .profession-title {
+:is(#professions-window, #finder-container, #battle-container) .profession-title {
   font-size: 17px;
   font-weight: 600;
   line-height: 1.2;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-#professions-window .profession-rank {
+:is(#professions-window, #finder-container, #battle-container) .profession-rank {
   color: #ffd98a;
   font-size: 13px;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-#professions-window .profession-next {
+:is(#professions-window, #finder-container, #battle-container) .profession-next {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
@@ -11540,12 +11514,12 @@ body.tiny-landscape #stats-container {
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-#professions-window .profession-ready {
+:is(#professions-window, #finder-container, #battle-container) .profession-ready {
   color: #a9e89f;
 }
 
 /* What is done anywhere: a button each. */
-#professions-window .profession-starts {
+:is(#professions-window, #finder-container, #battle-container) .profession-starts {
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -11695,7 +11669,7 @@ body.tiny-landscape #stats-container {
   #start-game-button,
   .pause-button,
   .guild-button,
-  #accept-invitation,
+  :is(#accept-invitation, #finder-accept, #battle-accept),
   #confirm-graveyard-revive,
   #release-spirit,
   #confirm-revive,
@@ -11711,7 +11685,7 @@ body.tiny-landscape #stats-container {
   #auction-window .auction-button[aria-pressed="true"],
   #auction-window .auction-button.auction-go,
   #mail-window .mail-button.primary,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
 ) {
   background: #e08900;
   border: 1px solid #b87100;
@@ -11727,7 +11701,7 @@ body.tiny-landscape #stats-container {
   #start-game-button,
   .pause-button,
   .guild-button,
-  #accept-invitation,
+  :is(#accept-invitation, #finder-accept, #battle-accept),
   #confirm-graveyard-revive,
   #release-spirit,
   #confirm-revive,
@@ -11743,7 +11717,7 @@ body.tiny-landscape #stats-container {
   #auction-window .auction-button[aria-pressed="true"],
   #auction-window .auction-button.auction-go,
   #mail-window .mail-button.primary,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
 ):hover:not(:disabled) {
   background: #ef9a12;
   -webkit-box-shadow: none;
@@ -11754,7 +11728,7 @@ body.tiny-landscape #stats-container {
   #start-game-button,
   .pause-button,
   .guild-button,
-  #accept-invitation,
+  :is(#accept-invitation, #finder-accept, #battle-accept),
   #confirm-graveyard-revive,
   #release-spirit,
   #confirm-revive,
@@ -11770,7 +11744,7 @@ body.tiny-landscape #stats-container {
   #auction-window .auction-button[aria-pressed="true"],
   #auction-window .auction-button.auction-go,
   #mail-window .mail-button.primary,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
 ):active:not(:disabled) {
   background: #c97b00;
   -webkit-box-shadow: none;
@@ -11781,7 +11755,7 @@ body.tiny-landscape #stats-container {
 :is(
   .pause-button.pause-button-danger,
   #guild-leave-button,
-  #decline-invitation,
+  :is(#decline-invitation, #finder-decline, #battle-decline),
   #decline-graveyard-revive,
   #cancel-delete-item,
   #cancel-guild-leader,
@@ -11795,7 +11769,7 @@ body.tiny-landscape #stats-container {
   #subclass-window .talent-tree:not([aria-pressed="true"]),
   #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
   #mail-window .mail-button:not(.primary),
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.danger
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.danger
 ) {
   background: transparent;
   border: 1px solid rgba(139, 112, 48, 0.75);
@@ -11810,7 +11784,7 @@ body.tiny-landscape #stats-container {
 :is(
   .pause-button.pause-button-danger,
   #guild-leave-button,
-  #decline-invitation,
+  :is(#decline-invitation, #finder-decline, #battle-decline),
   #decline-graveyard-revive,
   #cancel-delete-item,
   #cancel-guild-leader,
@@ -11824,7 +11798,7 @@ body.tiny-landscape #stats-container {
   #subclass-window .talent-tree:not([aria-pressed="true"]),
   #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
   #mail-window .mail-button:not(.primary),
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.danger
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.danger
 ):hover:not(:disabled) {
   background: rgba(139, 112, 48, 0.15);
   -webkit-box-shadow: none;
@@ -11834,7 +11808,7 @@ body.tiny-landscape #stats-container {
 :is(
   .pause-button.pause-button-danger,
   #guild-leave-button,
-  #decline-invitation,
+  :is(#decline-invitation, #finder-decline, #battle-decline),
   #decline-graveyard-revive,
   #cancel-delete-item,
   #cancel-guild-leader,
@@ -11848,7 +11822,7 @@ body.tiny-landscape #stats-container {
   #subclass-window .talent-tree:not([aria-pressed="true"]),
   #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
   #mail-window .mail-button:not(.primary),
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button.danger
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.danger
 ):active:not(:disabled) {
   background: rgba(139, 112, 48, 0.25);
   -webkit-box-shadow: none;
@@ -11861,8 +11835,8 @@ body.tiny-landscape #stats-container {
   .pause-button,
   .guild-button,
   #guild-leave-button,
-  #accept-invitation,
-  #decline-invitation,
+  :is(#accept-invitation, #finder-accept, #battle-accept),
+  :is(#decline-invitation, #finder-decline, #battle-decline),
   #confirm-graveyard-revive,
   #decline-graveyard-revive,
   #release-spirit,
@@ -11885,7 +11859,7 @@ body.tiny-landscape #stats-container {
   #subclass-window .talent-tree,
   #auction-window .auction-button,
   #mail-window .mail-button,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
 ):focus-visible {
   outline: 2px solid #8a5a0c;
   outline-offset: 2px;
@@ -11898,7 +11872,7 @@ body.tiny-landscape #stats-container {
   #mail-window .mail-button,
   #report-send,
   #trade-accept,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
 ):disabled {
   opacity: 0.45;
   cursor: default;
@@ -11913,7 +11887,7 @@ body.tiny-landscape #stats-container {
 /* Popup titles and messages in the quest window's ink (#quest-frame-title, .quest-text): dark on the parchment, with
    no shadow behind them. */
 :is(
-  #invitation-popup,
+  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup),
   #dungeon-size-popup,
   #report-popup,
   #trade-window,
@@ -11935,7 +11909,7 @@ body.tiny-landscape #stats-container {
   text-shadow: none;
 }
 :is(
-  #invitation-popup,
+  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup),
   #dungeon-size-popup,
   #death-popup,
   #revive-popup,
@@ -12095,7 +12069,7 @@ body.tiny-landscape #stats-container {
   margin: 4px 0 6px;
   padding: 0 0 4px;
   border-bottom: 1px solid rgba(139, 112, 48, 0.45);
-  color: #6b4f22;
+  color: #3d2b12;
   font-size: 11px;
   letter-spacing: 0.8px;
   text-shadow: none;
@@ -12134,7 +12108,7 @@ body.tiny-landscape #stats-container {
   background: transparent;
   border-style: dashed;
   border-color: rgba(139, 112, 48, 0.6);
-  color: #8b7030;
+  color: #3d2b12;
 }
 #options-menu #options-hotkeys-footer {
   padding-top: 14px;
@@ -12194,7 +12168,7 @@ body.tiny-landscape #stats-container {
   position: static;
   font-size: 12px;
   line-height: 1.2;
-  color: #5a4220;
+  color: #3d2b12;
   text-shadow: none;
 }
 
@@ -12230,7 +12204,7 @@ body.tiny-landscape #stats-container {
   border: 0;
   border-radius: 0;
   background: none;
-  color: #7a4a00;
+  color: #3d2b12;
   cursor: pointer;
   font-family: 'Comic Relief', sans-serif;
   font-size: 11px;
@@ -12342,7 +12316,7 @@ body.tiny-landscape #stats-container {
 #guild-container .guild-member-rank,
 #guild-container .guild-member-note {
   font-size: 12px;
-  color: #5a4220;
+  color: #3d2b12;
   opacity: 1;
   text-shadow: none;
 }
@@ -12531,7 +12505,7 @@ body.tiny-landscape #stats-container {
 }
 #guild-container #guild-member-panel-rank {
   margin: -4px 0 12px;
-  color: #5a4220;
+  color: #3d2b12;
   font-size: 12px;
   opacity: 1;
 }
@@ -12637,7 +12611,7 @@ body.tiny-landscape #stats-container {
    its ink text, and its foot (.quest-buttons), right-aligned under a full-width line, the way out first and the main
    action last. The padding is a share of the popup's width, so the text stays on the inner page at any size, and the paper
    stretches downwards when a popup holds more than it has room for. ---------- */
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup {
   box-sizing: border-box;
   --popup-width: min(494px, 92vw);
@@ -12657,7 +12631,7 @@ body.tiny-landscape #stats-container {
   font-family: 'Comic Relief', sans-serif;
   font-size: 14px;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup h2 {
   margin: 0 0 10px;
   padding: 0 20px;
@@ -12669,7 +12643,7 @@ body.tiny-landscape #stats-container {
   text-align: center;
   text-shadow: none;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup h2::after {
   content: "";
   display: block;
@@ -12680,7 +12654,7 @@ body.tiny-landscape #stats-container {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup p {
   margin: 0 0 12px;
   font-family: 'Comic Relief', sans-serif;
@@ -12700,13 +12674,13 @@ body.tiny-landscape #stats-container {
 /* "Type delete below to confirm": a quiet line in the windows' soft ink, no box. */
 #delete-item-popup.popup p.delete-item-note {
   margin: 0 0 6px;
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 13px;
 }
 #delete-item-popup.popup p.delete-item-note strong {
   color: #3d2b12;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container {
   position: relative;
   display: flex;
@@ -12717,7 +12691,7 @@ body.tiny-landscape #stats-container {
   margin-top: 4px;
   padding-top: 14px;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container::before {
   content: "";
   position: absolute;
@@ -12728,7 +12702,7 @@ body.tiny-landscape #stats-container {
   background: rgba(139, 112, 48, 0.55);
   pointer-events: none;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container button {
   width: auto;
   min-width: 104px;
@@ -12743,9 +12717,50 @@ body.tiny-landscape #stats-container {
   white-space: nowrap;
 }
 /* The way out sits first, as Decline does in the quest window. */
-:is(#decline-invitation, #decline-graveyard-revive, #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel),
+:is(:is(#decline-invitation, #finder-decline, #battle-decline), #decline-graveyard-revive, #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel),
 #dungeon-size-popup .button-container button:last-child {
   order: -1;
+}
+/* The difficulties of a dungeon and its group sizes, each a row of its own over Cancel, as large as the popup's other
+   buttons; under the difficulties, why one is locked. */
+#dungeon-size-popup.popup :is(.dungeon-modes, .dungeon-sizes) {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+#dungeon-size-popup.popup .dungeon-modes-locked {
+  margin: -4px 0 12px;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: center;
+}
+#dungeon-size-popup.popup :is(.dungeon-mode, .dungeon-sizes button) {
+  width: auto;
+  min-width: 88px;
+  height: 32px;
+  margin: 0;
+  padding: 0 12px;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: normal;
+  white-space: nowrap;
+}
+#dungeon-size-popup.popup .dungeon-mode:disabled {
+  background: #e0b79a;
+  border-color: #b87100;
+  color: #6b5232;
+  cursor: default;
+  filter: none;
+  opacity: 0.8;
+}
+#dungeon-size-popup.popup .dungeon-mode[aria-pressed="false"]:not(:disabled) {
+  background: #e0b79a;
+  border-color: #b87100;
+  color: #3d2b12;
 }
 /* The delete popup's "delete" box and the report's details: the page's text boxes (the guild window's). */
 :is(#delete-item-popup, #report-popup).popup :is(input, textarea) {
@@ -12817,36 +12832,36 @@ body.tiny-landscape #stats-container {
 /* On the torn paper's brown the quest book's olive gold (#8b7030) turns muddy: the lines and the outlined button are in
    the ink instead, and the way out is the guild window's light button (the bottom plate's cream inside the frame's
    dark gold); the buttons sit centered on the paper. */
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container {
   justify-content: center;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container::before {
   background: rgba(42, 28, 16, 0.3);
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup h2::after {
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%233d2b12' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%232a1c10' fill-opacity='0.35'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
-  #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(#decline-invitation, #decline-graveyard-revive,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(:is(#decline-invitation, #finder-decline, #battle-decline), #decline-graveyard-revive,
   #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel),
 #dungeon-size-popup.popup .button-container button:last-child {
   background: #e0b79a;
   border: 1px solid #b87100;
   color: #3d2b12;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
-  #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(#decline-invitation, #decline-graveyard-revive,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(:is(#decline-invitation, #finder-decline, #battle-decline), #decline-graveyard-revive,
   #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel):hover,
 #dungeon-size-popup.popup .button-container button:last-child:hover {
   background: #ead0b8;
 }
-:is(#invitation-popup, #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
-  #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(#decline-invitation, #decline-graveyard-revive,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+  #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(:is(#decline-invitation, #finder-decline, #battle-decline), #decline-graveyard-revive,
   #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel):active,
 #dungeon-size-popup.popup .button-container button:last-child:active {
   background: #d3a688;
@@ -12942,7 +12957,7 @@ body.tiny-landscape #stats-container {
   margin: 0 0 4px;
   padding: 0 0 4px;
   border-bottom: 1px solid rgba(139, 112, 48, 0.55);
-  color: #5a4220;
+  color: #3d2b12;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.8px;
@@ -12984,7 +12999,7 @@ body.tiny-landscape #stats-container {
 }
 /* An offline friend reads softer than one who is online. */
 #friends-list-container .friend-item:has(.friend-status.offline) .friend-name {
-  color: #6b5232;
+  color: #3d2b12;
   font-weight: 400;
 }
 #friends-list-container .friend-item .friend-status {
@@ -12992,7 +13007,7 @@ body.tiny-landscape #stats-container {
   height: 20px;
 }
 #friends-list-container .ignored-item .ignored-name {
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 13px;
   font-weight: 400;
   opacity: 1;
@@ -13007,7 +13022,7 @@ body.tiny-landscape #stats-container {
   border: 0;
   border-radius: 3px;
   background: none;
-  color: #7a4a00;
+  color: #3d2b12;
   /* The game's font draws the x small: this one mark is in a plain font. */
   font-family: Arial, sans-serif;
   font-size: 18px;
@@ -13029,7 +13044,7 @@ body.tiny-landscape #stats-container {
 /* With no friends yet: how to add one, in the quest window's soft italic. */
 #friends-empty {
   padding: 8px 6px;
-  color: #5a4220;
+  color: #3d2b12;
   font-size: 13px;
   font-style: italic;
   line-height: 1.45;
@@ -13118,7 +13133,7 @@ body.tiny-landscape #stats-container {
   margin: 0 0 6px;
   padding: 0 0 3px;
   border-bottom: 1px solid rgba(139, 112, 48, 0.55);
-  color: #5a4220;
+  color: #3d2b12;
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.7px;
@@ -13269,7 +13284,7 @@ body.tiny-landscape #stats-container {
   right: 20px;
 }
 /* A frame drawn as a 22 px border (border-image): the X is placed from inside that border already. */
-:is(#quest-log-container, #quest-frame-container, #friends-list-container, #inventory, #spell-book-container, #collectables-container, #professions-window, #subclass-window, #achievements-container, #network-container) > .panel-close:not(#_),
+:is(#quest-log-container, #quest-frame-container, #friends-list-container, #inventory, #spell-book-container, #collectables-container, #professions-window, #subclass-window, :is(#achievements-container, #finder-container, #battle-container), #network-container) > .panel-close:not(#_),
 :is(#pause-menu, #options-menu) .pause-header .menu-close-button:not(#_) {
   top: 4px;
   right: 2px;
@@ -13376,7 +13391,7 @@ body.tiny-landscape #stats-container {
 }
 /* How many there are: the quest log's count. */
 :is(#spell-book-container, #collectables-container) .book-count {
-  color: #7a5c2e;
+  color: #3d2b12;
   font-size: 12px;
   font-weight: 700;
 }
@@ -13506,7 +13521,7 @@ body.tiny-landscape #stats-container {
 }
 :is(#spell-book-container, #collectables-container) .book-entry-detail {
   overflow: hidden;
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 11px;
   text-overflow: ellipsis;
 }
@@ -13515,7 +13530,7 @@ body.tiny-landscape #stats-container {
   display: none;
   flex: 1 1 auto;
   padding-top: 70px;
-  color: #5a4220;
+  color: #3d2b12;
   font-size: 13px;
   font-style: italic;
   text-align: center;
@@ -13538,7 +13553,7 @@ body.tiny-landscape #stats-container {
 }
 :is(#spell-book-container, #collectables-container) .book-page {
   flex: 1 1 0;
-  color: #7a5c2e;
+  color: #3d2b12;
   font-size: 11px;
   font-weight: 700;
   text-align: center;
@@ -13550,7 +13565,7 @@ body.tiny-landscape #stats-container {
   border: 0;
   border-radius: 3px;
   background: none;
-  color: #5a4220;
+  color: #3d2b12;
   cursor: pointer;
   font-family: 'Comic Relief', sans-serif;
   font-size: 12px;
@@ -13621,13 +13636,13 @@ body.tiny-landscape #stats-container {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
-#professions-window .profession-pages {
+:is(#professions-window, #finder-container, #battle-container) .profession-pages {
   grid-template-columns: 210px minmax(0, 1fr);
   gap: 0;
   height: 420px;
 }
 /* Left page: the professions, the spine on its right edge (as #quest-log-left). */
-#professions-window .profession-list {
+:is(#professions-window, #finder-container, #battle-container) .profession-list {
   gap: 2px;
   padding: 0 12px 0 2px;
   border: 0;
@@ -13637,28 +13652,28 @@ body.tiny-landscape #stats-container {
   -webkit-box-shadow: 1px 0 0 rgba(255, 241, 218, 0.35);
   box-shadow: 1px 0 0 rgba(255, 241, 218, 0.35);
 }
-#professions-window .profession-detail {
+:is(#professions-window, #finder-container, #battle-container) .profession-detail {
   gap: 10px;
   padding: 0 4px 0 16px;
 }
 /* Headings: small capitals over a hairline, the count on the right. */
-#professions-window .profession-group {
+:is(#professions-window, #finder-container, #battle-container) .profession-group {
   padding: 0 2px 3px;
   border-bottom: 1px solid rgba(139, 112, 48, 0.35);
-  color: #7a5c2e;
+  color: #3d2b12;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.8px;
   text-transform: uppercase;
   text-shadow: none;
 }
-#professions-window .profession-list > * ~ .profession-group {
+:is(#professions-window, #finder-container, #battle-container) .profession-list > * ~ .profession-group {
   margin-top: 10px;
 }
-#professions-window .profession-list > .profession-group {
+:is(#professions-window, #finder-container, #battle-container) .profession-list > .profession-group {
   margin-bottom: 4px;
 }
-#professions-window .profession-pick {
+:is(#professions-window, #finder-container, #battle-container) .profession-pick {
   min-height: 46px;
   padding: 4px 8px 4px 6px;
   border: 0;
@@ -13667,39 +13682,39 @@ body.tiny-landscape #stats-container {
   color: #2a1c10;
   transition: background-color 0.12s ease;
 }
-#professions-window .profession-pick:hover {
+:is(#professions-window, #finder-container, #battle-container) .profession-pick:hover {
   background: rgba(61, 43, 18, 0.08);
 }
-/* The one shown: a gold mark down its left and a warm wash, as the quest log's picked quest. */
-#professions-window .profession-pick[aria-pressed="true"] {
-  background: rgba(224, 137, 0, 0.16);
-  -webkit-box-shadow: inset 3px 0 0 #e08900;
-  box-shadow: inset 3px 0 0 #e08900;
+/* The one shown: a brown wash and nothing else, no mark down its side. */
+:is(#professions-window, #finder-container, #battle-container) .profession-pick[aria-pressed="true"] {
+  background: rgba(61, 43, 18, 0.1);
+  -webkit-box-shadow: none;
+  box-shadow: none;
 }
-#professions-window .profession-pick .craft-name {
+:is(#professions-window, #finder-container, #battle-container) .profession-pick .craft-name {
   color: #2a1c10;
   font-size: 13px;
   font-weight: 700;
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-note {
-  color: #6b5232;
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-note {
+  color: #3d2b12;
   font-size: 11.5px;
   text-shadow: none;
 }
-#professions-window .profession-free {
+:is(#professions-window, #finder-container, #battle-container) .profession-free {
   margin-top: 2px;
   padding: 7px 8px;
   border: 1px dashed rgba(139, 112, 48, 0.5);
   border-radius: 4px;
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 11.5px;
   font-style: italic;
   opacity: 1;
 }
 
 /* Right page: the profession picked. */
-#professions-window .profession-about {
+:is(#professions-window, #finder-container, #battle-container) .profession-about {
   gap: 8px;
   padding: 0 0 12px;
   border: 0;
@@ -13707,32 +13722,32 @@ body.tiny-landscape #stats-container {
   border-radius: 0;
   background: none;
 }
-#professions-window .profession-about .craft-head {
+:is(#professions-window, #finder-container, #battle-container) .profession-about .craft-head {
   gap: 10px;
 }
-#professions-window .profession-title {
+:is(#professions-window, #finder-container, #battle-container) .profession-title {
   color: #2a1c10;
   font-size: 18px;
   font-weight: 700;
   text-shadow: none;
 }
-#professions-window .profession-rank {
-  color: #8a5a0c;
+:is(#professions-window, #finder-container, #battle-container) .profession-rank {
+  color: #3d2b12;
   font-size: 12.5px;
   font-weight: 700;
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) p.profession-note {
-  color: #5a4220;
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) p.profession-note {
+  color: #3d2b12;
   font-size: 12.5px;
   line-height: 1.45;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-question {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-question {
   color: #2a1c10;
   text-shadow: none;
 }
 /* The skill: a flat bar in the page's ink, filled in a muted gold (lighter than an achievement's: it has words on it). */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-bar {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-bar {
   height: 16px;
   border: 1px solid rgba(61, 43, 18, 0.4);
   border-radius: 3px;
@@ -13742,101 +13757,101 @@ body.tiny-landscape #stats-container {
   font-weight: 700;
   line-height: 16px;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-bar > span {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-bar > span {
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-fill {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-fill {
   background: #c9a868;
 }
-#professions-window .profession-next {
+:is(#professions-window, #finder-container, #battle-container) .profession-next {
   color: #3d2b12;
   font-size: 12px;
   text-shadow: none;
 }
-#professions-window .profession-ready {
-  color: #6b7d3a;
+:is(#professions-window, #finder-container, #battle-container) .profession-ready {
+  color: #2c3a08;
   font-weight: 700;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-needs {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-needs {
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-need {
-  color: #a0473a;
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-need {
+  color: #6e150c;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .profession-need.met {
-  color: #6b7d3a;
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-need.met {
+  color: #2c3a08;
 }
 /* Give up: only outlined, as the quest window's way out. */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-button.small {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.small {
   background: transparent;
   border: 1px solid rgba(61, 43, 18, 0.45);
   color: #3d2b12;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-button.small:hover:not(:disabled) {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.small:hover:not(:disabled) {
   background: rgba(61, 43, 18, 0.08);
 }
 
 /* The recipes: rows on the page, a dashed rule between them. */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-list {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list {
   gap: 0;
   padding: 0 2px 0 0;
   border: 0;
   border-radius: 0;
   background: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-row {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-row {
   padding: 6px 4px;
   border: 0;
   border-bottom: 1px dashed rgba(139, 112, 48, 0.3);
   border-radius: 0;
   background: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-row:last-child {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-row:last-child {
   border-bottom: 0;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name {
   color: #2a1c10;
   font-weight: 700;
   text-shadow: none;
 }
 /* What a recipe still teaches (orange, yellow, green, gray, as the game has it), in muted earth shades of those. */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name.craft-orange { color: #ad5a2c; }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name.craft-yellow { color: #977320; }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name.craft-green { color: #6b7d3a; }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-name.craft-gray { color: #85775f; }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-group {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-orange { color: #6b2405; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-yellow { color: #4a3800; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-green { color: #2c3a08; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-gray { color: #403a33; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-group {
   padding: 8px 2px 3px;
-  color: #7a5c2e;
+  color: #3d2b12;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.8px;
   text-transform: uppercase;
   opacity: 1;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-materials {
-  color: #5a4220;
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-materials {
+  color: #3d2b12;
   opacity: 1;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-material.short {
-  color: #a0473a;
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-material.short {
+  color: #6e150c;
 }
 :is(#professions-window, #craft-window, #trainer-window, #subclass-window) :is(.craft-where, .craft-progress, .craft-price) {
-  color: #6b5232;
+  color: #3d2b12;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-none {
-  color: #5a4220;
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-none {
+  color: #3d2b12;
   font-style: italic;
   opacity: 1;
 }
 /* How many to make: the book's text box. */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-amount {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-amount {
   border: 1px solid rgba(61, 43, 18, 0.4);
   background: rgba(255, 241, 218, 0.5);
   color: #3d2b12;
   font-family: 'Comic Relief', sans-serif;
   outline: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .craft-amount:focus {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-amount:focus {
   border-color: rgba(61, 43, 18, 0.75);
 }
 
@@ -13916,7 +13931,7 @@ body.tiny-landscape #stats-container {
 }
 #subclass-window .subclass-text {
   margin: 16px 0 0;
-  color: #5a4220;
+  color: #3d2b12;
   font-size: 15px;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -13933,7 +13948,7 @@ body.tiny-landscape #stats-container {
   margin-top: 10px;
 }
 #subclass-window .subclass-note {
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 12.5px;
 }
 #subclass-window .subclass-pick > .subclass-note { flex: 0 0 100%; }
@@ -13986,7 +14001,7 @@ body.tiny-landscape #stats-container {
   height: 32px;
   margin: 6px 12px 2px;
   overflow-y: auto;
-  color: #5a4220;
+  color: #3d2b12;
   font-size: 12px;
   line-height: 16px;
 }
@@ -14177,7 +14192,7 @@ body.tiny-landscape #stats-container {
   font-size: 13px;
 }
 #subclass-window .talent-about-text {
-  color: #5a4220;
+  color: #3d2b12;
   white-space: pre-wrap;
 }
 #subclass-window .talent-foot {
@@ -14226,8 +14241,8 @@ body.tiny-landscape #stats-container {
   #subclass-window .subclass-pick { margin-top: 4px; }
 }
 
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .item-frame[data-quality="common"],
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) .item-frame:not([data-quality]) {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .item-frame[data-quality="common"],
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .item-frame:not([data-quality]) {
   border-color: rgba(61, 43, 18, 0.35);
   background: rgba(255, 249, 235, 0.45);
 }
@@ -14254,7 +14269,7 @@ body.tiny-landscape #stats-container {
    the title with the diamond under it, the X on the corner; under them a search box and how many are earned; then
    the achievements as rows on the page with a hairline between them. One not yet earned has its icon faded and its
    count beside its name, one earned its date there; empty rows fill the rest of the page. ---------- */
-#achievements-container {
+:is(#achievements-container, #finder-container, #battle-container) {
   width: 400px;
   height: 470px;
   padding: 4px 14px 10px;
@@ -14263,12 +14278,12 @@ body.tiny-landscape #stats-container {
   border-width: 22px;
   border-image: url("../img/ui/ui-book.png") 22 fill stretch;
 }
-#achievements-title {
+:is(#achievements-title, #finder-title, #battle-title) {
   position: relative;
   padding: 0 30px;
   font-size: 19px;
 }
-#achievements-title::after {
+:is(#achievements-title, #finder-title, #battle-title)::after {
   content: "";
   display: block;
   height: 11px;
@@ -14313,7 +14328,7 @@ body.tiny-landscape #stats-container {
 }
 #achievements-count {
   flex: 0 0 auto;
-  color: #7a5c2e;
+  color: #3d2b12;
   font-family: 'Comic Relief', sans-serif;
   font-size: 12px;
   font-weight: 700;
@@ -14359,7 +14374,7 @@ body.tiny-landscape #stats-container {
   font-size: 13px;
 }
 .achievement-row:not(.earned) .achievement-name {
-  color: #5a4220;
+  color: #3d2b12;
 }
 .achievement-row[hidden],
 .achievements-empty[hidden] {
@@ -14372,26 +14387,620 @@ body.tiny-landscape #stats-container {
 /* The date it was earned, or how far along it is: the count's color, as the spellbook's and the quest log's. */
 .achievement-earned {
   flex: 0 0 auto;
-  color: #7a5c2e;
+  color: #3d2b12;
   font-size: 11px;
   font-weight: 700;
 }
 .achievement-description {
   margin-top: 1px;
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 12px;
   line-height: 1.4;
 }
 .achievement-reward {
   margin-top: 4px;
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 11.5px;
   font-weight: 700;
 }
 .achievements-empty {
   margin-top: 30px;
-  color: #5a4220;
+  color: #3d2b12;
   font-style: italic;
+}
+
+/* ---------- The group finder (key I, js/core/finder.ts) and the battlegrounds (key H, js/core/battleground.ts): the professions window. ---------- */
+:is(#finder-body, #battle-body) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  margin-top: 10px;
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+}
+.finder-seal {
+  flex: 0 0 10px;
+  height: 10px;
+  box-sizing: border-box;
+  margin-left: 4px;
+  border: 1.5px solid #3a240e;
+  border-radius: 50%;
+}
+.finder-left-bar {
+  height: 6px;
+  margin: 0 0 4px;
+  border-radius: 3px;
+  background: rgba(61, 43, 18, 0.25);
+  overflow: hidden;
+}
+.finder-left-bar > div {
+  width: 100%;
+  height: 100%;
+  background: rgba(61, 43, 18, 0.6);
+  transition: width 1s linear;
+}
+
+/* ---------- Battlegrounds (key H, js/core/battleground.ts): the window, and the score of a battle at the top of the screen. ---------- */
+/* Outside a battle the window is the professions window (its rules name both containers too): only what it does not have is here. */
+:is(#finder-container, #battle-container):not(#_) {
+  width: 680px;
+  height: 578px;
+  /* The page's color under the picture's seams, as the professions window has it. */
+  background: linear-gradient(#c3997c, #c3997c) center / calc(100% - 18px) calc(100% - 18px) no-repeat border-box;
+}
+:is(#finder-container, #battle-container) .profession-pages {
+  flex: 1 1 auto;
+  height: auto;
+  max-height: none;
+}
+:is(#finder-body, #battle-body) .craft-button {
+  align-self: center;
+  height: 32px;
+  font-size: 13px;
+}
+:is(#finder-body, #battle-body) .craft-row {
+  padding: 4px;
+}
+:is(#finder-body, #battle-body) .craft-body {
+  gap: 0;
+}
+.battle-picture {
+  overflow: hidden;
+}
+.battle-picture canvas {
+  width: 100%;
+  height: 100%;
+}
+:is(#finder-body, #battle-body) .profession-fill {
+  background: rgba(61, 43, 18, 0.25);
+}
+#battle-body .battle-record {
+  flex: none;
+  padding: 4px 6px;
+}
+/* The two pages of the book are as far from the line between them as from each other's edges: a scrollbar hangs beside what it
+   scrolls, in that margin, and keeps its room when there is nothing to scroll, so nothing moves from page to page. */
+:is(#professions-window, #finder-container, #battle-container) .profession-list {
+  margin-right: 6px;
+  padding: 0 6px 0 0;
+  border-right: 0;
+  -webkit-box-shadow: none;
+  box-shadow: none;
+  scrollbar-gutter: stable;
+}
+:is(#professions-window, #finder-container, #battle-container) .profession-detail {
+  padding: 0 0 0 16px;
+  border-left: 2px solid rgba(139, 112, 48, 0.45);
+}
+:is(#professions-window, #finder-container, #battle-container) .profession-detail .craft-list {
+  margin: 0 -10px 0 -6px;
+  padding: 0 6px;
+  scrollbar-gutter: stable;
+}
+:is(#professions-window, #finder-container, #battle-container) .profession-detail .craft-row {
+  padding: 5px 0;
+}
+.battle-coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+:is(#battle-ready-popup, #finder-ready-popup):not(#_) h2 {
+  color: #2a1c10;
+}
+:is(#battle-ready-popup, #finder-ready-popup):not(#_) p {
+  color: #3d2b12;
+}
+/* The finder's buttons beside the title, one under the other. */
+.finder-acts {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+#finder-body .finder-acts .craft-button {
+  align-self: stretch;
+  min-width: 106px;
+}
+/* (wider than the other books' lists by the mark beside each picture) */
+#finder-body .profession-pages {
+  grid-template-columns: 246px minmax(0, 1fr);
+}
+#finder-body .profession-pick {
+  gap: 6px;
+  padding-right: 2px;
+}
+#finder-body .finder-mark {
+  flex: none;
+}
+#finder-body .profession-pick:disabled .finder-mark {
+  opacity: 0.5;
+}
+/* A part of the list, opened and closed by its heading. */
+#finder-body .finder-fold {
+  align-items: center;
+  min-height: 30px;
+  margin: 0;
+  background: none;
+  border-width: 0 0 1px;
+  font-family: 'Comic Relief', sans-serif;
+  text-align: left;
+  cursor: pointer;
+}
+#finder-body .finder-fold > span:first-child {
+  flex: 1 1 auto;
+}
+/* (one arrow that turns: its box, and so the words beside it, stay where they are) */
+#finder-body .finder-fold::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  background: currentColor;
+  -webkit-clip-path: polygon(20% 0, 85% 50%, 20% 100%);
+  clip-path: polygon(20% 0, 85% 50%, 20% 100%);
+}
+#finder-body .finder-fold[aria-expanded="true"]::before {
+  -webkit-transform: rotate(90deg);
+  transform: rotate(90deg);
+}
+#finder-body .finder-fold:hover {
+  color: #2a1c10;
+  background: rgba(61, 43, 18, 0.08);
+}
+/* (as high with one button beside it as with two) */
+#finder-body .craft-head {
+  height: 70px;
+}
+#finder-body .craft-list > .profession-group ~ .profession-group {
+  margin-top: 10px;
+}
+/* The rows of a list with nothing in it: a picture, two lines and a button, all of them empty. */
+.finder-skeleton {
+  flex: none;
+}
+.finder-ghost {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+}
+.finder-ghost span {
+  flex: none;
+  border-radius: 4px;
+}
+.finder-ghost-picture {
+  width: 34px;
+  height: 34px;
+}
+.finder-ghost .finder-ghost-words {
+  flex: 1 1 auto;
+}
+.finder-ghost-words > span {
+  display: block;
+  width: 42%;
+  height: 9px;
+}
+.finder-ghost-words > span + span {
+  width: 64%;
+  height: 7px;
+  margin-top: 6px;
+}
+.finder-ghost-act {
+  width: 74px;
+  height: 32px;
+}
+.finder-ghost :is(.finder-ghost-picture, .finder-ghost-act, .finder-ghost-words > span) {
+  background: rgba(61, 43, 18, 0.1);
+}
+.finder-ghost:nth-child(even) .finder-ghost-words > span {
+  width: 34%;
+}
+.finder-ghost:nth-child(even) .finder-ghost-words > span + span {
+  width: 52%;
+}
+#finder-body .profession-list .finder-ghost {
+  padding: 1px 6px;
+}
+#finder-body .profession-detail .craft-row.own {
+  margin: 0 -6px;
+  padding: 5px 6px;
+  background: rgba(61, 43, 18, 0.1);
+}
+/* The bosses, side by side. */
+#finder-body .finder-bosses {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 0;
+}
+#finder-body .finder-boss {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: default;
+}
+#finder-body .finder-boss[aria-pressed="true"] {
+  outline: 2px solid rgba(61, 43, 18, 0.45);
+}
+#finder-body .craft-list > p {
+  flex: none;
+  margin: 0;
+}
+#finder-body .craft-list > p.profession-note {
+  padding-bottom: 10px;
+  white-space: pre-line;
+}
+/* What cannot be picked does not answer the mouse. */
+#finder-body .profession-pick:disabled {
+  opacity: 1;
+  cursor: default;
+}
+#finder-body .profession-pick:disabled:not([aria-pressed="true"]) {
+  background: none;
+}
+#finder-body .battle-pick .profession-note {
+  flex: none;
+}
+#finder-body .battle-pick:disabled:not([aria-pressed="true"]) .craft-name {
+  color: #3d2b12;
+  font-weight: 400;
+}
+.battle-seal {
+  margin-left: 0;
+}
+:is(#finder-body, #battle-body) .battle-why {
+  color: #6e150c;
+}
+/* While a battle is fought the window stands in the middle of the screen: what it is about, the scoreboard, how it ended. */
+#battle-container.in-battle:not(#_) {
+  top: 50%;
+  right: auto;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+.battle-pages {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.battle-pages > .craft-list {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  max-height: none;
+}
+.battle-pages .profession-pages {
+  min-height: 0;
+}
+.battle-picks {
+  flex: none;
+  display: flex;
+  gap: 4px;
+}
+:is(#finder-body, #battle-body) .battle-pick {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 30px;
+  width: auto;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+:is(#finder-body, #battle-body) .battle-pick .craft-name {
+  flex: none;
+}
+#battle-body .battle-leave:not(.danger) {
+  flex: none;
+}
+/* The table: names on the left, numbers under the end of their headings, a dashed rule between the rows. */
+#battle-body .battle-table {
+  /* (whole rows: its headings and eight of them) */
+  flex: 0 1 346px;
+  scroll-snap-type: y mandatory;
+  scroll-padding-top: 26px;
+}
+.battle-row {
+  flex: none;
+  box-sizing: border-box;
+  height: 40px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) 48px 63px 58px 76px 72px 46px;
+  align-items: center;
+  padding: 0 8px;
+  border-bottom: 1px dashed rgba(139, 112, 48, 0.3);
+  color: #2a1c10;
+  font-size: 13px;
+  scroll-snap-align: start;
+}
+.battle-row:last-child {
+  border-bottom: 0;
+}
+.battle-columns {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 26px;
+  border-bottom: 1px solid rgba(139, 112, 48, 0.35);
+  background: #c3997c;
+  /* (at a phone's scale a hair of the row under it would show above) */
+  box-shadow: 0 -2px 0 #c3997c;
+  scroll-snap-align: none;
+}
+.battle-column {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: #3d2b12;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  text-shadow: none;
+  cursor: pointer;
+}
+.battle-column:nth-child(-n + 2) {
+  justify-content: flex-start;
+}
+.battle-column:hover,
+.battle-column[data-sorted] {
+  color: #2a1c10;
+}
+.battle-column[data-sorted]::after {
+  content: "";
+  border: 4px solid transparent;
+  border-bottom-width: 0;
+  border-top-color: currentColor;
+}
+.battle-column[data-sorted="up"]::after {
+  border-bottom: 4px solid currentColor;
+  border-top-width: 0;
+}
+.battle-who {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 8px;
+}
+.battle-class {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+#battle-body :is(.battle-who, .battle-class) .craft-name {
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.battle-number {
+  font-weight: 700;
+  text-align: right;
+}
+.battle-number.none {
+  color: #3d2b12;
+  font-weight: 400;
+}
+.battle-row.own {
+  border-radius: 4px;
+  background: rgba(61, 43, 18, 0.1);
+}
+.battle-row.gone > * {
+  opacity: 0.6;
+}
+/* What a battle gave, on the left page of its end. */
+.battle-prize {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+}
+#battle-body .battle-prize .craft-name {
+  font-size: 13px;
+  white-space: normal;
+}
+.battle-prize .battle-coins {
+  color: #2a1c10;
+  font-size: 13px;
+  font-weight: 700;
+}
+#battle-body .battle-feat > .craft-name {
+  flex: none;
+  margin-left: auto;
+}
+/* The score at the top of the screen: the players' own frame (.unit-frame, 240x80) twice, one of them mirrored, their
+   rings one on the other with the clock in it. --u is a pixel of that picture. */
+#battle-hud {
+  --u: 1.25px;
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: calc(406 * var(--u));
+  pointer-events: none;
+  user-select: none;
+  font-family: 'Comic Relief', sans-serif;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.battle-board {
+  position: relative;
+  height: calc(80 * var(--u));
+}
+.battle-half {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(240 * var(--u));
+  height: 100%;
+}
+.battle-half.first {
+  right: auto;
+  left: 0;
+}
+.battle-art {
+  position: absolute;
+  inset: 0;
+  background: url("../img/ui/ui-nameplate.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+}
+/* (up to the middle of the ring: the other half has the whole of it) */
+.first .battle-art {
+  transform: scaleX(-1);
+  clip-path: inset(0 0 0 calc(37 * var(--u)));
+}
+.battle-name,
+.battle-left {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.85), -1px -1px 0 rgba(0, 0, 0, 0.85), 1px -1px 0 rgba(0, 0, 0, 0.85), -1px 1px 0 rgba(0, 0, 0, 0.85);
+}
+.battle-name {
+  top: calc(15 * var(--u));
+  left: calc(70 * var(--u));
+  width: calc(146 * var(--u));
+  height: calc(18 * var(--u));
+  font-size: calc(14 * var(--u));
+}
+.battle-bar {
+  position: absolute;
+  top: calc(47 * var(--u));
+  left: calc(68 * var(--u));
+  width: calc(104 * var(--u));
+  height: calc(10 * var(--u));
+}
+/* The health bar's picture in the side's color. */
+.battle-fill {
+  position: absolute;
+  inset: 0;
+  background: url("../img/ui/ui-health-green-target.png") 0 0 / 100% 100% no-repeat;
+  background-blend-mode: luminosity;
+  -webkit-mask: url("../img/ui/ui-health-green-target.png") 0 0 / 100% 100% no-repeat;
+  mask: url("../img/ui/ui-health-green-target.png") 0 0 / 100% 100% no-repeat;
+  image-rendering: pixelated;
+  transform-origin: left;
+}
+.battle-left {
+  top: calc(44 * var(--u));
+  left: calc(188 * var(--u));
+  width: calc(38 * var(--u));
+  height: calc(20 * var(--u));
+  font-family: 'Alfa Slab One', sans-serif;
+  font-size: calc(15 * var(--u));
+  font-weight: 400;
+}
+.first .battle-name { left: calc(24 * var(--u)); }
+.first .battle-bar { left: calc(68 * var(--u)); }
+.first .battle-fill { transform-origin: right; }
+.first .battle-left { left: calc(14 * var(--u)); }
+.battle-clock {
+  position: absolute;
+  top: calc(14 * var(--u));
+  left: calc(183 * var(--u));
+  width: calc(41 * var(--u));
+  height: calc(36 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #1c1208;
+  /* (as long as "240:00" fits the ring) */
+  font-size: calc(11.6 * var(--u));
+  letter-spacing: -0.3px;
+}
+.battle-notes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 14px;
+  margin-top: 3px;
+  white-space: nowrap;
+}
+.battle-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #fff1da;
+  font-size: 15px;
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.85), -1px -1px 0 rgba(0, 0, 0, 0.85), 1px -1px 0 rgba(0, 0, 0, 0.85), -1px 1px 0 rgba(0, 0, 0, 0.85);
+}
+.battle-note .battle-seal {
+  border-color: #1c1208;
+}
+@media (hover: none) and (pointer: coarse) {
+  #battle-hud {
+    --u: 0.6px;
+    top: 4px;
+  }
+  /* (while there is a target its frame is in the middle, and one's own plate right under that: between it and the minimap) */
+  body:has(#target-frame.visible) #battle-hud { --u: 0.5px; left: max(50%, 586px); }
+  .battle-notes {
+    gap: 0 10px;
+    margin-top: 1px;
+  }
+  .battle-note {
+    font-size: 11px;
+  }
+}
+
+/* Where the frames at the top left reach the middle of the screen it stands under them, and under the target's effects. */
+@media (max-width: 1856px) and (hover: hover), (max-width: 1856px) and (pointer: fine) {
+  #battle-hud { top: 140px; --u: 1.1px; transition: top 0.15s; }
+  body:has(#target-frame.visible .uf-effect) #battle-hud { top: 178px; }
+}
+
+/* On a phone the window is as high as the screen: in the middle of it across. */
+@media (hover: none) and (pointer: coarse) {
+  #battle-container.in-battle:not(#_) {
+    right: auto !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+  }
 }
 
 /* ---------- The character sheet's stats (js/core/statlines.ts), on the sheet's own strip of parchment: "Level 1" as a
@@ -14405,7 +15014,7 @@ body.tiny-landscape #stats-container {
   align-items: stretch;
   gap: 0;
 }
-:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) {
+:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label, #stats-screen-resilience-label) {
   width: auto;
   padding: 0;
   border: 0;
@@ -14417,11 +15026,11 @@ body.tiny-landscape #stats-container {
   text-align: left;
   text-shadow: none;
 }
-:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::before {
+:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label, #stats-screen-resilience-label)::before {
   content: none;
 }
 /* (the sheet's first rules drew a dashed line with these, placed absolutely: they are laid out with the line here) */
-:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::after {
+:is(#stats-screen-level-label, #stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label, #stats-screen-resilience-label)::after {
   position: static;
   left: auto;
   right: auto;
@@ -14451,12 +15060,12 @@ body.tiny-landscape #stats-container {
   column-gap: 6px;
 }
 #stats-screen-level-label .stat-name {
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 13px;
   font-weight: 700;
 }
 #stats-screen-level-label .stat-value {
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 14px;
   font-weight: 700;
   line-height: 1.1;
@@ -14483,7 +15092,7 @@ body.tiny-landscape #stats-container {
   margin-top: 12px;
   padding-bottom: 4px;
   border-bottom: 1px solid rgba(139, 112, 48, 0.45);
-  color: #7a5c2e;
+  color: #3d2b12;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1px;
@@ -14492,13 +15101,13 @@ body.tiny-landscape #stats-container {
 }
 
 /* A stat: the name, the leader filling the room between, the value. */
-:is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) {
+:is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label, #stats-screen-resilience-label) {
   display: flex;
   flex: none;
   align-items: baseline;
   line-height: 24px;
 }
-:is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label)::after {
+:is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label, #stats-screen-resilience-label)::after {
   content: "";
   order: 1;
   flex: 1 1 auto;
@@ -14509,22 +15118,22 @@ body.tiny-landscape #stats-container {
   margin: 0 4px;
   border-bottom: 1px dotted rgba(139, 112, 48, 0.6);
 }
-#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) .stat-name {
+#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label, #stats-screen-resilience-label) .stat-name {
   order: 0;
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: #5a4220;
+  color: #3d2b12;
   font-size: 12px;
   font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label) .stat-value {
+#stats-screen-player-info :is(#stats-screen-damage-label, #stats-screen-healing-label, #stats-screen-armor-label, #stats-screen-crit-chance-label, #stats-screen-crit-damage-label, #stats-screen-avoidance-label, #stats-screen-resilience-label) .stat-value {
   order: 2;
   flex: 0 0 auto;
   /* the soft ink of the windows' notes */
-  color: #6b5232;
+  color: #3d2b12;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
@@ -14692,7 +15301,7 @@ html.hand-held, html.hand-held * { cursor: none !important; }
    for a screen 475 px high whatever the phone's is, so that none is taller than the screen and the words in one are as large
    as in another. What does not fit in a window scrolls inside it. ---------- */
 @media (hover: none) and (pointer: coarse) {
-  :is(#inventory, #spell-book-container, #collectables-container, #quest-frame-container, #quest-log-container, #friends-list-container, #achievements-container, #guild-container):not(#_) {
+  :is(#inventory, #spell-book-container, #collectables-container, #quest-frame-container, #quest-log-container, #friends-list-container, :is(#achievements-container, #finder-container, #battle-container), #guild-container):not(#_) {
     --pz: var(--window-scale, 1);
     zoom: var(--pz);
     top: calc((10px + min(env(safe-area-inset-top, 0px), 12px)) / var(--pz)) !important;
@@ -14724,7 +15333,7 @@ html.hand-held, html.hand-held * { cursor: none !important; }
     z-index: 9400;
   }
   /* A window covers the corner that the mount and menu buttons are in: they wait until it is closed. */
-  body:has(:is(#inventory, #spell-book-container, #collectables-container, #quest-frame-container, #quest-log-container, #friends-list-container, #achievements-container, #guild-container).open) :is(#virtual-mount-button, .radial-menu-btn),
+  body:has(:is(#inventory, #spell-book-container, #collectables-container, #quest-frame-container, #quest-log-container, #friends-list-container, :is(#achievements-container, #finder-container, #battle-container), #guild-container).open) :is(#virtual-mount-button, .radial-menu-btn),
   body:has(> :is(#auction-window, #professions-window, #subclass-window)) :is(#virtual-mount-button, .radial-menu-btn) {
     visibility: hidden;
   }

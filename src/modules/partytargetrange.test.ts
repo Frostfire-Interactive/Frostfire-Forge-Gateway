@@ -50,7 +50,7 @@ describe("a party member targeted who is not loaded nearby", () => {
     setFarPartyTarget({ id: "a", username: "Ann", stats: { health: 50, total_max_health: 100 } });
     expect(getFarPartyTarget()?.id).toBe("a");
     updateFarPartyTargetStats("ANN", 70, 100, 20, 40);
-    expect(getFarPartyTarget()?.stats).toMatchObject({ health: 70, total_max_health: 100, stamina: 20, total_max_stamina: 40 });
+    expect(getFarPartyTarget()?.stats).toMatchObject({ health: 70, total_max_health: 100, mana: 20, total_max_mana: 40 });
     // a barrier on them reaches the far frame too, and its end clears it
     updateFarPartyTargetStats("ann", 70, 100, 20, 40, 25);
     expect(getFarPartyTarget()?.stats.absorbtion).toBe(25);

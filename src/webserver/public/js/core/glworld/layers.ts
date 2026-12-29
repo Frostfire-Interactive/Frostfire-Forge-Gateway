@@ -5,14 +5,15 @@ import type { Target } from "./batch.js";
 /**
  * scene: the world, as it is by daylight. spare: where it goes while its colors are changed.
  * ghosts: those who are dead, who keep their colors. over: what lies over the characters. covers: the roofs and treetops of it. worn: what characters wear, before it is cut to those.
+ * kept: the scene before the weather, of which the light and the weather leave some as it is (batch.ts "unlit").
  * light, dodge, lift: the light at night (lightmap.ts).
  */
-export type LayerName = "scene" | "spare" | "ghosts" | "over" | "covers" | "worn" | "light" | "dodge" | "lift";
+export type LayerName = "scene" | "spare" | "ghosts" | "over" | "covers" | "worn" | "kept" | "light" | "dodge" | "lift";
 export type Layer = Target & { texture: WebGLTexture };
 
 /** Faint light needs the steps between the 256 of a color. `scale`: its share of the canvas's size, for what is soft. */
 const KINDS: Record<LayerName, { fine?: boolean; scale?: number }> = {
-  scene: {}, spare: {}, ghosts: {}, over: {}, covers: {}, worn: {}, light: { fine: true }, dodge: {}, lift: { fine: true, scale: 0.5 },
+  scene: {}, spare: {}, ghosts: {}, over: {}, covers: {}, worn: {}, kept: {}, light: { fine: true }, dodge: {}, lift: { fine: true, scale: 0.5 },
 };
 
 export class Layers {

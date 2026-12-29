@@ -114,6 +114,8 @@ export interface Kind {
   tabs?: Array<{ id: string; label: string }>;
   /** Not in the list of kinds: its records are opened from inside another kind's (setKind's second id). */
   inside?: string | null;
+  /** Its records are only looked at: there is nothing to add, save, copy or delete. */
+  lookedAt?: boolean;
 }
 
 export interface EditorOptions {
@@ -345,6 +347,7 @@ export class EditorShell {
     this.usable(false);
     this.setList({ rows: [], loading: true });
     this.pageEl.replaceChildren();
+    this.pageEl.classList.remove("tl-page-fill");
     this.pageKey = "";
     const inner = el("div", "tl-page-inner tl-work");
     inner.setAttribute("aria-busy", "true");
@@ -494,6 +497,7 @@ export class EditorShell {
     this.searchInput.setAttribute("aria-label", `Search ${this.plural}`);
     const said = this.addBtn?.querySelector("span");
     if (said) said.textContent = `New ${this.kind.noun}`;
+    for (const act of [this.addBtn, this.saveBtn, this.copyBtn, this.deleteBtn]) if (act) act.hidden = !!this.kind.lookedAt;
     this.sideEl.setAttribute("aria-label", label.charAt(0).toUpperCase() + label.slice(1));
     this.tabsEl.setAttribute("aria-label", `Parts of the ${this.noun}`);
   }
@@ -766,7 +770,7 @@ export class EditorShell {
 
   // -------------------------------------------------------------------- page
 
-  page(key: string, opts: { aside?: boolean; readOnly?: boolean } = {}): { main: HTMLElement; aside: HTMLElement } {
+  page(key: string, opts: { aside?: boolean; readOnly?: boolean; /** It fills the window and scrolls inside its own parts. */ fill?: boolean } = {}): { main: HTMLElement; aside: HTMLElement } {
     const same = key === this.pageKey;
     const top = same ? this.pageEl.scrollTop : 0;
     const active = document.activeElement as HTMLElement | null;
@@ -782,6 +786,7 @@ export class EditorShell {
     this.pageKey = key;
 
     this.pageEl.replaceChildren();
+    this.pageEl.classList.toggle("tl-page-fill", !!opts.fill);
     const inner = el("div", "tl-page-inner tl-work" + (opts.aside ? " has-aside" : "") + (opts.readOnly ? " is-readonly" : ""));
     const main = el("div", "tl-work-main");
     const aside = el("aside", "tl-work-aside");
@@ -816,6 +821,7 @@ export class EditorShell {
   /** A page with nothing to show but a reason. Returns the box, to add a button to. */
   screen(name: IconName, title: string, text: string): HTMLElement {
     this.pageEl.replaceChildren();
+    this.pageEl.classList.remove("tl-page-fill");
     this.pageKey = "";
     this.problemsEl = null;
     return screen(this.pageEl, name, title, text);

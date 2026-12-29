@@ -2,9 +2,9 @@ import { expect, test } from "bun:test";
 import { TOOL_KINDS, packetKind } from "../webserver/public/js/core/dungeontoolparts";
 import { ICONS } from "../webserver/public/js/core/toolicons";
 
-test("the tabs are Dungeons, Portals and Summoning stones", () => {
-  expect(TOOL_KINDS.map((k) => k.label)).toEqual(["Dungeons", "Portals", "Summoning stones"]);
-  expect(TOOL_KINDS.map((k) => k.id)).toEqual(["dungeons", "portals", "stones"]);
+test("the tabs are Dungeons, Portals, Summoning stones, Battlegrounds and Live battles", () => {
+  expect(TOOL_KINDS.map((k) => k.label)).toEqual(["Dungeons", "Portals", "Summoning stones", "Battlegrounds", "Live battles"]);
+  expect(TOOL_KINDS.map((k) => k.id)).toEqual(["dungeons", "portals", "stones", "battlegrounds", "live"]);
   expect(TOOL_KINDS.find((k) => k.id === "stones")!.plural).toBe("summoning stones");
   for (const k of TOOL_KINDS) expect(ICONS[k.icon]).toBeString();
 });
@@ -13,6 +13,8 @@ test("requests are routed by packet prefix", () => {
   expect(packetKind("SUMMON_STONE_EDITOR_SAVE")).toBe("stones");
   expect(packetKind("PORTAL_EDITOR_LIST")).toBe("portals");
   expect(packetKind("DUNGEON_EDITOR_DELETE")).toBe("dungeons");
+  expect(packetKind("BATTLEGROUND_EDITOR_SAVE")).toBe("battlegrounds");
+  expect(packetKind("LIVE_BATTLE_LIST")).toBe("live");
   expect(packetKind("CHAT")).toBeNull();
   // the touch packets are the game's, not the tool's
   expect(packetKind("SUMMON_STONE_TOUCH")).toBeNull();
@@ -28,7 +30,7 @@ test("the game sends every part's answers to the one tool, and the old portal ed
     expect(from).toBeGreaterThan(-1);
     return socket.slice(from, socket.indexOf("\n    case ", from + 1));
   };
-  for (const type of ["DUNGEON_EDITOR_DATA", "DUNGEON_EDITOR_RESULT", "DUNGEON_EDITOR_UPDATED", "PORTAL_EDITOR_DATA", "PORTAL_EDITOR_RESULT", "SUMMON_STONE_EDITOR_DATA", "SUMMON_STONE_EDITOR_RESULT"]) {
+  for (const type of ["DUNGEON_EDITOR_DATA", "DUNGEON_EDITOR_RESULT", "DUNGEON_EDITOR_UPDATED", "PORTAL_EDITOR_DATA", "PORTAL_EDITOR_RESULT", "SUMMON_STONE_EDITOR_DATA", "SUMMON_STONE_EDITOR_RESULT", "BATTLEGROUND_EDITOR_DATA", "BATTLEGROUND_EDITOR_RESULT", "LIVE_BATTLE_DATA", "LIVE_BATTLE_VIEW", "LIVE_BATTLE_RESULT"]) {
     expect(branchOf(type)).toContain("./dungeontool.js");
   }
   expect(socket).not.toContain("TOGGLE_PORTAL_EDITOR");
@@ -38,16 +40,16 @@ test("the game sends every part's answers to the one tool, and the old portal ed
     expect(branchOf(type)).toContain("onMapChanged()");
   }
   const page = await Bun.file(at("dungeoneditor.html")).text();
-  expect(page).toContain("<title>Dungeon Tool</title>");
+  expect(page).toContain("<title>Instance Editor</title>");
   expect(page).toContain("./js/core/dungeontoolbridge.js");
   expect(await Bun.file(at("portaleditor.html")).exists()).toBe(false);
   expect(await Bun.file(at("js/core/portaleditor.ts")).exists()).toBe(false);
   expect(await Bun.file(at("js/core/dungeoneditor.ts")).exists()).toBe(false);
 });
 
-test("the three tabs share one way of asking, waiting and refusing (toolpart.ts)", async () => {
+test("the tabs share one way of asking, waiting and refusing (toolpart.ts)", async () => {
   const core = (file: string) => Bun.file(new URL(`../webserver/public/js/core/${file}`, import.meta.url)).text();
-  for (const [file, name] of [["dungeoneditorbridge.ts", "DungeonPart"], ["portaleditorbridge.ts", "PortalPart"], ["stoneeditorbridge.ts", "StonePart"]] as const) {
+  for (const [file, name] of [["dungeoneditorbridge.ts", "DungeonPart"], ["portaleditorbridge.ts", "PortalPart"], ["stoneeditorbridge.ts", "StonePart"], ["battlegroundeditorbridge.ts", "BattlegroundPart"], ["livebattlebridge.ts", "LivePart"]] as const) {
     const source = await core(file);
     expect(source).toContain(`class ${name} extends ToolPartBase<EditorShell> implements ToolPart`);
     for (const shared of ["beginRequest(kind", "endRequest(): void", "onMessage({", "report(lines", "problemLines(): string[]", "activate(): void", "pendingTimer"]) {

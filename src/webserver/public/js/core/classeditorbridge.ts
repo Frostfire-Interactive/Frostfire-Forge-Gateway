@@ -18,7 +18,7 @@ interface CharacterClass {
   name: string;
   description: string;
   max_health: number | null;
-  max_stamina: number | null;
+  max_mana: number | null;
   stat_damage: number | null;
   stat_healing: number | null;
   stat_armor: number | null;
@@ -35,7 +35,7 @@ interface CharacterClass {
 }
 
 /** The base stats, in the order the form shows them, and what each is counted in. */
-const STAT_KEYS = ["max_health", "max_stamina", "stat_damage", "stat_healing", "stat_armor", "stat_critical_chance", "stat_critical_damage", "stat_avoidance"] as const;
+const STAT_KEYS = ["max_health", "max_mana", "stat_damage", "stat_healing", "stat_armor", "stat_critical_chance", "stat_critical_damage", "stat_avoidance"] as const;
 const PERCENT = new Set(["stat_critical_chance", "stat_critical_damage", "stat_avoidance"]);
 
 /** The record split as the other editors split theirs (the spell and item editors): what it is, its numbers, its list. */
@@ -350,7 +350,7 @@ class ClassEditorBridge {
     const first = this.data.spells[0]?.name;
     return {
       id: null, name: "New class", description: "",
-      max_health: 100, max_stamina: 100, stat_damage: 0, stat_healing: 0, stat_armor: 0, stat_critical_chance: 10, stat_critical_damage: 10, stat_avoidance: 0,
+      max_health: 100, max_mana: 100, stat_damage: 0, stat_healing: 0, stat_armor: 0, stat_critical_chance: 10, stat_critical_damage: 10, stat_avoidance: 0,
       spells: first ? [{ spell: first, level: 1 }] : [],
       items: [], look: "", look_style: styleDraft(undefined),
     };
@@ -366,7 +366,7 @@ class ClassEditorBridge {
     const spells = c.spells.length === 0 ? "no spells" : count(c.spells.length, "spell");
     const items = c.items.length === 0 ? "" : ` · ${count(c.items.length, "item")}`;
     const under = subclassesOf(this.data, c.id).length;
-    return `${c.max_health ?? 0} health · ${c.max_stamina ?? 0} stamina · ${spells}${items}${under ? ` · ${count(under, "subclass", "subclasses")}` : ""}`;
+    return `${c.max_health ?? 0} health · ${c.max_mana ?? 0} mana · ${spells}${items}${under ? ` · ${count(under, "subclass", "subclasses")}` : ""}`;
   }
 
   // ------------------------------------------------------------------ render

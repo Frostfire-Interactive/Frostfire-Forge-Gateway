@@ -22,7 +22,7 @@ export function setGameLooks(raw: any): void {
 /** What the NPC that resurrects ghosts at a graveyard is called. */
 export const healerName = (): string => healer;
 
-/** The color of a kind of icon on the maps: "dungeon", "raid", "house", "cave", "inn" or "merchant". */
+/** The color of a kind of icon on the maps: "dungeon", "raid", "house", "cave", "inn", "merchant" or "group". */
 export const iconColor = (kind: string): string => icons[kind] ?? icons.house ?? UNSAID;
 
 /** The kinds of zone that have a color, each with it. */

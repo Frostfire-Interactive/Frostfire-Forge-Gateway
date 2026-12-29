@@ -39,17 +39,17 @@ test("no two actions share a default key", () => {
 test("an action is found by its key", () => {
   expect(actionForCode(DEFAULT_BINDINGS, "KeyB")).toBe("inventory");
   expect(actionForCode(DEFAULT_BINDINGS, "Digit0")).toBe("hotbar10");
-  expect(actionForCode(DEFAULT_BINDINGS, "KeyH")).toBeNull();
+  expect(actionForCode(DEFAULT_BINDINGS, "KeyU")).toBeNull();
 });
 
 test("rebinding to a free key moves the action there", () => {
-  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyH");
+  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyU");
   expect(r.ok).toBe(true);
   if (!r.ok) return;
-  expect(r.bindings.inventory).toBe("KeyH");
+  expect(r.bindings.inventory).toBe("KeyU");
   expect(r.swapped).toBeNull();
   expect(actionForCode(r.bindings, "KeyB")).toBeNull();
-  expect(actionForCode(r.bindings, "KeyH")).toBe("inventory");
+  expect(actionForCode(r.bindings, "KeyU")).toBe("inventory");
 });
 
 test("rebinding to a key another action holds swaps the two", () => {
@@ -99,9 +99,9 @@ test("an unknown action is refused", () => {
 
 test("only the changed keys are saved", () => {
   expect(JSON.parse(serializeBindings(DEFAULT_BINDINGS))).toEqual({});
-  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyH");
+  const r = rebind(DEFAULT_BINDINGS, "inventory", "KeyU");
   if (!r.ok) throw new Error("rebind failed");
-  expect(JSON.parse(serializeBindings(r.bindings))).toEqual({ inventory: "KeyH" });
+  expect(JSON.parse(serializeBindings(r.bindings))).toEqual({ inventory: "KeyU" });
 });
 
 test("saved keys load back, and a swap survives the round trip", () => {
@@ -119,7 +119,7 @@ test("nothing saved, or a broken save, loads the defaults", () => {
 });
 
 test("bad entries in a save are skipped, the good ones kept", () => {
-  const loaded = parseBindings(JSON.stringify({ inventory: "KeyN", spellbook: 7, ghost: "KeyH", friends: "ControlLeft", pause: "KeyJ2" }));
+  const loaded = parseBindings(JSON.stringify({ inventory: "KeyN", spellbook: 7, ghost: "KeyU", friends: "ControlLeft", pause: "KeyJ2" }));
   expect(loaded.inventory).toBe("KeyN");
   expect(loaded.spellbook).toBe("KeyP");
   expect(loaded.friends).toBe("KeyO");
@@ -156,7 +156,7 @@ test("Stealth and No-clip are admin keys, shown only to admins", () => {
 test("the arrow keys walk beside W, A, S and D, until a player gives one to something else", () => {
   expect(["ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"].map((code) => actionPressed(DEFAULT_BINDINGS, code))).toEqual(["moveUp", "moveLeft", "moveDown", "moveRight"]);
   expect(actionPressed(DEFAULT_BINDINGS, "KeyW")).toBe("moveUp");
-  expect(actionPressed(DEFAULT_BINDINGS, "KeyH")).toBeNull();
+  expect(actionPressed(DEFAULT_BINDINGS, "KeyU")).toBeNull();
   const r = rebind(DEFAULT_BINDINGS, "inventory", "ArrowUp");
   expect(r.ok).toBe(true);
   if (!r.ok) return;

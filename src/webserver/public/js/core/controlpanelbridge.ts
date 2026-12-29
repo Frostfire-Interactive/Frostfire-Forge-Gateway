@@ -1,5 +1,6 @@
 import { LineChart, barList, columns, meter, shares, sparkline, type Bar, type Point } from "./controlpanelcharts.js";
 import { nameKey, sameName } from "./names.js";
+import { readProblem } from "./problemtext.js";
 import { subscriptionEnds } from "./subscriptionends.js";
 import {
   ago, arrowKeys, avatar, brandLogo, brandName, clock, confirmDialog, count, dayAndTime, duration, el, empty, forbid, icon, listed, memory, num, screen, segments, short, shown, subcard,
@@ -181,6 +182,10 @@ class ControlPanel {
 
   private page: Page = "dashboard";
   private range: Range = "hour";
+  /** Which of the server's problems the insights card lists. */
+  private problems: "error" | "warn" = "error";
+  /** The ones opened to read in full, by their kind and when they were first seen. */
+  private openProblems = new Set<string>();
   /** Opened by hand, not from the game: there is no game window to talk to. */
   private standalone = !window.opener;
   /** The server refused the panel itself: nothing more is asked. */
@@ -997,7 +1002,7 @@ class ControlPanel {
 
   // --------------------------------------------------------------- dashboard
 
-  /** One figure of the history as points over time: 1 players online, 2 lag, 3 memory, 4 creatures awake. */
+  /** One figure of the history as points over time: 1 players online, 2 lag, 3 memory, 4 creatures awake, 5 event loop delay, 6 its longest delay. */
   private series(rows: ControlPanelReading[], figure: number): Point[] {
     return rows.map((row) => ({ t: Number(row[0]), v: row[figure] ?? null }));
   }
@@ -1025,8 +1030,8 @@ class ControlPanel {
     const grid = el("div", "tl-grid");
     root.appendChild(grid);
     const range = RANGES.find((r) => r.id === this.range)!;
-    const chart = (title: string, figure: number, span: string, options: ConstructorParameters<typeof LineChart>[0]) => {
-      const card = el("section", `tl-card cp-chart ${span}`);
+    const chart = (title: string, figure: number, span: string, options: ConstructorParameters<typeof LineChart>[0], parent: HTMLElement = grid) => {
+      const card = el("section", parent === grid ? `tl-card cp-chart ${span}` : `cp-chart ${span}`);
       const head = el("header", "tl-card-head");
       const names = el("div", "tl-card-words");
       names.appendChild(el("h2", "tl-card-title", title));
@@ -1034,7 +1039,7 @@ class ControlPanel {
       head.append(names, summary);
       const plot = new LineChart(options);
       card.append(head, plot.element);
-      grid.appendChild(card);
+      parent.appendChild(card);
       this.follow(() => {
         // The longer views are drawn from the minutes of the day, and end on the newest reading there is.
         const { recent, day } = this.history;
@@ -1067,6 +1072,13 @@ class ControlPanel {
       threshold: { value: LAG_BEHIND_MS, label: `Running behind from ${LAG_BEHIND_MS} ms` },
     });
     chart("Memory in use", 3, "tl-span-4", { label: "Memory in use", format: memory, axis: memory, height: 168, fromZero: false });
+    // (a game server older than this page sends none)
+    if (this.data!.insights) {
+      const loop = this.renderInsights(grid);
+      chart("Event loop delay", 5, "", {
+        label: "Event loop delay", format: (v) => `${short(v)} ms`, axis: (v) => `${short(v)} ms`, height: 200, fromZero: true, minTop: 5,
+      }, loop);
+    }
 
     const who = el("div", "tl-sectionbar");
     const whoWords = el("div", "tl-sectionbar-words");
@@ -1206,6 +1218,118 @@ class ControlPanel {
     } else {
       tile("paw", "Creatures awake", "Unknown", "", "No creature figures yet", null);
     }
+  }
+
+  /** How late the event loop runs, beside the errors and warnings the server logged. Answers where the chart goes. */
+  private renderInsights(parent: HTMLElement): HTMLElement {
+    const card = this.card(parent, "Server insights", this.data!.status.nodes
+      ? "How late the event loop runs, and what went wrong on every node. The chart is of the node this panel is connected to."
+      : "How late the event loop runs, and what went wrong since the server started.");
+    card.root.classList.add("tl-span-12");
+    card.body.classList.add("cp-insights");
+    const loop = el("div", "cp-insights-loop");
+    const load = el("div", "cp-insights-load");
+    loop.appendChild(load);
+    this.follow(() => {
+      // (a game server older than this page sends no delay)
+      const { stallMs, delayMs = null } = this.data!.insights!.loop, state = this.lagState(delayMs);
+      const figure = (name: string, value: string, unit: string, hint: string) => {
+        const node = el("div", "cp-insights-figure");
+        node.title = hint;
+        const shownValue = el("div", "cp-kpi-value");
+        shownValue.append(el("span", "", value), el("span", "cp-kpi-unit", unit));
+        node.append(el("div", "cp-kpi-label", name), shownValue);
+        return node;
+      };
+      load.replaceChildren(
+        figure("Event loop delay", delayMs === null ? "Unknown" : short(delayMs), delayMs === null ? "" : "ms", "How late the server's main thread ran its work on average since the last reading."),
+        figure("Longest delay", stallMs === null ? "Unknown" : num(stallMs), stallMs === null ? "" : "ms", "The longest one piece of work kept everything else waiting since the last reading."),
+      );
+      if (delayMs !== null) load.appendChild(tag(state.level === "good" ? "Keeping up" : state.label, state.level, state.level === "good" ? "check" : "alert"));
+      else load.appendChild(el("span", "cp-chart-stat-label", "No reading yet"));
+    }, () => JSON.stringify(this.data!.insights!.loop));
+
+    const side = el("div", "cp-insights-problems");
+    const list = el("div", "cp-insights-list");
+    list.dataset.scroll = "problems";
+    const head = el("div", "cp-insights-head");
+    side.append(head, list);
+    this.follow(() => {
+      const { errors, warnings, problems } = this.data!.insights!;
+      head.replaceChildren(el("h3", "tl-card-title", "Problems"), segments<"error" | "warn">([["error", `Errors ${num(errors)}`], ["warn", `Warnings ${num(warnings)}`]], this.problems, (kind) => {
+        this.problems = kind;
+        this.renderPage();
+      }, "Problems shown"));
+      list.replaceChildren();
+      const chosen = problems.filter((problem) => problem.level === this.problems);
+      if (chosen.length === 0) {
+        empty(list, "check", this.problems === "error" ? "No errors" : "No warnings", "Nothing since the server started.");
+        return;
+      }
+      const rows = el("ol", "cp-acts");
+      for (const problem of chosen) rows.appendChild(this.problemLine(problem));
+      list.appendChild(rows);
+    }, () => JSON.stringify([this.data!.insights!.errors, this.data!.insights!.warnings, Math.floor(Date.now() / 30000)]));
+    card.body.append(loop, side);
+    return loop;
+  }
+
+  /** One error or warning: what happened, why, and how often. What does not fit in two lines is opened by a click. */
+  private problemLine(problem: ControlPanelInsights["problems"][number]): HTMLElement {
+    const { source, title, details, stack } = readProblem(problem.message);
+    const key = `${problem.level}:${problem.node ?? ""}:${problem.first}:${title}`;
+    const item = el("li", "cp-act cp-problem");
+    const badge = el("span", `cp-act-icon cp-problem-${problem.level}`);
+    badge.appendChild(icon("alert", 14));
+
+    const line = el("div", "cp-act-line");
+    line.appendChild(el("strong", "", title));
+    if (source) line.appendChild(el("span", "cp-act-what", source));
+    if (problem.node) line.appendChild(el("span", "cp-act-what", `Node ${problem.node}`));
+    if (problem.count > 1) line.appendChild(el("span", "cp-act-what", `${num(problem.count)} times`));
+    const why = el("div", "cp-problem-why");
+    for (const { label, text } of details) {
+      const row = el("div");
+      if (label) row.append(el("span", "cp-problem-label", label), " ");
+      row.append(text);
+      why.appendChild(row);
+    }
+    const calls = el("ol", "cp-problem-calls");
+    for (const call of stack) calls.appendChild(el("li", "", call));
+    const seen = el("div", "cp-problem-seen", problem.count > 1 ? `First seen ${new Date(problem.first).toLocaleString()}` : "");
+    const body = el("div", "cp-act-body");
+    body.append(line, why, calls, seen);
+
+    const when = el("time", "cp-act-when", ago(problem.last));
+    when.dateTime = new Date(problem.last).toISOString();
+    when.title = new Date(problem.last).toLocaleString();
+    const side = el("div", "cp-problem-side");
+    side.appendChild(when);
+    // Nothing to open where the row says it all.
+    if (stack.length || problem.count > 1 || details.length > 1 || (details[0]?.text.length ?? 0) > 60) {
+      const more = el("button", "tl-icon-btn cp-problem-more");
+      more.type = "button";
+      more.dataset.fk = `problem:${key}`;
+      const show = () => {
+        const open = this.openProblems.has(key);
+        item.classList.toggle("is-open", open);
+        more.setAttribute("aria-expanded", String(open));
+        more.setAttribute("aria-label", open ? "Show less" : "Show all of it");
+        more.title = open ? "Show less" : "Show all of it";
+        more.replaceChildren(icon(open ? "chevronUp" : "chevronDown", 14));
+      };
+      const turn = () => {
+        if (!this.openProblems.delete(key)) this.openProblems.add(key);
+        show();
+      };
+      more.addEventListener("click", turn);
+      line.addEventListener("click", turn);
+      item.classList.add("cp-problem-opens");
+      side.appendChild(more);
+      show();
+    }
+    item.append(badge, body, side);
+    return item;
   }
 
   /** What admins did through the panel, newest first: who, what, on whom, when, and what the command answered. */

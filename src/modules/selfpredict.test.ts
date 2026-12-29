@@ -538,8 +538,14 @@ describe("crossing to another node", () => {
     const restart = renderer.slice(renderer.indexOf("if (!selfPrediction.active) {"));
     const body = restart.slice(0, restart.indexOf("\n  }\n"));
     expect(body).toContain("selfPrediction.start(currentPlayer.position.x, currentPlayer.position.y, now, currentPlayer.renderPosition);");
-    expect(body).toContain("gapDirection(pressedKeys, getStickDirection())");
-    expect(body).toContain(`if (held) sendRequest({ type: "MOVEXY", data: held.toUpperCase() });`);
+    expect(body).toContain("walkToResume = true;");
+    const resume = renderer.slice(renderer.indexOf("function resumeWalk("));
+    expect(resume.slice(0, resume.indexOf("\n}\n"))).toContain(`if (held) sendRequest({ type: "MOVEXY", data: held.toUpperCase() });`);
+    // Keys and a stick held through a portal do not walk on: they would walk straight back into it.
+    expect(resume).toContain(`gapDirection(keys, heldThroughWarp.stickFree(!!stick) ? stick : "")`);
+    const freed = renderer.indexOf("const walkKeys = heldThroughWarp.free(pressedKeys);");
+    expect(freed).toBeGreaterThan(renderer.indexOf("  observeTransit(playersArray, transitNow);"));
+    expect(renderer.indexOf("  resumeWalk(walkKeys);")).toBeGreaterThan(freed);
     const socket = core("socket.ts");
     expect(socket).toContain("else if (takesUnnumbered(selfPrediction, warpedHere)) selfPrediction.place(sx, sy, now);");
   });

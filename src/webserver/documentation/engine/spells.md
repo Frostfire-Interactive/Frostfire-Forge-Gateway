@@ -43,7 +43,7 @@ CREATE TABLE IF NOT EXISTS spells (
 | `id` | number | Row id. Cooldowns are tracked by this id, and a spell without one cannot be cast |
 | `name` | string | The spell's identifier. Hotbars, `learned_spells` and creature abilities refer to a spell by name |
 | `damage` | number | Base amount. Positive deals damage, negative heals, `0` makes an effect-only spell |
-| `mana` | number | Cost as a percentage of the caster's base stamina (`stats.max_stamina`, the value from level alone) |
+| `mana` | number | Cost as a percentage of the caster's base mana (`stats.max_mana`, the value from level alone) |
 | `range` | number | Longest cast distance in pixels. `0` is read as 100 |
 | `type` | string | Category label. Nothing in the engine reads it. The seeded spells and the editor use `spell` |
 | `cast_time` | number | Cast bar length in seconds, fractions allowed. `0` is instant |
@@ -538,7 +538,7 @@ Each failure emits `onSpellFailed` with the reason shown.
 | The spell is still on cooldown | `cooldown` |
 | The caster is vanished and the spell is neither harmful nor a vanish | `vanished` |
 | `can_move` is 0 and the caster is moving | `moving` |
-| Not enough stamina for the mana cost | `mana` |
+| Not enough mana for the mana cost | `mana` |
 | `damage` is 0 and there are no effects | `no_effects` |
 | Target out of range | `range` |
 | No line of sight | `path_blocked` |

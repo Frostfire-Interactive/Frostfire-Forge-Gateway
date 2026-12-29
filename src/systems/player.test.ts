@@ -48,13 +48,13 @@ beforeEach(async () => {
       position TEXT DEFAULT '0,0' NOT NULL, party_id INTEGER DEFAULT NULL, guild_id INTEGER DEFAULT NULL, is_dead INTEGER DEFAULT 0, corpse_map TEXT, corpse_x INTEGER, corpse_y INTEGER, created_at INTEGER NOT NULL, deleted_at INTEGER DEFAULT NULL)`,
     "CREATE TABLE permissions (username TEXT PRIMARY KEY, permissions TEXT)",
     "CREATE TABLE guilds (id INTEGER PRIMARY KEY AUTOINCREMENT, leader TEXT)",
-    "CREATE TABLE classes (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, description TEXT, max_health INTEGER, max_stamina INTEGER, stat_damage INTEGER, stat_armor INTEGER, stat_critical_chance INTEGER, stat_critical_damage INTEGER, stat_avoidance INTEGER, spells TEXT, items TEXT)",
+    "CREATE TABLE classes (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, description TEXT, max_health INTEGER, max_mana INTEGER, stat_damage INTEGER, stat_armor INTEGER, stat_critical_chance INTEGER, stat_critical_damage INTEGER, stat_avoidance INTEGER, spells TEXT, items TEXT)",
     "CREATE TABLE items (name TEXT, description TEXT, icon TEXT)",
     "CREATE TABLE spells (name TEXT, description TEXT, icon TEXT)",
   ];
   for (const sql of statements) await db.unsafe(sql);
   for (const table of CHARACTER_TABLES) {
-    const extra = table === "parties" ? ", leader TEXT" : table === "stats" ? ", health INTEGER, max_health INTEGER, stamina INTEGER, max_stamina INTEGER, xp INTEGER, max_xp INTEGER, level INTEGER, stat_critical_damage INTEGER, stat_critical_chance INTEGER, stat_armor INTEGER, stat_damage INTEGER, stat_avoidance INTEGER" : table === "clientconfig" ? ", fps INTEGER, music_volume INTEGER, effects_volume INTEGER, ambience_volume INTEGER, weather_volume INTEGER, muted INTEGER, hotbar_config TEXT, inventory_config TEXT" : table === "currency" ? ", copper INTEGER, silver INTEGER, gold INTEGER" : table === "collectables" ? ", type TEXT, item TEXT" : table === "inventory" ? ", item TEXT, quantity INTEGER" : "";
+    const extra = table === "parties" ? ", leader TEXT" : table === "stats" ? ", health INTEGER, max_health INTEGER, mana INTEGER, max_mana INTEGER, xp INTEGER, max_xp INTEGER, level INTEGER, stat_critical_damage INTEGER, stat_critical_chance INTEGER, stat_armor INTEGER, stat_damage INTEGER, stat_avoidance INTEGER" : table === "clientconfig" ? ", fps INTEGER, music_volume INTEGER, effects_volume INTEGER, ambience_volume INTEGER, weather_volume INTEGER, muted INTEGER, hotbar_config TEXT, inventory_config TEXT" : table === "currency" ? ", copper INTEGER, silver INTEGER, gold INTEGER" : table === "collectables" ? ", type TEXT, item TEXT" : table === "inventory" ? ", item TEXT, quantity INTEGER" : "";
     await db.unsafe(`CREATE TABLE ${table} (username TEXT, character_id INTEGER REFERENCES characters(id) ON DELETE CASCADE${extra})`);
   }
 });
@@ -89,7 +89,7 @@ test("a new guest has one active character named guest_...", async () => {
 });
 
 const addMage = async (): Promise<number> => {
-  await db.unsafe("INSERT INTO classes (name, description, max_health, max_stamina, stat_damage, stat_armor, stat_critical_chance, stat_critical_damage, stat_avoidance, spells, items) VALUES ('Mage', 'Casts.', 80, 150, 3, 1, 12, 40, 5, '[]', '[]')");
+  await db.unsafe("INSERT INTO classes (name, description, max_health, max_mana, stat_damage, stat_armor, stat_critical_chance, stat_critical_damage, stat_avoidance, spells, items) VALUES ('Mage', 'Casts.', 80, 150, 3, 1, 12, 40, 5, '[]', '[]')");
   return Number((await db.unsafe("SELECT id FROM classes WHERE name = 'Mage'"))[0].id);
 };
 

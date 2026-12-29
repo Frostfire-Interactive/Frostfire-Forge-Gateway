@@ -98,7 +98,7 @@ function picture(url: string | null, fallback: IconName = "sparkle"): Element {
   return img;
 }
 
-const STAT_ICONS: Record<string, IconName> = { damage_dealt: "sword", damage_taken: "shield", healing_done: "heart", health: "heart", stamina: "droplet", armor: "shield", avoidance: "wind", cast_time: "clock", critical_chance: "target", critical_damage: "bolt" };
+const STAT_ICONS: Record<string, IconName> = { damage_dealt: "sword", damage_taken: "shield", healing_done: "heart", health: "heart", mana: "droplet", armor: "shield", avoidance: "wind", cast_time: "clock", critical_chance: "target", critical_damage: "bolt" };
 const TYPE_ICONS: Record<string, IconName> = { stat: "pulse", spell_power: "flame", spell_cooldown: "restart", spell_cast: "clock", spell_cost: "droplet", spell_duration: "history", spell_range: "target",
   spell_effect: "bolt", spell_when: "clock", while_casting: "pulse", dot_brings: "droplet", adds_slow: "snowflake", adds_drain: "heart", adds_absorbtion: "shield", adds_stun: "stop", adds_splash: "layers", adds_again: "redo",
   adds_also_cast: "wand", adds_modifier: "pulse", adds_ready_spell: "bolt", adds_overheal: "shield", adds_on_break: "shield", adds_cleanse: "eraser", adds_chain: "link", adds_step: "move", adds_push: "move", adds_damage_over_time: "droplet", adds_heal_over_time: "heart",

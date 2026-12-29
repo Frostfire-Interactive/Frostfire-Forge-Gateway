@@ -313,7 +313,7 @@ A layer with many receivers hands the encoding to a movement worker thread (see 
 
 ### Best effort packets
 
-`sendBestEffort(payload)` sends any packet as a datagram when it fits, and on the stream when it does not. The engine uses it for repeating status updates such as health and stamina regeneration and the connection count.
+`sendBestEffort(payload)` sends any packet as a datagram when it fits, and on the stream when it does not. The engine uses it for repeating status updates such as health and mana regeneration and the connection count.
 
 ```ts title="src/socket/server.ts"
 const statsFrame = packetManager.updateStats(updateStatsData)[0];

@@ -22,7 +22,7 @@ export const BRANDED_PAGES: ReadonlySet<string> = new Set([
   "/spell-editor",
   "/weather-editor",
   "/class-editor",
-  "/dungeon-editor",
+  "/instance-editor",
   "/mailbox-editor",
   "/world-map-editor",
   "/profession-editor",

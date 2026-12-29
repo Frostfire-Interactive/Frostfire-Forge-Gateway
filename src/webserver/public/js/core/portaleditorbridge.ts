@@ -4,7 +4,7 @@ import { button, card, el, noticeDialog, tag, thumb, toast } from "./toolkit.js"
 import type { ToolHost, ToolPart } from "./dungeontoolparts.js";
 import { ToolPartBase } from "./toolpart.js";
 
-// The Portals tab of the Dungeon Tool (dungeontoolbridge.ts): the portals of the map the editor is on. A portal leads
+// The Portals tab of the Instance Editor (dungeontoolbridge.ts): the portals of the map the editor is on. A portal leads
 // into a dungeon (linked on the Dungeons tab) or is a teleport to a place on a live map. The server checks everything again.
 
 interface MapOption { name: string; widthPx: number; heightPx: number }

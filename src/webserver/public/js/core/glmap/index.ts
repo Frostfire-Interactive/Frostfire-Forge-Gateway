@@ -11,7 +11,7 @@ interface LayerCut { key: number; shadowZ: number | null; player: boolean }
 export interface ShadowParams { offsetX: number; offsetY: number; alpha: number }
 
 export interface MapPassOptions {
-  phase: "below" | "above";
+  phase: "below" | "above" | "standing";
   target: CanvasRenderingContext2D;
   // World px -> target CSS px translation (camera offset, already rounded).
   offsetX: number;
@@ -460,6 +460,24 @@ function sendChunks(s: GLState, res: MapResources, visible: MapPassOptions["visi
 /** The map before it is moved by a part of a pixel. */
 let sheet: { generation: number; width: number; height: number; texture: WebGLTexture; target: WebGLFramebuffer } | null = null;
 
+/** What stands on the ground, fences and stones and trunks, whole and on nothing else: the layer sorted with the characters and
+ *  the last one under them. What lies on the ground is taken away where these are (renderer.ts). */
+function drawStandingLayers(s: GLState, res: MapResources, opts: MapPassOptions, canvasT: Transform, chunks: Array<{ data: any; x: number; y: number }>, ySortZ: number | null): boolean {
+  if (ySortZ === null) return false;
+  const { gl } = s, across = window.mapData.chunkSize * window.mapData.tilewidth;
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  useTileProgram(s, res, canvasT, opts.clip);
+  gl.uniform1i(s.tile.u("uOccluderCount"), 0);
+  gl.uniform1f(s.tile.u("uSnow"), 0);
+  for (const c of chunks) {
+    const layers: any[] = c.data.layers || [], drawn = sortedLayerIndices(layers), zOf = (i: number) => Number(layers[i].zIndex);
+    const under = Math.max(...drawn.map(zOf).filter((z) => z < ySortZ));
+    drawChunkSlices(s, c.data, c.x * across, c.y * across, res, drawn.filter((i) => zOf(i) === ySortZ || zOf(i) === under), 1, false);
+  }
+  return true;
+}
+
 /** Draws a pass where it goes, cleared first (see-through, or to black). `by`: how much of a pixel it is moved, or null. */
 function drawMoved(s: GLState, by: { x: number; y: number } | null, width: number, height: number, black: boolean, draw: () => boolean): boolean {
   const { gl } = s;
@@ -528,6 +546,7 @@ function drawPass(s: GLState, res: MapResources, opts: MapPassOptions, canvasT: 
   const onTarget = chunks.map((c) => reachesTarget(canvasT, c.x * chunkPixelSize, c.y * chunkPixelSize, c.data.width * res.tileWidth, c.data.height * res.tileHeight));
 
   const ySortZ = playerCutIndex < cuts.length ? cuts[playerCutIndex].key + 0.5 : null;
+  if (opts.phase === "standing") return drawStandingLayers(s, res, opts, canvasT, chunks.filter((_, i) => onTarget[i]), ySortZ);
 
   const perChunkSegments: Array<Map<number, number[]>> = [];
   const perChunkYSort: number[][] = [];

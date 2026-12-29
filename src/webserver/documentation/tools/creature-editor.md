@@ -46,7 +46,7 @@ Creatures are grouped by where their spawn points are, then by rank. Everything 
 | --- | --- |
 | A zone | Creatures with a spawn point in that zone. The map it is on stands under its name. Where zones overlap, the smallest one counts |
 | A map | Creatures on a map without zones, or outside the zones of a map that has them |
-| A dungeon or raid | Creatures of that dungeon or raid, by the name set in the Dungeon Tool |
+| A dungeon or raid | Creatures of that dungeon or raid, by the name set in the Instance Editor |
 | No spawn points | Creatures not placed anywhere yet |
 
 Inside each group the ranks follow in this order: Normal, Elite, Rare, Rare elite, Boss. Ranks without a creature are left out. A creature placed in several zones is listed in each of them. The rare creature of a spawn pool is listed where the pool's spawn points are.
@@ -95,7 +95,7 @@ A creature has five tabs: General, Appearance, Rewards, Abilities and Spawns. Th
 | Field | Unit | Notes |
 | --- | --- | --- |
 | Aggro radius | yards | Empty means the usual 20. It grows or shrinks 1 yard per level of difference to the player. |
-| Assist radius | yards | Idle allies this close join in when it is pulled |
+| Assist radius | yards | Idle allies this close join in when it is pulled: those of its own creature type, and in a dungeon or raid all kinds |
 | Call for help radius | yards | Idle allies this close join in when it flees |
 
 **Fleeing and recovery**
@@ -140,6 +140,8 @@ A creature has five tabs: General, Appearance, Rewards, Abilities and Spawns. Th
 | --- | --- |
 | XP multiplier | 1 is the normal XP for its level |
 | Loot table | Items rolled into its corpse. Tables are made in the [Loot Editor](#/tools/loot-editor). |
+| Heroic loot table | Used instead in a Heroic dungeon. Empty means the same as Normal. |
+| Mythic loot table | Used instead in a Mythic dungeon. Empty means the same as Heroic. |
 | Minimum money, Maximum money | Dropped as coins. Each kill gives an amount picked between the two. |
 
 ### Abilities tab
@@ -160,6 +162,7 @@ What the creature casts in a fight, and when. A creature has no auto attack, so 
 | Damage | Percent of what the spell deals or heals by itself: 200 is twice as hard. The same spell can be light from one creature and heavy from another. |
 | Interruptible | Whether the cast can be interrupted |
 | Marked area | None for an ability that hits its target. Otherwise the shape of the ground it marks, see below. |
+| Dungeon mode | In which dungeon modes it is used: all, Heroic and up, or Mythic. Outside dungeons only abilities set to all are used. |
 | Area size | Yards. The radius, or how long a cone or a line is. |
 | Area width | A line's width or a ring's safe middle in yards, a cone's in degrees |
 | Players marked | How many are marked, for a random or the farthest target |
@@ -201,6 +204,15 @@ An ability with a marked area shows players where it will land and hits whoever 
 | Line | Step out of the lane |
 | Everything in sight | Hide behind a wall or a pillar. No ground is marked, the creature only glows, so give it a warning text. |
 | Shared circle | Stand in it together: the damage is split between all in it |
+
+#### Calling others and frenzy
+
+| Field | Notes |
+| --- | --- |
+| Calls a creature | The creature that joins the fight. It gives no loot or experience, and leaves when the fight ends. |
+| How many it calls | How many of them appear each time the ability is used |
+| Health of those it calls | Percent of the health such a creature has. 30 makes helpers that fall quickly, 100 changes nothing. |
+| Own damage after it | Percent of what the creature deals from then on, until the fight ends. Use it for a frenzy near the end. |
 
 Abilities are saved together, with the creature.
 

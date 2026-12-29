@@ -1,6 +1,7 @@
 import { sendRequest, cachedPlayerId } from "./socket.js";
 import { loadTilesets } from "./map.js";
 import Cache from "./cache.js";
+import { onOwnPicture } from "./ownpicture.js";
 import { PLAYER_FEET } from "./depthorder.js";
 import { softPicture } from "./softpaint.js";
 import { queueGlow, queueLight } from "./glowqueue.js";
@@ -533,8 +534,10 @@ function placed(): PlacedPortal[] {
 
 // How awake each portal is: 0 asleep, 1 with the player at its foot. It wakes as the player walks up
 // and settles again as they leave; its clock runs faster the more awake it is.
+/** How long one picture of the opening stays (s): each is worked out px by px, which every frame of a fast screen has no time for. */
+const OPENING_STAYS = 1 / 40;
 interface Wake {
-  level: number; phase: number; at: number; frame?: HTMLCanvasElement; frameData?: ImageData; fx?: HTMLCanvasElement; sparks?: HTMLCanvasElement;
+  level: number; phase: number; at: number; frame?: HTMLCanvasElement; frameData?: ImageData; made?: number; fx?: HTMLCanvasElement; sparks?: HTMLCanvasElement;
   // its light at night, in the game canvas's pixels: the glow and the colour-dodge light
   nightGlow?: HTMLCanvasElement; nightLight?: HTMLCanvasElement;
 }
@@ -626,23 +629,29 @@ export function drawStanding(scene: CanvasRenderingContext2D, entry: { feet: num
   front.clearRect(0, 0, layer.width, layer.height);
   front.setTransform(scene.getTransform());
   front.imageSmoothingEnabled = scene.imageSmoothingEnabled;
-  entry.draw(front);
-  scene.save();
-  scene.setTransform(1, 0, 0, 1, 0, 0);
-  scene.globalAlpha = 1;
-  scene.globalCompositeOperation = "source-over";
-  scene.drawImage(layer, 0, 0);
-  scene.restore();
-  for (const p of behind) {
-    for (const canvas of p.canvases) {
-      const g = canvas.getContext("2d")!;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.globalAlpha = 1;
-      g.globalCompositeOperation = "destination-out";
-      g.drawImage(layer, -p.dx, -p.dy);
-      g.globalCompositeOperation = "source-over";
+  const on = front;
+  onOwnPicture(scene, () => {
+    scene.save();
+    scene.setTransform(1, 0, 0, 1, 0, 0);
+    scene.globalAlpha = 1;
+    scene.globalCompositeOperation = "source-over";
+    scene.drawImage(layer, 0, 0);
+    scene.restore();
+    for (const p of behind) {
+      for (const canvas of p.canvases) {
+        const g = canvas.getContext("2d")!;
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.globalAlpha = 1;
+        g.globalCompositeOperation = "destination-out";
+        g.drawImage(layer, -p.dx, -p.dy);
+        g.globalCompositeOperation = "source-over";
+      }
     }
-  }
+    on.save();
+    on.setTransform(1, 0, 0, 1, 0, 0);
+    on.clearRect(0, 0, layer.width, layer.height);
+    on.restore();
+  }, () => entry.draw(on));
 }
 
 // The stone arch the portal stands in (public/img/portal-frame.png), drawn one art pixel per world pixel.
@@ -1014,7 +1023,7 @@ function drawPortal(ctx: CanvasRenderingContext2D, x: number, foot: number, t: n
   if (typeof document === "undefined" || !archImage || !opening) return;
   const D = PICTURE_DETAIL, FW = W * D;
   const frame = wake.frame ??= document.createElement("canvas");
-  if (frame.width !== FW || frame.height !== H * D) { frame.width = FW; frame.height = H * D; wake.frameData = undefined; }
+  if (frame.width !== FW || frame.height !== H * D) { frame.width = FW; frame.height = H * D; wake.frameData = undefined; wake.made = undefined; }
   const g = frame.getContext("2d");
   if (!g) return;
   // (made clear; only the opening's pixels are written, every frame, so the rest stay clear)
@@ -1044,56 +1053,59 @@ function drawPortal(ctx: CanvasRenderingContext2D, x: number, foot: number, t: n
   const [l0, l1] = layers as [{ scale: number; weight: number }, { scale: number; weight: number }];
   // The far side does not turn with the swirl: it holds still, wavering a little as if seen through moving water,
   // by its row and column and along both diagonals.
-  if (waverRow.length !== H) waverRow = new Float64Array(H);
-  if (waverCol.length !== W) waverCol = new Float64Array(W);
-  if (waverDiag.length !== W + H) { waverDiag = new Float64Array(W + H); waverAnti = new Float64Array(W + H); }
-  for (let py = 0; py < H; py++) waverRow[py] = Math.sin(py * 0.45 + ws * 2.3);
-  for (let px = 0; px < W; px++) waverCol[px] = Math.sin(px * 0.5 - ws * 2.0);
-  for (let s = 0; s < W + H; s++) { waverDiag[s] = Math.sin(s * 0.3 - ws * 1.7); waverAnti[s] = Math.sin((s - H) * 0.27 + ws * 1.4); }
-  const rimK = 0.45 + 0.2 * pulse, eyeK = 0.7 + 0.2 * pulse + 0.3 * awake, streakK = 0.8 + 0.4 * awake;
-  // The trim's flash, on the opening's edge, fading inward as the rim's colour does.
-  const edgeK = trim > 0 ? trim * TRIM_FLASH_EDGE : 0;
-  const [t0, t1, t2] = pal.tint;
-  const pw = picture?.width ?? 0, ph = picture?.height ?? 0, pd = picture?.data;
-  for (let j = 0; j < v.n; j++) {
-    const px = v.px[j]!, py = v.py[j]!;
-    const c0 = v.cos[j]!, s0 = v.sin[j]!;
-    const ca = c0 * ct - s0 * st, sa = s0 * ct + c0 * st;
-    const rx = v.rx[j]!, ry = v.ry[j]!;
-    const smoke = l0.weight * noise(ca * rx * l0.scale + 40, sa * ry * l0.scale + 40) + l1.weight * noise(ca * rx * l1.scale + 40, sa * ry * l1.scale + 40);
-    const wx = WAVER * (waverRow[py]! + 0.5 * waverDiag[px + py]!);
-    const wy = WAVER * (waverCol[px]! + 0.5 * waverAnti[px - py + H]!);
-    // Seen through the portal's light: the far side takes its colour, darkens toward the eye and has smoke drifting
-    // across it, with streaks brighter where the smoke is thick.
-    const shade = v.shade[j]! * (0.7 + 0.6 * smoke);
-    const streak = Math.min(1, v.streak[j]! * (0.3 + 0.9 * smoke) * streakK);
-    const k = v.fixed[j] ? 1 : v.rimK[j]! * rimK;
-    const eye = Math.min(1, v.core[j]! * eyeK);
-    const edge = edgeK * v.rimK[j]!;
-    // The rim's colour (streaks, then the rim), then the eye's (the eye, then the trim's flash), laid on as one.
-    const sk = shade * lightOver(pal.rim, pal.core, streak, k, eye, edge, lightAdd);
-    const a0 = lightAdd[0]!, a1 = lightAdd[1]!, a2 = lightAdd[2]!;
-    // The light and smoke are per world pixel; the far side under them is drawn D x D finer.
-    const qx0 = pw / 2 + (px - cx + wx) * D + 0.5, qy0 = ph / 2 + (py - my + wy) * D + 0.5;
-    for (let sy = 0; sy < D; sy++) {
-      const row = ((py * D + sy) * FW + px * D) * 4;
-      const qrow = pd ? Math.min(ph - 1, Math.max(0, Math.floor(qy0 + sy))) * pw : 0;
-      for (let sx = 0; sx < D; sx++) {
-        let pr = 24, pg = 20, pb = 28;
-        if (pd) {
-          const q = (qrow + Math.min(pw - 1, Math.max(0, Math.floor(qx0 + sx)))) * 4;
-          pr = pd[q]!; pg = pd[q + 1]!; pb = pd[q + 2]!;
+  if (wake.made === undefined || t - wake.made >= OPENING_STAYS || t < wake.made) {
+    wake.made = t;
+    if (waverRow.length !== H) waverRow = new Float64Array(H);
+    if (waverCol.length !== W) waverCol = new Float64Array(W);
+    if (waverDiag.length !== W + H) { waverDiag = new Float64Array(W + H); waverAnti = new Float64Array(W + H); }
+    for (let py = 0; py < H; py++) waverRow[py] = Math.sin(py * 0.45 + ws * 2.3);
+    for (let px = 0; px < W; px++) waverCol[px] = Math.sin(px * 0.5 - ws * 2.0);
+    for (let s = 0; s < W + H; s++) { waverDiag[s] = Math.sin(s * 0.3 - ws * 1.7); waverAnti[s] = Math.sin((s - H) * 0.27 + ws * 1.4); }
+    const rimK = 0.45 + 0.2 * pulse, eyeK = 0.7 + 0.2 * pulse + 0.3 * awake, streakK = 0.8 + 0.4 * awake;
+    // The trim's flash, on the opening's edge, fading inward as the rim's colour does.
+    const edgeK = trim > 0 ? trim * TRIM_FLASH_EDGE : 0;
+    const [t0, t1, t2] = pal.tint;
+    const pw = picture?.width ?? 0, ph = picture?.height ?? 0, pd = picture?.data;
+    for (let j = 0; j < v.n; j++) {
+      const px = v.px[j]!, py = v.py[j]!;
+      const c0 = v.cos[j]!, s0 = v.sin[j]!;
+      const ca = c0 * ct - s0 * st, sa = s0 * ct + c0 * st;
+      const rx = v.rx[j]!, ry = v.ry[j]!;
+      const smoke = l0.weight * noise(ca * rx * l0.scale + 40, sa * ry * l0.scale + 40) + l1.weight * noise(ca * rx * l1.scale + 40, sa * ry * l1.scale + 40);
+      const wx = WAVER * (waverRow[py]! + 0.5 * waverDiag[px + py]!);
+      const wy = WAVER * (waverCol[px]! + 0.5 * waverAnti[px - py + H]!);
+      // Seen through the portal's light: the far side takes its colour, darkens toward the eye and has smoke drifting
+      // across it, with streaks brighter where the smoke is thick.
+      const shade = v.shade[j]! * (0.7 + 0.6 * smoke);
+      const streak = Math.min(1, v.streak[j]! * (0.3 + 0.9 * smoke) * streakK);
+      const k = v.fixed[j] ? 1 : v.rimK[j]! * rimK;
+      const eye = Math.min(1, v.core[j]! * eyeK);
+      const edge = edgeK * v.rimK[j]!;
+      // The rim's colour (streaks, then the rim), then the eye's (the eye, then the trim's flash), laid on as one.
+      const sk = shade * lightOver(pal.rim, pal.core, streak, k, eye, edge, lightAdd);
+      const a0 = lightAdd[0]!, a1 = lightAdd[1]!, a2 = lightAdd[2]!;
+      // The light and smoke are per world pixel; the far side under them is drawn D x D finer.
+      const qx0 = pw / 2 + (px - cx + wx) * D + 0.5, qy0 = ph / 2 + (py - my + wy) * D + 0.5;
+      for (let sy = 0; sy < D; sy++) {
+        const row = ((py * D + sy) * FW + px * D) * 4;
+        const qrow = pd ? Math.min(ph - 1, Math.max(0, Math.floor(qy0 + sy))) * pw : 0;
+        for (let sx = 0; sx < D; sx++) {
+          let pr = 24, pg = 20, pb = 28;
+          if (pd) {
+            const q = (qrow + Math.min(pw - 1, Math.max(0, Math.floor(qx0 + sx)))) * 4;
+            pr = pd[q]!; pg = pd[q + 1]!; pb = pd[q + 2]!;
+          }
+          const lum = pr * 0.3 + pg * 0.59 + pb * 0.11;
+          const i = row + sx * 4;
+          out[i] = (pr * 0.55 + lum * t0) * sk + a0;
+          out[i + 1] = (pg * 0.55 + lum * t1) * sk + a1;
+          out[i + 2] = (pb * 0.55 + lum * t2) * sk + a2;
+          out[i + 3] = opacity;
         }
-        const lum = pr * 0.3 + pg * 0.59 + pb * 0.11;
-        const i = row + sx * 4;
-        out[i] = (pr * 0.55 + lum * t0) * sk + a0;
-        out[i + 1] = (pg * 0.55 + lum * t1) * sk + a1;
-        out[i + 2] = (pb * 0.55 + lum * t2) * sk + a2;
-        out[i + 3] = opacity;
       }
     }
+    g.putImageData(frameData, 0, 0);
   }
-  g.putImageData(frameData, 0, 0);
 
   const left = Math.round(x - W / 2), top = Math.round(foot - H);
   ctx.save();

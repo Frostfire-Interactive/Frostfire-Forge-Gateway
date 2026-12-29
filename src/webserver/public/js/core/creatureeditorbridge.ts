@@ -64,6 +64,7 @@ const WORN: Array<[key: string, label: string, slot: string]> = [
 const TRIGGER_WORDS: Record<string, string> = {
   combat_timer: "On a timer, in a fight",
   hp_below: "Once its health is low",
+  fight_time: "Once the fight has lasted a while",
   on_aggro: "When a fight starts",
   on_death: "When it dies",
   on_evade: "When it gives up and resets",
@@ -106,9 +107,12 @@ const TEMPLATE_PROBLEMS: Array<[RegExp, string]> = [
   [/^Sprite type /, "sprite_type"],
   [/^A sprite name is required/, "sprite"],
   [/^Loot table /, "loot_table_id"],
+  [/^Heroic loot table /, "heroic_loot_table_id"],
+  [/^Mythic loot table /, "mythic_loot_table_id"],
 ];
 const ABILITY_PROBLEMS: Array<[RegExp, string]> = [
   [/^Spell /, "spell_id"],
+  [/^Dungeon mode /, "min_mode"],
   [/^Trigger /, "trigger"],
   [/^Target mode /, "target_mode"],
   [/^Maximum cooldown /, "cooldown_max_ms"],
@@ -125,6 +129,13 @@ const ABILITY_PROBLEMS: Array<[RegExp, string]> = [
   [/^Burning time /, "area_lasts_ms"],
   [/^Burning interval /, "area_tick_ms"],
   [/^Warning /, "warning"],
+  [/^Fight time /, "trigger_value"],
+  [/^Phase start /, "health_from"],
+  [/^Phase end /, "health_to"],
+  [/^Called creature does/, "summon_template_id"],
+  [/^Called creatures /, "summon_count"],
+  [/^Health of called creatures /, "summon_health_pct"],
+  [/^Own damage /, "rage_pct"],
 ];
 const SPAWN_PROBLEMS: Array<[RegExp, string]> = [
   [/^Map /, "map"],
@@ -422,7 +433,7 @@ class CreatureEditorBridge {
     if (path.startsWith("abilities.")) return "abilities";
     if (path.startsWith("spawn.")) return "spawns";
     if (path.startsWith("sprite") || path === "scale") return "appearance";
-    return ["xp_mult", "loot_table_id", "gold_min", "gold_max"].includes(path) ? "rewards" : "general";
+    return ["xp_mult", "loot_table_id", "heroic_loot_table_id", "mythic_loot_table_id", "gold_min", "gold_max"].includes(path) ? "rewards" : "general";
   }
 
   private problemsByTab(): Record<string, number> {
@@ -585,7 +596,7 @@ class CreatureEditorBridge {
       { key: "can_move", label: "Can move", type: "switch", wide: true, hint: "Off means it stays where it spawned, even in a fight." },
       { key: "leash_override", label: "Leash range", type: "number", unit: "yards", placeholder: "60", hint: "How far it chases from where the fight started before resetting. Empty means the usual 60." },
       { key: "aggro_radius_override", label: "Aggro radius", type: "number", unit: "yards", placeholder: "20", hint: "Empty means the usual 20. It grows or shrinks 1 yard per level of difference to the player." },
-      { key: "assist_radius", label: "Assist radius", type: "number", unit: "yards", hint: "Idle allies this close join in when it is pulled." },
+      { key: "assist_radius", label: "Assist radius", type: "number", unit: "yards", hint: "Idle allies this close join in when it is pulled: those of its own creature type, and in a dungeon or raid all kinds." },
       { key: "call_for_help_radius", label: "Call for help radius", type: "number", unit: "yards", hint: "Idle allies this close join in when it flees." },
       { key: "flee_at_hp_pct", label: "Flee at health", type: "number", unit: "%", hint: "0 means it never flees." },
       { key: "flee_duration_ms", label: "Flee duration", type: "number", unit: "ms" },
@@ -615,9 +626,13 @@ class CreatureEditorBridge {
   }
 
   private rewardFields(): Field[] {
+    const table = (key: string, label: string, hint: string, none: string): Field =>
+      ({ key, label, type: "asset", noIcons: true, hint, assets: () => [{ value: 0, label: none }, ...this.data.lootTables.map((t: any) => ({ value: t.id, label: t.name }))] });
     return [
       { key: "xp_mult", label: "XP multiplier", type: "number", step: 0.1, hint: "1 is the normal XP for its level." },
-      { key: "loot_table_id", label: "Loot table", type: "asset", noIcons: true, hint: "Items rolled into its corpse.", assets: () => [{ value: 0, label: "None" }, ...this.data.lootTables.map((t: any) => ({ value: t.id, label: t.name }))] },
+      table("loot_table_id", "Loot table", "Items rolled into its corpse.", "None"),
+      table("heroic_loot_table_id", "Heroic loot table", "Used instead in a Heroic dungeon.", "The same as Normal"),
+      table("mythic_loot_table_id", "Mythic loot table", "Used instead in a Mythic dungeon.", "The same as Heroic"),
     ];
   }
 
@@ -652,8 +667,9 @@ class CreatureEditorBridge {
   private abilityFields(): Field[] {
     return [
       { key: "spell_id", label: "Spell", type: "asset", rerender: true, fallback: "wand", assets: () => this.data.spells.map((s: any) => ({ value: s.id, label: s.name, image: s.icon })) },
+      { key: "min_mode", label: "Dungeon mode", type: "segmented", options: () => [{ value: "normal", label: "All" }, { value: "heroic", label: "Heroic and up" }, { value: "mythic", label: "Mythic" }], hint: "In which dungeon modes it is used." },
       { key: "trigger", label: "Trigger", type: "select", options: choices(this.data.triggers, TRIGGER_WORDS) },
-      { key: "trigger_value", label: "Health threshold", type: "number", unit: "%", hint: "Only used by the low health trigger." },
+      { key: "trigger_value", label: "Trigger value", type: "number", hint: "Percent of its health for the low health trigger, seconds for a fight that has lasted a while." },
       { key: "target_mode", label: "Target", type: "select", options: choices(this.data.targetModes, TARGET_WORDS) },
       { key: "initial_cd_min_ms", label: "Minimum initial delay", type: "number", unit: "ms", hint: "Wait before the first use, picked between the two." },
       { key: "initial_cd_max_ms", label: "Maximum initial delay", type: "number", unit: "ms" },
@@ -662,6 +678,8 @@ class CreatureEditorBridge {
       { key: "chance_pct", label: "Chance", type: "number", unit: "%", hint: "How often it is cast when its turn comes." },
       { key: "max_range", label: "Max range", type: "number", unit: "yards", hint: "0 uses the spell's own range." },
       { key: "priority", label: "Priority", type: "number", hint: "When several are ready at once, the highest goes first." },
+      { key: "health_from", label: "Phase start", type: "number", unit: "% of health", hint: "Used once its health is this low. 100 is from the start." },
+      { key: "health_to", label: "Phase end", type: "number", unit: "% of health", hint: "No longer used at this health. 0 is until it dies." },
       { key: "damage_pct", label: "Damage", type: "number", unit: "%", hint: "Of what the spell deals or heals by itself. 200 is twice as hard." },
       { key: "area_shape", label: "Marked area", type: "select", options: () => ["", ...this.data.areaShapes].map((value: string) => ({ value, label: AREA_WORDS[value] ?? words(value) })), hint: "Shown on the ground for the spell's cast time, then it hits whoever is there." },
       { key: "area_size", label: "Area size", type: "number", unit: "yards", hint: "The radius, or how long a cone or a line is." },
@@ -671,6 +689,10 @@ class CreatureEditorBridge {
       { key: "area_lasts_ms", label: "Keeps burning for", type: "number", unit: "ms", hint: "0 for not at all." },
       { key: "area_tick_ms", label: "Burns every", type: "number", unit: "ms" },
       { key: "area_tick_pct", label: "Burning damage", type: "number", unit: "% of health" },
+      { key: "summon_template_id", label: "Calls a creature", type: "asset", noIcons: true, hint: "It joins the fight, gives no loot or experience, and leaves when the fight ends.", assets: () => [{ value: 0, label: "None" }, ...this.data.templates.map((t: any) => ({ value: t.id, label: `${t.name} (${t.level_max})` }))] },
+      { key: "summon_count", label: "How many it calls", type: "number" },
+      { key: "summon_health_pct", label: "Health of those it calls", type: "number", unit: "%", hint: "Of what such a creature has. 100 changes nothing." },
+      { key: "rage_pct", label: "Own damage after it", type: "number", unit: "%", hint: "Of what the creature deals from then on, until the fight ends. 100 changes nothing." },
       { key: "warning", label: "Warning", type: "text", wide: true, hint: "Shown to the players near while it is cast." },
       { key: "area_follows", label: "The mark stays on its player", type: "switch", wide: true },
       { key: "interruptible", label: "Interruptible", type: "switch", wide: true },
@@ -699,7 +721,7 @@ class CreatureEditorBridge {
 
   /** A new ability for the selected creature (bound to it when saved). */
   private newAbility(): any {
-    return { id: 0, spell_id: this.data.spells[0]?.id ?? 0, trigger: "combat_timer", trigger_value: 0, initial_cd_min_ms: 3000, initial_cd_max_ms: 6000, cooldown_min_ms: 8000, cooldown_max_ms: 12000, chance_pct: 100, damage_pct: 100, target_mode: "current", max_range: 30, interruptible: true, priority: 0, area_shape: "", area_size: 0, area_width: 0, area_count: 1, area_follows: false, area_health_pct: 0, area_lasts_ms: 0, area_tick_ms: 1000, area_tick_pct: 0, warning: "" };
+    return { id: 0, spell_id: this.data.spells[0]?.id ?? 0, min_mode: "normal", trigger: "combat_timer", trigger_value: 0, initial_cd_min_ms: 3000, initial_cd_max_ms: 6000, cooldown_min_ms: 8000, cooldown_max_ms: 12000, chance_pct: 100, damage_pct: 100, target_mode: "current", max_range: 30, interruptible: true, priority: 0, area_shape: "", area_size: 0, area_width: 0, area_count: 1, area_follows: false, area_health_pct: 0, area_lasts_ms: 0, area_tick_ms: 1000, area_tick_pct: 0, warning: "", health_from: 100, health_to: 0, summon_template_id: 0, summon_count: 0, summon_health_pct: 100, rage_pct: 100 };
   }
 
   /** The selected creature's saved abilities, as an editable copy. */
@@ -1580,7 +1602,7 @@ class CreatureEditorBridge {
   /** The server treats 0 as "no relation" for optional links. */
   private withNullLinks(entry: any): any {
     const payload = { ...entry };
-    for (const key of ["patrol_path_id", "link_group_id", "pool_id", "loot_table_id", "rare_template_id"]) {
+    for (const key of ["patrol_path_id", "link_group_id", "pool_id", "loot_table_id", "heroic_loot_table_id", "mythic_loot_table_id", "rare_template_id"]) {
       if (payload[key] === 0) payload[key] = null;
     }
     return payload;

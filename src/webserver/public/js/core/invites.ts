@@ -139,6 +139,36 @@ function closeDungeonSizePopup() {
   document.getElementById("dungeon-size-popup")?.remove();
 }
 
+interface DungeonModeOffer { mode: string; label: string; locked: string | null }
+
+/** A button for each difficulty; under them, why one is locked. `chosen` marks one of them, when a group size is picked as well. */
+function dungeonModeButtons(offers: DungeonModeOffer[], chosen: string | null | undefined, onPick: (mode: string) => void): HTMLElement[] {
+  const row = document.createElement("div");
+  row.className = "dungeon-modes";
+  const made = offers.map((offer) => {
+    const button = document.createElement("button");
+    button.className = "dungeon-mode";
+    button.innerText = String(offer.label ?? offer.mode);
+    if (offer.locked) button.disabled = true;
+    else {
+      button.addEventListener("click", () => {
+        if (chosen) mark(offer.mode);
+        onPick(offer.mode);
+      });
+    }
+    row.appendChild(button);
+    return { mode: offer.mode, button };
+  });
+  const mark = (mode: string) => { for (const one of made) one.button.ariaPressed = String(one.mode === mode); };
+  if (chosen) mark(chosen);
+  const locked = offers.filter((offer) => offer.locked);
+  if (!locked.length) return [row];
+  const why = document.createElement("div");
+  why.className = "dungeon-modes-locked";
+  why.innerText = locked.map((offer) => `${offer.label ?? offer.mode}: ${offer.locked}`).join("\n");
+  return [row, why];
+}
+
 export function createDungeonSizePopup(choice: any) {
   closeDungeonSizePopup();
   // Open as long as the server keeps the choice open.
@@ -149,20 +179,37 @@ export function createDungeonSizePopup(choice: any) {
   const heading = document.createElement("h2");
   heading.innerText = String(choice.name ?? "Dungeon");
   const text = document.createElement("p");
-  text.innerText = "Choose a group size";
+  // (the largest group first)
+  const sizes: number[] = Array.isArray(choice.sizes) ? [...choice.sizes].sort((a: number, b: number) => b - a) : [];
+  const modes: DungeonModeOffer[] = Array.isArray(choice.modes) ? choice.modes : [];
+  text.innerText = !modes.length ? "Choose a group size" : sizes.length > 1 ? "Choose a difficulty and a group size" : "Choose a difficulty";
   const buttons = document.createElement("div");
   buttons.className = "button-container";
-  popup.append(heading, text, buttons);
+  popup.append(heading, text);
 
-  for (const size of Array.isArray(choice.sizes) ? choice.sizes : []) {
-    const button = document.createElement("button");
-    button.innerText = `${size} players`;
-    button.addEventListener("click", () => {
-      sendRequest({ type: "DUNGEON_SIZE_PICK", data: { authorization: choice.authorization, size } });
-      closeDungeonSizePopup();
-    });
-    buttons.appendChild(button);
+  let mode = modes.find((offer) => !offer.locked)?.mode;
+  const enter = (size: number | undefined) => {
+    sendRequest({ type: "DUNGEON_SIZE_PICK", data: { authorization: choice.authorization, size, ...(mode ? { mode } : {}) } });
+    closeDungeonSizePopup();
+  };
+  if (modes.length) popup.append(...dungeonModeButtons(modes, sizes.length > 1 ? mode : null, (picked) => {
+    mode = picked;
+    // One group size: the difficulty is the whole choice.
+    if (sizes.length <= 1) enter(sizes[0]);
+  }));
+  if (!modes.length || sizes.length > 1) {
+    const row = document.createElement("div");
+    row.className = "dungeon-sizes";
+    for (const size of sizes) {
+      const button = document.createElement("button");
+      button.innerText = `${size} players`;
+      button.addEventListener("click", () => enter(size));
+      row.appendChild(button);
+    }
+    popup.append(row);
   }
+  popup.append(buttons);
+
   const cancel = document.createElement("button");
   cancel.innerText = "Cancel";
   cancel.addEventListener("click", closeDungeonSizePopup);

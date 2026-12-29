@@ -18,7 +18,7 @@ Casting spells and attacking creatures need a full account.
 - On a touch screen, tap a player or creature to target it.
 - Click empty ground to drop your target.
 
-The target frame shows your target's name, level, health and mana. A target that moves too far away is dropped.
+The target frame shows your target's name, level, health and mana. Move the mouse over it, or over your own frame, to see health and mana in numbers. A target that moves too far away is dropped.
 
 ## The spellbook and hotbar
 
@@ -131,7 +131,7 @@ Both health and mana come back on their own:
 
 | Resource | Regeneration |
 |----------|--------------|
-| Mana | About 5% of your maximum every second, even in a fight |
+| Mana | A share of your maximum every second; the realm sets one share for in combat and one for out of combat |
 | Health | About 1% of your maximum every second, but only out of combat |
 
 You count as being in combat for 5 seconds after the last hit you dealt or took. While in combat you also cannot mount, cannot change equipment and cannot travel through warps.
@@ -177,7 +177,7 @@ If the graveyard offer is in your way, select **Cancel**. It comes back when you
 
 ## PvP and no-PvP areas
 
-You can attack other players, except in no-PvP areas.
+You can attack other players, except in no-PvP areas. A realm can switch this off; in [battlegrounds](#/player-guide/battlegrounds) you can always attack the other side.
 
 - If you or your target stands in a no-PvP area, harmful spells do not work. Nothing is shown: the spell simply does not start.
 - You cannot place a harmful ground spell inside a no-PvP area. You see "You cannot cast that into a no-PvP area".
@@ -188,6 +188,7 @@ Some players can never be attacked:
 | Who | Message |
 |-----|---------|
 | Members of your own party | "You cannot attack your party members" |
+| Players on your side of a battleground | "You cannot attack your own side" |
 | Guests | "You cannot attack guests." |
 | Ghosts | "You cannot attack ghosts." |
 

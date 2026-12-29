@@ -13,9 +13,9 @@ export const changesOverLife = (p: Changing): boolean => (!!p.color_end && p.col
 export const FADE_IN = 0.4, FADE_OUT = 0.4;
 
 /** How much of a particle shows at this point of its life, 0 to 1: it appears over `fadeIn` of its life, and fades away. */
-export function shownAt(lifetime: number, left: number, fadeIn: unknown = FADE_IN): number {
+export function shownAt(lifetime: number, left: number, fadeIn: unknown = FADE_IN, fadeOut = FADE_OUT): number {
   const n = Number(fadeIn), appears = lifetime * (fadeIn === null || fadeIn === undefined || !Number.isFinite(n) ? FADE_IN : Math.min(1, Math.max(0, n))), age = lifetime - left;
-  return Math.max(0, Math.min(age < appears ? age / appears : 1, left / (lifetime * FADE_OUT)));
+  return Math.max(0, Math.min(age < appears ? age / appears : 1, left / (lifetime * fadeOut)));
 }
 
 /** The step a particle is at: 0 as it starts, LIFE_STEPS - 1 as it ends. */

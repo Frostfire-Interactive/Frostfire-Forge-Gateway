@@ -259,7 +259,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `SAVE_HOTBAR` | To server | Spells | Save the hotbar layout |
 | `LOAD_HOTBAR` | Unused | Spells | A builder exists (`packetManager.loadHotBar`) but nothing calls it |
 | `PLAYER_DIED` | To client | Death | The player died. Carries the corpse position |
-| `RELEASE_SPIRIT` | To server | Death | Release to the graveyard as a ghost. Inside a dungeon copy it revives the player at the dungeon entrance instead, or at their dungeon portal when the dungeon no longer exists |
+| `RELEASE_SPIRIT` | To server | Death | Release to the graveyard as a ghost. Inside a dungeon copy it revives the player where the last boss was killed instead (at the entrance when none was), or at their dungeon portal when the dungeon no longer exists |
 | `PLAYER_GHOST` | To client | Death | A player became, or stopped being, a ghost |
 | `REVIVE_OFFER` | To client | Death | A ghost may revive at its corpse, with the corpse position. Also sent with `revoked` to withdraw the offer |
 | `CONFIRM_REVIVE` | To server | Death | Accept the revive at the corpse |
@@ -494,22 +494,64 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `CLASS_EDITOR_DELETE_SUBCLASS` | To server | Class editor | Delete a subclass: `{ id }` |
 | `CLASS_EDITOR_RESULT` | To client | Class editor | Whether a change worked |
 | `CLASS_EDITOR_UPDATED` | To client | Class editor | The class list changed |
-| `TOGGLE_DUNGEON_EDITOR` | To client | Dungeon editor | Open or close the [Dungeon Tool](#/tools/dungeon-tool) (for `/de`, `/dungeoneditor`, `/poe` and `/portaleditor`) |
-| `DUNGEON_EDITOR_LIST` | To server | Dungeon editor | Ask for the editor's data |
-| `DUNGEON_EDITOR_DATA` | To client | Dungeon editor | The editor's data |
-| `DUNGEON_EDITOR_SAVE` | To server | Dungeon editor | Save a dungeon |
-| `DUNGEON_EDITOR_DELETE` | To server | Dungeon editor | Delete a dungeon |
-| `DUNGEON_EDITOR_RESULT` | To client | Dungeon editor | Whether a change worked |
-| `DUNGEON_EDITOR_UPDATED` | To client | Dungeon editor | The dungeon list changed |
+| `TOGGLE_DUNGEON_EDITOR` | To client | Instance editor | Open or close the [Instance Editor](#/tools/instance-editor) (for `/de`, `/dungeoneditor`, `/poe` and `/portaleditor`) |
+| `DUNGEON_EDITOR_LIST` | To server | Instance editor | Ask for the editor's data |
+| `DUNGEON_EDITOR_DATA` | To client | Instance editor | The editor's data |
+| `DUNGEON_EDITOR_SAVE` | To server | Instance editor | Save a dungeon |
+| `DUNGEON_EDITOR_DELETE` | To server | Instance editor | Delete a dungeon |
+| `DUNGEON_EDITOR_RESULT` | To client | Instance editor | Whether a change worked |
+| `DUNGEON_EDITOR_UPDATED` | To client | Instance editor | The dungeon list changed |
 | `MAP_OBJECT_OPTIONS` | To server | Map editor | Ask for the dungeons and loot tables the chest and dungeon portal pickers offer. Needs `server.admin` or `server.*` |
 | `MAP_OBJECT_OPTIONS_DATA` | To client | Map editor | `{ dungeons, lootTables }`, each a list of `{ id, name }` |
-| `DUNGEON_SIZE_CHOICE` | To client | Dungeons | A raid that can open at more than one size asks the player for one: `{ dungeonId, name, sizes, authorization }` |
-| `DUNGEON_SIZE_PICK` | To server | Dungeons | The size picked: `{ authorization, size }`. Answers the choice within 60 seconds |
+| `DUNGEON_SIZE_CHOICE` | To client | Dungeons | A raid that can open at more than one size, or a dungeon with more than one mode, asks the player for one: `{ dungeonId, name, sizes, modes, authorization }`. `modes` is a list of `{ mode, label, locked }`, with the reason in `locked` or null, and is empty when there is nothing to choose |
+| `DUNGEON_SIZE_PICK` | To server | Dungeons | The size or mode picked: `{ authorization, size, mode }`. Answers the choice within 60 seconds |
+| `FINDER_OPEN` | To server | Group finder | Ask for the group finder's window. Answered with `FINDER_OFFER` and `FINDER_BOARD`, which is then sent again when it changes |
+| `FINDER_CLOSE` | To server | Group finder | The window was closed: no more `FINDER_BOARD` |
+| `FINDER_OFFER` | To client | Group finder | What the player can queue and be listed for: `{ roles, role, party, canQueue, modes, dungeons, abilities }`. `canQueue` is why they cannot, or null; `modes` is a list of `{ mode, label }`, with `lfg` first; each dungeon or raid is `{ id, name, type, levels, slots, filled, refused, modes, bosses, picture }`. `slots` is how many of each role its group has, `filled` those of the party, and `refused` why the party cannot queue for it, or null. `picture` is the place on its map that stands for it. Each boss is `{ name, subname, level, type, head, abilities }`, and what each ability does is in `abilities` by its name |
+| `FINDER_JOIN` | To server | Group finder | Queue for Easy: `{ role, dungeon }`. The server checks both again. One dungeon or raid at a time |
+| `FINDER_REFILL` | To server | Group finder | The leader of an Easy group looks for a replacement |
+| `FINDER_LEAVE` | To server | Group finder | Leave the queue |
+| `FINDER_READY` | To server | Group finder | Answer the ready check: `{ match, ready }` |
+| `FINDER_ENTER` | To server | Group finder | Go inside the dungeon of the player's Easy group again |
+| `FINDER_STATUS` | To client | Group finder | Where the player stands, sent when it changes and at login: `{ queue, check, group }`, each null when it does not apply. Each names the dungeon and counts the roles (`slots`, `filled`, `ready`), never a player. `group.entrance` is `{ map, x, y, place }`, marked on the maps, and null for Easy |
+| `FINDER_LIST` | To server | Group finder | Be listed for one dungeon or raid at a difficulty: `{ as, role, mode, dungeon }`, with `as` either `player` or `group`. A new listing replaces the old one |
+| `FINDER_UNLIST` | To server | Group finder | Remove the listing |
+| `FINDER_ASK` | To server | Group finder | Request an invitation to a listed group, or take the request back: `{ group, role, on }` |
+| `FINDER_REPLY` | To server | Group finder | The leader of a listed group answers a request: `{ name, accept }` |
+| `FINDER_INVITE` | To server | Group finder | Invite a listed player to the party: `{ name }`. They get the usual party invitation |
+| `FINDER_BOARD` | To client | Group finder | Who is listed: `{ mine, groups, players, asks }`. `mine` is the player's own listing or null, and `asks` the requests to the group they lead |
+| `BATTLE_OPEN` | To server | Battlegrounds | Ask for the battlegrounds window. Answered with `BATTLE_OFFER` |
+| `BATTLE_OFFER` | To client | Battlegrounds | What the player can queue for: `{ battlegrounds, party, canQueue, wins, losses, kills, deaths }`. Each battleground has its `map` (`{ name, width, height }` in px, or null) and `objectives`, a list of `{ kind, count, worth, every, x, y, head }`: the kinds of places there are, how many, the reinforcements one is worth and where the first of them is. Rewards are never sent ahead of the battle. `canQueue` is why they cannot queue at all, or null |
+| `BATTLE_CLOSE` | To server | Battlegrounds | The window was closed: no more `BATTLE_WAITING` |
+| `BATTLE_WAITING` | To client | Battlegrounds | How many wait for each battleground, sent when it changes to whoever has the window open |
+| `BATTLE_JOIN` | To server | Battlegrounds | Queue for every battleground of the player's level, with the party if they lead one. Which one they get is random |
+| `BATTLE_LEAVE` | To server | Battlegrounds | Leave the queue |
+| `BATTLE_ANSWER` | To server | Battlegrounds | Enter the battle that is ready, or not: `{ enter }` |
+| `BATTLE_QUIT` | To server | Battlegrounds | Leave the battle |
+| `BATTLE_FLAG` | To server | Battlegrounds | Use the flag of a place the player stands at: `{ place }`. The server checks the distance and who holds it |
+| `BATTLE_WATCH` | To server | Battlegrounds | Start or stop getting the score: `{ on }` |
+| `BATTLE_STATUS` | To client | Battlegrounds | Where the player stands, sent when it changes and at login: `{ queue, invite, inBattle }` |
+| `BATTLE_DETAILS` | To client | Battlegrounds | What the battleground is about, sent when the player comes in: `{ id, name, description, teamSize, reinforcements, sides, map, objectives }` |
+| `BATTLE_STATE` | To client | Battlegrounds | The battle the player is in, or null: `{ id, name, map, phase, side, leftMs, riseMs, sides, places, gates, reach }` |
+| `BATTLE_MATES` | To client | Battlegrounds | Where everyone on the player's side is: a list of `{ n, x, y, d }` (name, position, 1 when dead) |
+| `BATTLE_NEWS` | To client | Battlegrounds | A line for the middle of the screen: `{ text, color }` |
+| `BATTLE_SCORE` | To client | Battlegrounds | What each player has done, while the score is open |
+| `BATTLE_RESULT` | To client | Battlegrounds | The battle is over: `{ winner, won, pay }`. `pay` is `{ earned, coins, items, mailed }`, each item `{ name, quantity, info }` |
+| `LIVE_BATTLE_LIST` | To server | Instance editor | Ask for the battles that run: `{ watch }`, the id of the one to be shown, or null. Asked again every few seconds; whoever stops for 15 seconds is shown no more. Checks the permission every time |
+| `LIVE_BATTLE_SPECTATE` | To server | Instance editor | Go onto the map of a battle to watch it, hidden: `{ battle, beside }`, its id and the player to arrive at, or null for the middle. `{ battle: null, watch }` ends it and keeps the battle `watch` on the tab. |
+| `LIVE_BATTLE_DATA` | To client | Instance editor | The battles that run: `{ battles }`, each `{ id, name, sides }` |
+| `LIVE_BATTLE_VIEW` | To client | Instance editor | The battle that is watched, once a second: `{ battle, map, score, news, players, leaders }` |
+| `LIVE_BATTLE_RESULT` | To client | Instance editor | Why nothing can be shown: `{ ok, errors }` |
+| `BATTLEGROUND_EDITOR_LIST` | To server | Instance editor | Ask for the battlegrounds and what their form offers |
+| `BATTLEGROUND_EDITOR_DATA` | To client | Instance editor | The answer |
+| `BATTLEGROUND_EDITOR_SAVE` | To server | Instance editor | Save a battleground |
+| `BATTLEGROUND_EDITOR_DELETE` | To server | Instance editor | Delete a battleground |
+| `BATTLEGROUND_EDITOR_RESULT` | To client | Instance editor | Whether a change worked |
 | `DUNGEON_PORTAL_PREVIEW` | To server | Dungeons | Ask what a portal on the player's map leads to: `{ portal }` (its name). Sent once per portal with Mirror other side on, the first time it is drawn |
 | `DUNGEON_PORTAL_PREVIEW_DATA` | To client | Dungeons | `{ portal, map, x, y, tilewidth, tileheight, tilesets, color }`: the far place (a dungeon's entrance, a teleport's place, or the player's saved spot for an exit) in pixels and its map's tilesets, drawn inside the portal, and the `#rrggbb` colour the portal is drawn in. `map` is `null` when there is nothing to draw |
 | `DUNGEON_PORTAL_PEEK` | To server | Dungeons | `{ portal, on }`: start or stop the live feed of a portal the player is within 200 pixels of (two at most) |
 | `DUNGEON_PORTAL_PEEK_DATA` | To client | Dungeons | `{ portal, players: [{ i, x, y, d, m }], looks: [{ i, s }] }`: the players on the far side, up to 30 times a second when they change, relative to the far place; `s` is a player's sprites, sent once per player and look. Players only, from the viewer's own or party's copy, on the same node |
-| `MAP_PORTALS` | To client | Portal editor | `{ mapName, portals }`: a map's portals after a save on the Dungeon Tool's Portals tab or a dungeon link. Sent to the players on that map |
+| `MAP_PORTALS` | To client | Portal editor | `{ mapName, portals }`: a map's portals after a save on the Instance Editor's Portals tab or a dungeon link. Sent to the players on that map |
 | `PORTAL_EDITOR_LIST` | To server | Portal editor | Ask for the portals of the player's map |
 | `PORTAL_EDITOR_DATA` | To client | Portal editor | `{ map, portals, dungeons, maps, here, nameMax, sizeMin, sizeMax }` |
 | `PORTAL_EDITOR_SAVE` | To server | Portal editor | Create or change a portal: `{ original, map, name, mirror, destination, target, position, size, atMe }` (`map`: the map it stands on, else the editor's) |
@@ -520,7 +562,7 @@ Direction is taken from the code: "To server" means the receiver has a handler f
 | `SUMMON_STONE_EDITOR_SAVE` | To server | Summoning stone editor | Create or change a stone: `{ original, name, position: { x, y }, glowColor, atMe }` |
 | `SUMMON_STONE_EDITOR_DELETE` | To server | Summoning stone editor | Delete a stone: `{ name }` |
 | `SUMMON_STONE_EDITOR_RESULT` | To client | Summoning stone editor | `{ ok, errors, fields, name, action, data }`; `fields` keys are `name`, `position.x`, `position.y` and `glowColor` |
-| `MAP_SUMMONING_STONES` | To client | Summoning stones | `{ mapName, stones }`: a map's summoning stones after a save on the Dungeon Tool's Summoning stones tab. Sent to the players on that map |
+| `MAP_SUMMONING_STONES` | To client | Summoning stones | `{ mapName, stones }`: a map's summoning stones after a save on the Instance Editor's Summoning stones tab. Sent to the players on that map |
 | `SUMMON_STONE_TOUCH` | To server | Summoning stones | `{ name, target }`: the player clicked or tapped the stone of that name on their map, with the username of the party member they have targeted (left out when nobody is). The server checks the range (48 pixels of its foot) and runs the summon from there: a first touch with a target starts the summoner's 30 second cast, a second member's touch the 5 second cast. See [Summoning stones](#/player-guide/parties/summoning-stones) |
 | `DUNGEON_PORTALS_CHANGED` | To client | Dungeons | `{}`: a dungeon was saved or deleted. Sent to every player in the region; the client drops its portal previews and asks for them again |
 | `MAILBOXES` | To client | Mail | `{ map, mailboxes: [{ id, x, y }], iconUrl }`: where the mailboxes of the player's map stand. Sent with `MAP_MARKERS`, and again when an admin changes the map's mailboxes |

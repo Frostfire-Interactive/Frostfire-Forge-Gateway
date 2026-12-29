@@ -3,7 +3,7 @@ import Cache from "./cache.js";
 // (kept for the order the modules start in: see events.ts)
 import "./renderer.js";
 import { canvas } from "./ui.js";
-import { creatures, creatureAt, creatureTargetKey, parseCreatureTarget, setOurs } from "./creature.js";
+import { creatures, creatureAt, creatureTargetKey, parseCreatureTarget, setOurs, setOwnLevel } from "./creature.js";
 import creatureEditor from "./creatureeditor.js";
 import { clickCorpse } from "./creatureloot.js";
 import "./skeletons.js";
@@ -17,6 +17,8 @@ setOurs((username) => {
   const self: any = Array.from(cache.players).find((p: any) => p?.id === cachedPlayerId);
   return !!self && (sameName(self.username, username) || inPartyOf(self, username));
 });
+
+setOwnLevel(() => Number((Array.from(cache.players).find((p: any) => p?.id === cachedPlayerId) as any)?.stats?.level) || 0);
 
 /** Extra world pixels around a creature that still count as a tap on it. */
 const TOUCH_SLOP = 24;

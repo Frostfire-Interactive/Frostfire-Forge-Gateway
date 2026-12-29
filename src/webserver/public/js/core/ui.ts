@@ -1,3 +1,5 @@
+import type { CastState } from "./castbar.js";
+import { barPicture } from "./platebars.js";
 import { smoothContext } from "./smoothcanvas.js";
 import { sendRequest, cachedPlayerId } from "./socket.js";
 import { BIND_CONFIRM, equipData, needsBindConfirm, rowOf, slotEntries } from "./inventoryrows.js";
@@ -14,7 +16,6 @@ import { placeHotbar } from "./hotbarplacement.js";
 import { keepPartyTarget, partyAbsorb, updateFarPartyTargetStats } from "./partytarget.js";
 import { toZoomedPx, zoomOf } from "./uiscale.js";
 import { openGameContext, worldContext } from "./gamecanvas.js";
-import { applyPartyRoles } from "./partyroles.js";
 import { HotbarSaves, layoutSlots } from "./hotbarsaves.js";
 import { isPermanent, withEndTimes } from "./effecttime.js";
 import { showStun } from "./stunmark.js";
@@ -35,7 +36,7 @@ const canvas = document.getElementById("game") as HTMLCanvasElement;
 const ctx = openGameContext(canvas);
 const fpsSlider = document.getElementById("fps-slider") as HTMLInputElement;
 const healthBar = document.getElementById("health-progress-bar") as HTMLDivElement;
-const staminaBar = document.getElementById("stamina-progress-bar") as HTMLDivElement;
+const manaBar = document.getElementById("mana-progress-bar") as HTMLDivElement;
 const absorptionOverlayCanvas = document.getElementById("absorption-overlay-canvas") as HTMLCanvasElement;
 const absorptionOverlayCtx = absorptionOverlayCanvas ? absorptionOverlayCanvas.getContext("2d") : null;
 if (absorptionOverlayCanvas) {
@@ -43,6 +44,8 @@ if (absorptionOverlayCanvas) {
   absorptionOverlayCanvas.height = 16;
 }
 const xpBar = document.getElementById("xp-bar") as HTMLDivElement;
+/** The numbers on the bars of the hotbar, which show while the mouse is over it (game.css). */
+const barValues = { health: document.getElementById("health-bar-value"), mana: document.getElementById("mana-bar-value"), xp: document.getElementById("xp-bar-value") };
 const musicSlider = document.getElementById("music-slider") as HTMLInputElement;
 const effectsSlider = document.getElementById("effects-slider") as HTMLInputElement;
 const ambienceSlider = document.getElementById("ambience-slider") as HTMLInputElement;
@@ -77,6 +80,7 @@ const loadingScreen = document.getElementById("loading-screen");
 const usernameLabel = document.getElementById("stats-screen-username-label") as HTMLDivElement;
 const levelLabel = document.getElementById("stats-screen-level-label") as HTMLDivElement;
 const damageLabel = document.getElementById("stats-screen-damage-label") as HTMLDivElement;
+const resilienceLabel = document.getElementById("stats-screen-resilience-label") as HTMLDivElement;
 const healingLabel = document.getElementById("stats-screen-healing-label") as HTMLDivElement;
 const armorLabel = document.getElementById("stats-screen-armor-label") as HTMLDivElement;
 const critChanceLabel = document.getElementById("stats-screen-crit-chance-label") as HTMLDivElement;
@@ -1091,8 +1095,8 @@ document.addEventListener("touchcancel", () => {
   clearTouchDrag();
 });
 
-// A raid's frames hang below the player's frame and never reach the chat box: two columns, three when two would
-// reach it, and scaled down when three still would.
+// The party's frames stand between the player's frame and the chat box and never reach either: scaled down when there is
+// no room for them. A raid's hang below the player's frame in two columns, or three when two would reach the chat box.
 const RAID_GAP = 8;
 
 function shownRect(id: string): DOMRect | null {
@@ -1102,11 +1106,13 @@ function shownRect(id: string): DOMRect | null {
   return rect.height > 0 ? rect : null;
 }
 
-function fitRaidColumns() {
+function fitPartyFrames() {
   const partyContainer = document.getElementById("party-container");
   if (!partyContainer) return;
   for (const property of ["--raid-rows", "top", "bottom", "transform", "transform-origin", "max-height"]) partyContainer.style.removeProperty(property);
-  if (!partyContainer.classList.contains("party-raid")) return;
+  const raid = partyContainer.classList.contains("party-raid"), count = partyContainer.querySelectorAll(".party-member").length;
+  // (on a touch screen a party is a row under the player's frame)
+  if (!count || (!raid && getComputedStyle(partyContainer).flexDirection === "row")) return;
 
   const chat = shownRect("chat-container");
   const floor = (chat ? chat.top : window.innerHeight) - RAID_GAP;
@@ -1128,22 +1134,23 @@ function fitRaidColumns() {
   const unscaledHeight = () => partyContainer.getBoundingClientRect().height / (baseScale || 1);
   const zoom = zoomOf(partyContainer);
 
-  const count = partyContainer.querySelectorAll(".party-member").length;
   partyContainer.style.maxHeight = "none";
   partyContainer.style.setProperty("--raid-rows", String(Math.ceil(count / 2)));
   if (unscaledHeight() * baseScale > available) partyContainer.style.setProperty("--raid-rows", String(Math.ceil(count / 3)));
-  const scale = Math.min(baseScale, available / Math.max(1, unscaledHeight()));
+  const height = unscaledHeight(), scale = Math.min(baseScale, available / Math.max(1, height));
+  // (a party is in the middle of the room there is)
+  const top = raid ? ceiling : ceiling + (available - height * scale) / 2;
 
-  partyContainer.style.top = `${toZoomedPx(ceiling, zoom)}px`;
+  partyContainer.style.top = `${toZoomedPx(top, zoom)}px`;
   partyContainer.style.bottom = "auto";
   partyContainer.style.transformOrigin = "top left";
   partyContainer.style.transform = `scale(${scale})`;
 }
 
-window.addEventListener("resize", fitRaidColumns);
+window.addEventListener("resize", fitPartyFrames);
 // Your own frame can appear or change size after the raid was laid out.
 const raidSelfFrame = document.getElementById("self-frame");
-if (raidSelfFrame) new ResizeObserver(() => fitRaidColumns()).observe(raidSelfFrame);
+if (raidSelfFrame) new ResizeObserver(() => fitPartyFrames()).observe(raidSelfFrame);
 
 // On a narrow screen the hotbar never covers the chat box (hotbarplacement.ts): it slides right of the chat while it
 // still fits, and the chat rises above it when it does not. Moved with `translate`, which adds to each layout's own
@@ -1167,13 +1174,15 @@ function placeHotbarClearOfChat() {
   if (place.shiftX !== hotbarShift) {
     hotbarShift = place.shiftX;
     hotbar.style.translate = hotbarShift ? `${toZoomedPx(hotbarShift, zoomOf(hotbar))}px 0` : "";
+    // (the cast bar stays in the middle over it, also one that is running)
+    for (const bar of [castbar, activeCastbarClone]) if (bar) bar.style.translate = hotbar.style.translate;
   }
   if (place.liftChat !== chatLift) {
     chatLift = place.liftChat;
     chat.style.translate = chatLift ? `0 ${-toZoomedPx(chatLift, zoomOf(chat))}px` : "";
-    // (a raid's frames end above the chat box)
-    fitRaidColumns();
   }
+  // (the party's frames end above the chat box)
+  fitPartyFrames();
 }
 
 function queueHotbarPlacement() {
@@ -1189,6 +1198,13 @@ for (const id of ["hotbar", "chat-container"]) {
   if (element) new ResizeObserver(queueHotbarPlacement).observe(element);
 }
 
+/** The numbers on a bar of a party frame, shown while the mouse is over the frame. */
+function partyValue(): HTMLElement {
+  const value = document.createElement("div");
+  value.className = "party-member-value ui";
+  return value;
+}
+
 function createPartyUI(partyMembers: string[], players?: any[]) {
   const partyContainer = document.getElementById("party-container");
   if (!partyContainer) return;
@@ -1199,7 +1215,7 @@ function createPartyUI(partyMembers: string[], players?: any[]) {
   if (partyMembers.length === 0) {
     const existingMembers = partyContainer.querySelectorAll(".party-member");
     existingMembers.forEach(member => partyContainer.removeChild(member));
-    fitRaidColumns();
+    fitPartyFrames();
     keepPartyTarget([]);
     return;
   }
@@ -1255,17 +1271,17 @@ function createPartyUI(partyMembers: string[], players?: any[]) {
       const absorbOverlay = document.createElement("div");
       absorbOverlay.className = "party-member-health-absorb ui";
       absorbOverlay.style.display = "none";
-      healthBarContainer.appendChild(absorbOverlay);
+      healthBarContainer.append(absorbOverlay, partyValue());
 
-      const staminaBarContainer = document.createElement("div");
-      staminaBarContainer.className = "party-member-stamina-bar ui";
-      const staminaProgress = document.createElement("div");
-      staminaProgress.className = "party-member-stamina-progress ui";
-      staminaProgress.style.setProperty("--stamina-scale", "1");
-      staminaBarContainer.appendChild(staminaProgress);
+      const manaBarContainer = document.createElement("div");
+      manaBarContainer.className = "party-member-mana-bar ui";
+      const manaProgress = document.createElement("div");
+      manaProgress.className = "party-member-mana-progress ui";
+      manaProgress.style.setProperty("--mana-scale", "1");
+      manaBarContainer.append(manaProgress, partyValue());
 
       barsContainer.appendChild(healthBarContainer);
-      barsContainer.appendChild(staminaBarContainer);
+      barsContainer.appendChild(manaBarContainer);
 
       memberElement.appendChild(usernameElement);
       memberElement.appendChild(barsContainer);
@@ -1278,15 +1294,14 @@ function createPartyUI(partyMembers: string[], players?: any[]) {
             member,
             playerData.stats.health,
             playerData.stats.total_max_health,
-            playerData.stats.stamina,
-            playerData.stats.total_max_stamina
+            playerData.stats.mana,
+            playerData.stats.total_max_mana
           );
         }
       }
     }
   }
-  applyPartyRoles();
-  fitRaidColumns();
+  fitPartyFrames();
   keepPartyTarget(partyMembers);
 }
 
@@ -1578,8 +1593,8 @@ function updatePartyMemberOnlineStatus(username: string, isOnline: boolean) {
  * A party frame's stats. `absorb` is the member's barrier as the packet carried it: a member out of view is not loaded
  * here, so the frame cannot read it from them.
  */
-function updatePartyMemberStats(username: string, health: number, maxHealth: number, stamina: number, maxStamina: number, absorb?: number) {
-  updateFarPartyTargetStats(username, health, maxHealth, stamina, maxStamina, absorb);
+function updatePartyMemberStats(username: string, health: number, maxHealth: number, mana: number, maxMana: number, absorb?: number) {
+  updateFarPartyTargetStats(username, health, maxHealth, mana, maxMana, absorb);
   const partyContainer = document.getElementById("party-container");
   if (!partyContainer) return;
 
@@ -1591,7 +1606,7 @@ function updatePartyMemberStats(username: string, health: number, maxHealth: num
   if (!memberElement) return;
 
   const healthProgress = memberElement.querySelector(".party-member-health-progress") as HTMLElement;
-  const staminaProgress = memberElement.querySelector(".party-member-stamina-progress") as HTMLElement;
+  const manaProgress = memberElement.querySelector(".party-member-mana-progress") as HTMLElement;
 
   if (healthProgress && maxHealth > 0) {
     const healthPercent = (health / maxHealth) * 100;
@@ -1617,10 +1632,14 @@ function updatePartyMemberStats(username: string, health: number, maxHealth: num
     }
   }
 
-  if (staminaProgress && maxStamina > 0) {
-    const staminaScale = Math.max(0, Math.min(1, stamina / maxStamina));
-    staminaProgress.style.setProperty("--stamina-scale", staminaScale.toString());
+  if (manaProgress && maxMana > 0) {
+    const manaScale = Math.max(0, Math.min(1, mana / maxMana));
+    manaProgress.style.setProperty("--mana-scale", manaScale.toString());
   }
+
+  const [healthValue, manaValue] = memberElement.querySelectorAll<HTMLElement>(".party-member-value");
+  if (healthValue && maxHealth > 0) healthValue.textContent = `${Math.max(0, Math.round(health))}/${Math.round(maxHealth)}`;
+  if (manaValue && maxMana > 0) manaValue.textContent = `${Math.max(0, Math.round(mana))}/${Math.round(maxMana)}`;
 
   const absorbOverlay = memberElement.querySelector(".party-member-health-absorb") as HTMLElement;
   if (absorbOverlay) {
@@ -1680,8 +1699,16 @@ function updateHealthBar(bar: HTMLDivElement, healthPercent: number) {
   }
 }
 
-function updateStaminaBar(bar: HTMLDivElement, staminaPercent: number) {
-  fillTo(bar, staminaPercent);
+function updateManaBar(bar: HTMLDivElement, manaPercent: number) {
+  fillTo(bar, manaPercent);
+}
+
+const valuesShown: Record<string, string> = {};
+/** Writes what a bar of the hotbar stands at, as the unit frames do: "120 / 200". */
+function showBarValue(bar: keyof typeof barValues, has: number, most: number): void {
+  const says = most > 0 ? `${Math.max(0, Math.round(has))} / ${Math.round(most)}` : "", on = barValues[bar];
+  if (!on || valuesShown[bar] === says) return;
+  on.textContent = valuesShown[bar] = says;
 }
 
 /** The absorption last drawn over the health bar, as the share of it and nothing for none. */
@@ -1713,6 +1740,18 @@ function updateAbsorptionBar(absorbtion: number, totalMaxHealth: number) {
   ctxA.fillRect(Math.max(0, width - 1.5), barTop, 2, barHeight);
   ctxA.shadowBlur = 0;
 }
+
+/** Keeps the time left on the player's own cast bar for as long as the bar is there. */
+function countDown(bar: HTMLElement, endsAt: number): void {
+  const text = bar.children[2] as HTMLElement | undefined;
+  if (!text) return;
+  const show = () => { text.textContent = (Math.max(0, endsAt - performance.now()) / 1000).toFixed(1); };
+  show();
+  const timer = setInterval(() => { if (activeCastbarClone === bar) show(); else clearInterval(timer); }, 100);
+}
+
+/** Where the filling of the own cast bar is when this much of the cast is done: it comes in from the left, so its end keeps its shape. */
+const castFill = (share: number): string => `translateX(${(Math.max(0, Math.min(1, share)) - 1) * 100}%)`;
 
 function castSpell(id: string, spell: string, time: number) {
   const shownName = castName(spell);
@@ -1821,22 +1860,16 @@ function castSpell(id: string, spell: string, time: number) {
     interruptClone.style.zIndex = "100";
 
     const children = interruptClone.children;
-    const clonedProgress = children[0] as HTMLDivElement;
+    const clonedProgress = children[0]?.firstElementChild as HTMLDivElement;
     const clonedText = children[1] as HTMLDivElement;
 
     if (clonedProgress && clonedText) {
 
-      clonedProgress.style.transform = `scaleX(${currentProgress})`;
-      clonedProgress.style.transformOrigin = 'left';
+      clonedProgress.style.transform = castFill(currentProgress);
 
-      if (spell === 'failed') {
-        clonedProgress.style.background = 'linear-gradient(180deg, #ef4444 0%, #dc2626 50%, #b91c1c 100%)';
-        clonedProgress.style.boxShadow = '0 0 20px rgba(239, 68, 68, 0.6), inset 0 2px 4px rgba(255, 255, 255, 0.2), inset 0 -2px 4px rgba(0, 0, 0, 0.3)';
-      } else {
-        clonedProgress.style.background = 'linear-gradient(180deg, #9ca3af 0%, #6b7280 50%, #4b5563 100%)';
-        clonedProgress.style.boxShadow = '0 0 15px rgba(107, 114, 128, 0.4), inset 0 2px 4px rgba(255, 255, 255, 0.15), inset 0 -2px 4px rgba(0, 0, 0, 0.3)';
-      }
-      clonedText.innerText = spell;
+      interruptClone.classList.add(spell);
+      interruptClone.style.setProperty("--bar", barPicture(spell as CastState));
+      clonedText.innerText = spell.charAt(0).toUpperCase() + spell.slice(1);
 
       clonedProgress.getAnimations().forEach(anim => anim.cancel());
     }
@@ -1858,7 +1891,7 @@ function castSpell(id: string, spell: string, time: number) {
   castClone.id = "castbar-active-clone";
 
   const children = castClone.children;
-  const clonedProgress = children[0] as HTMLDivElement;
+  const clonedProgress = children[0]?.firstElementChild as HTMLDivElement;
   const clonedText = children[1] as HTMLDivElement;
 
   if (clonedProgress && clonedText) {
@@ -1867,17 +1900,16 @@ function castSpell(id: string, spell: string, time: number) {
     castClone.style.position = "fixed";
     castClone.style.zIndex = "100";
 
-    clonedProgress.style.transform = 'scaleX(0)';
-    clonedProgress.style.transformOrigin = 'left';
-    clonedProgress.style.background = '';
+    clonedProgress.style.transform = castFill(0);
+    castClone.style.setProperty("--bar", barPicture("casting"));
 
     clonedText.innerText = shownName;
 
     const timeMs = time * 1000;
 
     clonedProgress.animate([
-      { transform: 'scaleX(0)' },
-      { transform: 'scaleX(1)' }
+      { transform: castFill(0) },
+      { transform: castFill(1) }
     ], {
       duration: timeMs,
       fill: 'forwards'
@@ -1885,6 +1917,7 @@ function castSpell(id: string, spell: string, time: number) {
 
     castbar.parentNode?.insertBefore(castClone, castbar.nextSibling);
     activeCastbarClone = castClone;
+    countDown(castClone, performance.now() + time * 1000);
 
     setTimeout(() => {
       if (activeCastbarClone === castClone) {
@@ -2226,11 +2259,11 @@ if (guildCreateButton) {
 }
 
 export {
-    toggleUI, handleStatsUI, createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus, updatePartyMemberStats, updateHealthBar, updateStaminaBar, updateAbsorptionBar, updateBuffBar, startSpellCooldown, startPersistentSpellCooldown, startSpellLockout, castSpell,
+    toggleUI, handleStatsUI, createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus, updatePartyMemberStats, updateHealthBar, updateManaBar, updateAbsorptionBar, updateBuffBar, startSpellCooldown, startPersistentSpellCooldown, startSpellLockout, castSpell,
     friendsListUI, inventoryUI, spellBookUI, questFrameUI, questLogUI, questTrackerUI, pauseMenu, menuElements, chatInput, canvas, ctx, fpsSlider, healthBar,
-    staminaBar, xpBar, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, epilepsyCheckbox, statUI, overlay,
+    manaBar, showBarValue, xpBar, musicSlider, effectsSlider, ambienceSlider, weatherSlider, mutedCheckbox, autoLootCheckbox, epilepsyCheckbox, statUI, overlay,
     optionsMenu, friendsList, friendsListSearch, onlinecount, progressBar, progressBarContainer, setLoadingHint, setLoadingEyebrow,
-    inventoryGrid, chatMessages, loadingScreen, usernameLabel, levelLabel, damageLabel, healingLabel, armorLabel, critChanceLabel, critDamageLabel, avoidanceLabel,
+    inventoryGrid, chatMessages, loadingScreen, usernameLabel, levelLabel, damageLabel, healingLabel, resilienceLabel, armorLabel, critChanceLabel, critDamageLabel, avoidanceLabel,
     serverTime, ambience, ambienceCool, sunFlare, weatherCanvas, weatherCtx, lightCanvas, lightCtx, lightDodgeCanvas, lightDodgeCtx, lightLiftCanvas, lightLiftCtx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, guildContainer, guildName, guildRank, guildMembersList,
     guildMemberCount, collectablesUI,
     hotbarSlots, saveHotbarConfiguration, loadHotbarConfiguration, equipmentLeftColumn, equipmentRightColumn, equipmentBottomCenter,

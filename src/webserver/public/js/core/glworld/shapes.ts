@@ -113,6 +113,41 @@ export function circleOf(path: Path): { x: number; y: number; radius: number } |
   return { x: m.a * x + m.c * y + m.e, y: m.b * x + m.d * y + m.f, radius: radius * scaleOf(m) };
 }
 
+const upright = (m: Matrix): boolean => m.b === 0 && m.c === 0 && m.a > 0 && evenly(m);
+
+/** The slice of a circle a path is, from its middle out, on the screen, or null when it is anything else. `half`: how far it goes to each side of `angle`. */
+export function sliceOf(path: Path): { x: number; y: number; radius: number; angle: number; half: number } | null {
+  const [first, second, third] = path.commands;
+  if (path.commands.length !== 3 || first!.name !== "moveTo" || second!.name !== "arc" || third!.name !== "closePath") return null;
+  const { m } = second!, [x, y, radius, from, to, back] = second!.args as [number, number, number, number, number, boolean?];
+  if (back || !upright(m) || first!.args[0] !== x || first!.args[1] !== y || first!.m.a !== m.a || first!.m.e !== m.e || first!.m.f !== m.f || !(to > from) || to - from >= Math.PI * 2) return null;
+  return { x: m.a * x + m.e, y: m.d * y + m.f, radius: radius * m.a, angle: (from + to) / 2, half: (to - from) / 2 };
+}
+
+/** The ring a path is, a circle with another taken out of its middle, on the screen, or null when it is anything else. */
+export function ringOf(path: Path): { x: number; y: number; radius: number; hole: number } | null {
+  const [one, two] = path.commands;
+  if (path.commands.length !== 2 || one!.name !== "arc" || two!.name !== "arc") return null;
+  const { m } = one!, [x, y, radius, from, to, back] = one!.args as [number, number, number, number, number, boolean?], [x2, y2, hole, from2, to2, back2] = two!.args as [number, number, number, number, number, boolean?];
+  if (!upright(m) || two!.m.e !== m.e || two!.m.f !== m.f || two!.m.a !== m.a || x !== x2 || y !== y2 || back || !back2 || from || from2 || to < Math.PI * 2 - 1e-6 || to2 < Math.PI * 2 - 1e-6 || hole > radius) return null;
+  return { x: m.a * x + m.e, y: m.d * y + m.f, radius: radius * m.a, hole: hole * m.a };
+}
+
+/** The rect a path of four lines is, however it is turned: `m` puts one of `w` by `h` where it is on the screen. Null when it is anything else. */
+export function boxOf(path: Path): { m: Matrix; w: number; h: number } | null {
+  const { commands } = path;
+  if (commands.length !== 5 || commands[0]!.name !== "moveTo" || commands[4]!.name !== "closePath") return null;
+  const at: [number, number][] = [];
+  for (const { name, args, m } of commands.slice(0, 4)) {
+    if (at.length && name !== "lineTo") return null;
+    const [x, y] = args as [number, number];
+    at.push([m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]);
+  }
+  const [a, b, c, d] = at as [[number, number], [number, number], [number, number], [number, number]], ux = b[0] - a[0], uy = b[1] - a[1], vx = d[0] - a[0], vy = d[1] - a[1], w = Math.hypot(ux, uy), h = Math.hypot(vx, vy);
+  if (Math.abs(b[0] + vx - c[0]) > 0.01 || Math.abs(b[1] + vy - c[1]) > 0.01 || Math.abs(ux * vx + uy * vy) > 1e-3 * w * h) return null;
+  return { m: w && h ? { a: ux / w, b: uy / w, c: vx / h, d: vy / h, e: a[0], f: a[1] } : { a: 1, b: 0, c: 0, d: 1, e: a[0], f: a[1] }, w: h ? w : 0, h: w ? h : 0 };
+}
+
 const tiles = new WeakMap<object, { image: HTMLCanvasElement; m: Matrix }>();
 
 /** Notes what a pattern is made of and where it is put, when it goes on to all sides. */

@@ -6,12 +6,14 @@ import { isSelfDead, isSelfGhost } from "./death.js";
 import { getCachedImage } from "./images.js";
 import { trackedQuestPlaces, type QuestPlace } from "./quest.js";
 import { warpsToMark, type QuestWarp } from "./questwarps.js";
+import { groupEntrance } from "./finder.js";
+import { edgeSpot, isUnder, uiBoxes } from "./screenedge.js";
 
 /**
  * Quest markers, the way death markers show the body: where the tracked quests send the player, all drawn with the quest
  * "?". An unfinished kill objective marks where its creature spawns, an unfinished explore objective its point (and area
  * as a ring on the maps), and a quest ready to turn in the NPCs that end it. They show on the minimap and the world map,
- * and on the game screen: the "?" at its edge with the distance while the spot is off screen, bobbing over it while it is
+ * and on the game screen: the "?" at its edge, or in front of the UI there, with the distance while the spot is off screen or under the UI, bobbing over it while it is
  * on, unless it is an NPC, which shows its own "?" over its head. A quest with no spot on this map is marked at the warp
  * here that comes out nearest to one. The places come from the server (quests/places.ts on the engine, quest.ts here).
  */
@@ -86,6 +88,14 @@ export function questSpotsOn(map: any, from: { x: number; y: number } | null): Q
   return out;
 }
 
+/** Where on a map the entrance is of the dungeon the player's group goes to (finder.ts): its own spot, or the warp there toward the map it is on. */
+export function groupSpotOn(map: any, from: { x: number; y: number } | null): { x: number; y: number } | null {
+  const way = hidden() ? null : groupEntrance(), here = mapKey(map?.name);
+  if (!way || !here) return null;
+  if (mapKey(way.map) === here) return { x: way.x, y: way.y };
+  return warpsToMark(warpsOf(map), [{ map: mapKey(way.map), x: way.x, y: way.y }], from)[0] ?? null;
+}
+
 /** Each tracked quest's nearest spot to the player on this map: the one the game screen points to. */
 export function questMarks(): QuestMark[] {
   const from = selfPlayer()?.position;
@@ -156,17 +166,8 @@ function questionMark(): HTMLImageElement {
   return img;
 }
 
-/** The question mark at the screen's edge on the way to the spot, with the quest's name and how far it is. */
+/** The question mark at the screen's edge, clear of the UI, on the way to the spot, with the quest's name and how far it is. */
 function showEdge(mark: QuestMark, pos: { x: number; y: number }, distance: number): void {
-  const halfW = window.innerWidth / 2, halfH = window.innerHeight / 2;
-  let dx = pos.x - halfW, dy = pos.y - halfH;
-  const len = Math.hypot(dx, dy) || 1;
-  dx /= len;
-  dy /= len;
-  const tx = dx !== 0 ? (halfW - EDGE_MARGIN) / Math.abs(dx) : Infinity;
-  const ty = dy !== 0 ? (halfH - EDGE_MARGIN) / Math.abs(dy) : Infinity;
-  const t = Math.min(tx, ty);
-  const rx = Math.round(halfW + dx * t), ry = Math.round(halfH + dy * t);
   let el = edges.get(mark.questId);
   if (!el) {
     el = document.createElement("div");
@@ -182,13 +183,22 @@ function showEdge(mark: QuestMark, pos: { x: number; y: number }, distance: numb
     document.body.appendChild(el);
     edges.set(mark.questId, el);
   }
-  const key = `${rx}:${ry}:${Math.round(distance)}:${mark.name}`;
-  if ((el as any)._key === key) return;
-  (el as any)._key = key;
-  el.style.transform = `translate(${rx}px, ${ry}px) translate(-50%, -50%)`;
-  const [, name, dist] = Array.from(el.children) as HTMLElement[];
-  name.textContent = mark.name;
-  dist.textContent = `${Math.round(distance)}m`;
+  const words = `${Math.round(distance)}m:${mark.name}`;
+  if ((el as any)._words !== words) {
+    (el as any)._words = words;
+    const [, name, dist] = Array.from(el.children) as HTMLElement[];
+    name.textContent = mark.name;
+    dist.textContent = `${Math.round(distance)}m`;
+    (el as any)._half = { x: Math.ceil(el.offsetWidth / 2), y: Math.ceil(el.offsetHeight / 2) };
+  }
+  // All of it on the screen, however long the name is.
+  const half = (el as any)._half as { x: number; y: number };
+  const margin = { x: Math.max(EDGE_MARGIN, half.x + 6), y: Math.max(EDGE_MARGIN, half.y + 6) };
+  const at = edgeSpot(pos, { width: window.innerWidth, height: window.innerHeight }, half, margin, uiBoxes());
+  const place = `translate(${Math.round(at.x)}px, ${Math.round(at.y)}px) translate(-50%, -50%)`;
+  if ((el as any)._place === place) return;
+  (el as any)._place = place;
+  el.style.transform = place;
 }
 
 /** The question mark bobbing over a spot on screen that is not an NPC (an NPC shows its own over its head). */
@@ -216,7 +226,7 @@ export function tickQuestMarkers(): void {
     const pos = worldToScreenCss(mark.x, mark.y, view!);
     const offscreen =
       pos.x < EDGE_MARGIN || pos.x > window.innerWidth - EDGE_MARGIN ||
-      pos.y < EDGE_MARGIN || pos.y > window.innerHeight - EDGE_MARGIN;
+      pos.y < EDGE_MARGIN || pos.y > window.innerHeight - EDGE_MARGIN || isUnder(pos, uiBoxes());
     if (offscreen) {
       showEdge(mark, pos, Math.hypot(mark.x - from.x, mark.y - from.y));
       edged.add(mark.questId);

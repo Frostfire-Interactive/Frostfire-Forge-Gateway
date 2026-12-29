@@ -1,17 +1,20 @@
 import { initializeLayeredAnimation, updateLayeredAnimation, changeLayeredAnimation, getVisibleLayersSorted } from "./layeredAnimation.js";
 import { createCachedImage, getCachedImage } from "./images.js";
 import { getSkeletonSpriteUrl } from "./skeletons.js";
-import { formatDuration } from "./tooltip.js";
-import { NUMBER_FONT, fontFor } from "./fonts.js";
-import { config } from "../web/global.js";
+import { fontFor } from "./fonts.js";
 import Cache from "./cache.js";
 import { TARGET_ARROWS, ARROW_GAP, spriteArtTop, type ArrowPalette } from "./targetmarker.js";
-import { drawPlateText } from "./nameplatecache.js";
-import { BAR_LENGTH, NAME_OUTLINE, fillBar, inScreenPixels, nameFont, nameLine, titleFont, titleLineAt, UNDER_FEET } from "./namesize.js";
+import { drawOverheadPlate, headIn, plateOver, plateRows, platesLater, drawSign, topOver, type PlateSays } from "./overheadplate.js";
+import { drawHeadEffects, effectsHigh, type HeadEffect } from "./overheadeffects.js";
+import { nameAlpha } from "./namefade.js";
+import { drawUnderFeet } from "./npcplate.js";
+import { UNDER_FEET } from "./namesize.js";
 import { snapWorld, unzoomAbout, worldZoom } from "./worldzoom.js";
+import { drawCastBar, spellLabel } from "./castbar.js";
 import type { BodyUse } from "./bodies.js";
-import { clearGroundEffects, effectsOn, type EffectSource } from "./effectparticles.js";
+import { clearGroundEffects, effectsOn, type EffectSource, latest } from "./effectparticles.js";
 import { spellParticles } from "./particleregistry.js";
+import { withUs } from "./battlestate.js";
 import { anyAreas, clearAreas, drawAreas, hideWarning, landed, showWarning, type Area, type MarkedCast } from "./bossareas.js";
 import { queuePaint } from "./glowqueue.js";
 import { bodyNow, bodyOf, drawBody, type Body, type BodyPart, type ShownBody } from "./bodylook.js";
@@ -31,6 +34,8 @@ export interface CreatureView {
   creatureType: string;
   /** The player whose minion it is. */
   owner?: string;
+  /** The side of a battle it fights for. */
+  side?: 0 | 1;
   health: number;
   maxHealth: number;
   x: number;
@@ -48,10 +53,10 @@ export interface CreatureView {
   /** Snapshot form from the server; converted to castStart/castEnd on arrival. */
   casting: { spell: string; durationMs: number; remainingMs: number; targetId: string; areas?: Area[] } | null;
   cast: { spell: string; startedAt: number; endsAt: number; areas?: Area[]; particles?: any[] } | null;
-  auras: Array<{ id: string; kind: string; spell?: string; debuff?: boolean; icon?: string | null; particles?: string[]; body?: Body; remainingMs: number; stacks: number }>;
+  auras: Array<{ id: string; kind: string; spell?: string; debuff?: boolean; icon?: string | null; particles?: string[]; body?: Body; hit?: number; remainingMs: number; stacks: number }>;
   aurasAt: number;
   /** The particles its auras show, each with when it ends. */
-  shows?: Array<{ particle: any; endsAt: number }>;
+  shows?: Array<{ particle: any; endsAt: number; hit?: number }>;
   spriteType: "animated" | "static" | "none";
   sprite: string | null;
   spriteLayers: any;
@@ -98,6 +103,9 @@ export function creaturePositionFor(key: unknown): { x: number; y: number } | nu
   const c = creatures.get(id);
   return c ? { x: c.renderX, y: c.renderY } : null;
 }
+
+/** The creature with this client target key, for what is kept on it. */
+export const creatureHost = (key: unknown): object | null => creatures.get(parseCreatureTarget(key) ?? NaN) ?? null;
 
 /** px: a creature sent again further than this from where it is drawn is put straight there, not slid across. */
 const SNAP_DISTANCE = 48;
@@ -316,7 +324,7 @@ export function applyCreatureAuras(data: any): void {
 
 /** The particles a creature's auras name, whole. */
 const shownBy = (c: CreatureView): CreatureView["shows"] =>
-  c.auras.flatMap((aura) => spellParticles(aura.particles).map((particle) => ({ particle, endsAt: c.aurasAt + aura.remainingMs })));
+  c.auras.flatMap((aura) => spellParticles(aura.particles).map((particle) => ({ particle, endsAt: c.aurasAt + aura.remainingMs, hit: aura.hit })));
 
 /** The particles spells show on the creatures in view, each source to be drawn with the rest. */
 export function creatureEffects(inView: (x: number, y: number) => boolean, now = performance.now()): EffectSource[] {
@@ -324,7 +332,14 @@ export function creatureEffects(inView: (x: number, y: number) => boolean, now =
   for (const c of creatures.values()) {
     if (!c.shows?.length && !(c as any).effectSource) continue;
     if (!inView(c.renderX, c.renderY)) continue;
-    const source = effectsOn(c, c.renderX, c.renderY, (c.shows ?? []).filter((shown) => shown.endsAt > now).map((shown) => shown.particle));
+    const wanted: any[] = [];
+    let hits: Map<string, number> | null = null;
+    for (const { particle, endsAt, hit } of c.shows ?? []) {
+      if (endsAt <= now) continue;
+      wanted.push(particle);
+      if (hit) latest((hits ??= new Map()), particle.name, hit);
+    }
+    const source = effectsOn(c, c.renderX, c.renderY, wanted, hits);
     if (source) out.push(source);
   }
   return out;
@@ -427,23 +442,6 @@ export function creatureAt(worldX: number, worldY: number, corpses = false, slop
   return best;
 }
 
-// WoW grey-level formula: creatures at or below this level are trivial.
-export function greyLevel(playerLevel: number): number {
-  if (playerLevel <= 5) return 0;
-  if (playerLevel <= 39) return playerLevel - Math.floor(playerLevel / 10) - 5;
-  if (playerLevel <= 59) return playerLevel - Math.floor(playerLevel / 5) - 1;
-  return playerLevel - 9;
-}
-
-export function levelColor(creatureLevel: number, playerLevel: number): string {
-  const diff = creatureLevel - playerLevel;
-  if (diff >= 5) return "#ff2020";
-  if (diff >= 3) return "#ff8040";
-  if (diff >= -2) return "#ffff00";
-  if (creatureLevel > greyLevel(playerLevel)) return "#40c040";
-  return "#808080";
-}
-
 const TAPPED_COLOR = "#8f8f8f";
 
 const STANCE_COLORS: Record<CreatureView["stance"], string> = {
@@ -455,13 +453,17 @@ const STANCE_COLORS: Record<CreatureView["stance"], string> = {
 /** Whether a name is the player's own or of someone in their party; set by creatureinput.ts. */
 let ours: (username: string) => boolean = () => false;
 export const setOurs = (fn: typeof ours): void => { ours = fn; };
+/** The player's own level; set there as well. */
+let ownLevel: () => number = () => 0;
+export const setOwnLevel = (fn: typeof ownLevel): void => { ownLevel = fn; };
 
-/** A minion of the player's or of someone in their party: it cannot be attacked, so a click goes past it. */
-const onOurSide = (c: CreatureView): boolean => !!c.owner && ours(c.owner);
+/** A minion of the player's or of someone in their party, or one of their side in a battle: it cannot be attacked, so a click goes past it. */
+const onOurSide = (c: CreatureView): boolean => (c.owner ? ours(c.owner) : withUs(c.side) === true);
 
 /** The target arrow's colours for a creature: grey for a corpse or when someone else tagged it, else by its stance, as its name is. */
 function arrowPalette(c: CreatureView): ArrowPalette {
-  if (c.owner) return onOurSide(c) ? TARGET_ARROWS.friendly : TARGET_ARROWS.neutral;
+  if (onOurSide(c)) return TARGET_ARROWS.friendly;
+  if (c.owner) return TARGET_ARROWS.neutral;
   if (c.state === "dead" || c.tap === "other") return TARGET_ARROWS.tapped;
   if (c.stance === "aggressive") return TARGET_ARROWS.hostile;
   if (c.stance === "passive") return TARGET_ARROWS.friendly;
@@ -475,13 +477,8 @@ export function targetArrowFor(c: CreatureView): { x: number; tipY: number; pale
   if (c.state === "dead") {
     tipY = c.renderY - 10 - CORPSE_SKELETON_SIZE / 2 - ARROW_GAP;
   } else {
-    const metrics = spriteMetrics(c);
-    const headY = metrics ? groundLine(c, metrics) - metrics.height : c.renderY + 8 - bodyRadius(c);
-    // Just over the top of the art itself: a sprite's frame is often far taller than what is drawn in it.
-    const artTop = spriteArtTop(c.anim, c.staticImage, c.renderY, c.scale > 0 ? c.scale : 1) ?? headY;
-    tipY = artTop - ARROW_GAP;
-    // Clear of the cast bar (drawCastBar: headY - 6 down to headY + 4) while it casts.
-    if (c.cast) tipY = Math.min(tipY, headY - 8);
+    // Over the plate and the effects on it.
+    tipY = c.renderY - overCreature(c) - 4;
   }
   return { x: c.renderX, tipY, palette: arrowPalette(c), alpha: fadeOf(c) };
 }
@@ -541,11 +538,13 @@ export function drawFloatingTexts(
     ctx.globalAlpha = 1 - progress * progress;
     // Numbers use the hotbar's font; words ("Miss", "Evading") the text font.
     ctx.font = `bold ${t.size}px ${fontFor(t.text)}`;
-    const x = anchor.x + t.jitter;
-    const y = anchor.y - 20 - progress * 30;
+    // (on whole pixels, as the numbers over players: the picture of one is then painted once, not in every frame)
+    const atX = snapWorld(anchor.x), atY = snapWorld(anchor.y), x = atX + Math.round(t.jitter);
+    // (over the body, so that the plate over the head stays readable)
+    const y = atY + 22 - Math.round(progress * 30);
     // One size on the screen at any zoom, rising from the anchor.
     ctx.save();
-    unzoomAbout(ctx, anchor.x, anchor.y);
+    unzoomAbout(ctx, atX, atY);
     const write = () => {
       ctx.strokeText(t.text, x, y);
       ctx.fillStyle = t.color;
@@ -684,10 +683,12 @@ function drawLootSparkles(ctx: CanvasRenderingContext2D, c: CreatureView, x: num
     ctx.fillStyle = "#fff6c0";
     ctx.strokeStyle = "#ffcc33";
     ctx.lineWidth = 1;
-    // A four-pointed star: a thin cross with a bright centre.
+    // A four-pointed star: a thin cross with a bright centre. (Each line by itself: the graphics card draws a line without a picture.)
     ctx.beginPath();
     ctx.moveTo(sx, sy - size * 2);
     ctx.lineTo(sx, sy + size * 2);
+    ctx.stroke();
+    ctx.beginPath();
     ctx.moveTo(sx - size * 2, sy);
     ctx.lineTo(sx + size * 2, sy);
     ctx.stroke();
@@ -762,172 +763,58 @@ export function drawCreature(ctx: CanvasRenderingContext2D, c: CreatureView, tar
   }
   ctx.globalAlpha = fade;
 
-  const headY = spriteHeight > 0 ? groundY - spriteHeight : cy - radius;
-  drawNameplate(ctx, c, targeted, headY, groundY);
-  drawCastBar(ctx, c, headY);
-  ctx.restore();
-}
-
-/** Same layout as player nameplates: name below the feet, subname in the guild slot, health bar when targeted. */
-function drawNameplate(ctx: CanvasRenderingContext2D, c: CreatureView, targeted: boolean, headY: number, groundY: number): void {
-  const x = snapWorld(c.renderX);
-  const top = groundY + UNDER_FEET, zoom = worldZoom();
-  // the baseline of the lowest line
-  const lastLine = top + (c.subname ? titleLineAt() : nameLine()) / zoom;
-  const tappedByOther = c.tap === "other";
-
-  // (the kept images have their shadow in them: nameplatecache.ts)
-  ctx.shadowColor = "transparent";
-  const color = c.owner ? STANCE_COLORS[onOurSide(c) ? "passive" : "neutral"] : tappedByOther ? TAPPED_COLOR : STANCE_COLORS[c.stance] || STANCE_COLORS.neutral;
-  let half = 0;
-  inScreenPixels(ctx, x, top, zoom, () => {
-    const line = (text: string, font: string, fill: string, blur: number, at: number) => {
-      half = Math.max(half, drawPlateText(ctx, text, 0, at, font, fill, blur) / zoom);
-    };
-    line(c.name, nameFont(), color, 2, nameLine());
-    if (c.subname) line(`<${c.subname}>`, titleFont(), "#c9a655", 1, titleLineAt());
+  const says = saysOf(c);
+  platesLater(c, snapWorld(c.renderY), (on) => showPlate(on, c, cx, cy - 8, says), false, targeted);
+  // Its title under the feet, where a player's guild is.
+  if (!c.subname) c.nameplate = null;
+  else drawSign(ctx, c, snapWorld(c.renderY), says.clear, (on) => {
+    const reach = drawUnderFeet(on, c.subname, cx, groundY + UNDER_FEET, worldZoom());
+    c.nameplate = reach ? { left: reach.half + 2, right: reach.half + 2, bottom: groundY + UNDER_FEET + reach.below + 2 - c.renderY } : null;
   });
-
-  ctx.textAlign = "center";
-  ctx.shadowColor = "black";
-  ctx.shadowBlur = 2;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 0;
-  ctx.strokeStyle = NAME_OUTLINE;
-  ctx.lineWidth = 1;
-  if (targeted) {
-    const barY = lastLine + 6;
-    ctx.fillStyle = "rgba(0, 0, 0, 0.8)";
-    fillBar(ctx, x - BAR_LENGTH / 2, barY, BAR_LENGTH);
-    const pct = c.maxHealth > 0 ? Math.max(0, Math.min(1, c.health / c.maxHealth)) : 0;
-    if (pct < 0.3) ctx.fillStyle = "#C81D1D";
-    else if (pct < 0.5) ctx.fillStyle = "#C87C1D";
-    else if (pct < 0.8) ctx.fillStyle = "#C8C520";
-    else ctx.fillStyle = "#519D41";
-    fillBar(ctx, x - BAR_LENGTH / 2, barY, pct * BAR_LENGTH);
-    half = Math.max(half, BAR_LENGTH / 2);
-  }
-  // (as a player's: margin for the text's stroke and shadow, and the letters below the line)
-  const bottom = lastLine + (targeted ? 9 : 4) - c.renderY;
-  c.nameplate = { left: half + 2, right: half + 2, bottom: bottom + 2 };
-
-  drawAuras(ctx, c, headY);
-
-  ctx.shadowColor = "transparent";
-  ctx.shadowBlur = 0;
-  ctx.textAlign = "center";
-}
-
-/** Same buff/debuff icons as players: rows of five above the head, buffs first, timers underneath. */
-function drawAuras(ctx: CanvasRenderingContext2D, c: CreatureView, headY: number): void {
-  const elapsed = performance.now() - (c.aurasAt || 0);
-  const active = (c.auras || [])
-    .filter((a) => a.kind !== "visual")
-    .map((a) => ({ ...a, left: a.remainingMs - elapsed, debuff: a.debuff ?? a.kind !== "hot" }))
-    .filter((a) => a.left > 0)
-    .sort((a, b) => (a.debuff ? 1 : 0) - (b.debuff ? 1 : 0))
-    .slice(0, 10);
-  if (active.length === 0) return;
-
-  const iconSize = 18;
-  const gap = 3;
-  const maxPerRow = 5;
-  const timerHeight = 12;
-  const rowHeight = iconSize + timerHeight + gap;
-  const baseIconY = headY - 63;
-
-  ctx.save();
-  ctx.imageSmoothingEnabled = false;
-  ctx.shadowColor = "transparent";
-  ctx.shadowBlur = 0;
-  // One size on the screen at any zoom, kept the same height over the head.
-  unzoomAbout(ctx, c.renderX, headY);
-  for (let r = 0; r * maxPerRow < active.length; r++) {
-    const row = active.slice(r * maxPerRow, (r + 1) * maxPerRow);
-    const rowWidth = row.length * iconSize + (row.length - 1) * gap;
-    let x = Math.round(c.renderX - rowWidth / 2);
-    const y = Math.round(baseIconY - r * rowHeight);
-
-    for (const aura of row) {
-      const iconUrl = aura.icon || (aura.spell && cache.spells?.[aura.spell]?.spriteUrl) || `${config.ASSET_SERVER_URL}/icon?name=missing_icon`;
-      const img = getCachedImage(iconUrl);
-
-      ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
-      ctx.fillRect(x - 1, y - 1, iconSize + 2, iconSize + 2);
-      if (img.complete && img.naturalWidth > 0) ctx.drawImage(img, x, y, iconSize, iconSize);
-
-      ctx.strokeStyle = aura.debuff ? "rgba(255, 90, 90, 0.9)" : "rgba(120, 170, 255, 0.9)";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x - 0.5, y - 0.5, iconSize + 1, iconSize + 1);
-
-      const stacks = Number(aura.stacks) || 1;
-      if (stacks > 1) {
-        ctx.font = `bold 10px ${NUMBER_FONT}`;
-        ctx.textAlign = "right";
-        ctx.fillStyle = "#ffd75e";
-        ctx.strokeStyle = "black";
-        ctx.lineWidth = 2;
-        ctx.strokeText(`${stacks}`, x + iconSize, y + iconSize - 1);
-        ctx.fillText(`${stacks}`, x + iconSize, y + iconSize - 1);
-      }
-
-      const remaining = Math.ceil(aura.left / 1000);
-      if (remaining > 0) {
-        const label = formatDuration(remaining);
-        ctx.font = `bold 10px ${NUMBER_FONT}`;
-        ctx.textAlign = "center";
-        ctx.fillStyle = "white";
-        ctx.strokeStyle = "black";
-        ctx.lineWidth = 2;
-        ctx.strokeText(label, x + iconSize / 2, y + iconSize + timerHeight - 2);
-        ctx.fillText(label, x + iconSize / 2, y + iconSize + timerHeight - 2);
-      }
-
-      x += iconSize + gap;
-    }
-  }
   ctx.restore();
 }
 
-/** Same cast bar as players, above the head. */
-function drawCastBar(ctx: CanvasRenderingContext2D, c: CreatureView, headY: number): void {
-  if (!c.cast) return;
-  const total = Math.max(1, c.cast.endsAt - c.cast.startedAt);
-  const progress = Math.max(0, Math.min(1, (performance.now() - c.cast.startedAt) / total));
-  const barWidth = 110;
-  const barHeight = 10;
-  const x = snapWorld(c.renderX);
-  const barX = x - barWidth / 2;
-  const barY = headY - 6;
+/** From a creature's spot up to the top of its head, in the world. */
+function headOf(c: CreatureView): number {
+  const scale = c.scale > 0 ? c.scale : 1, layers = c.anim?.layers;
+  // (what it holds up does not count when it has a head)
+  if (layers?.head) return topOver(c, headIn(layers) * scale || null, scale);
+  const top = spriteArtTop(c.anim, c.staticImage, 0, scale);
+  return topOver(c, top === null ? null : -top, scale);
+}
 
-  ctx.fillStyle = "rgba(8, 8, 16, 0.9)";
-  ctx.beginPath();
-  ctx.roundRect(barX, barY, barWidth, barHeight, 3);
-  ctx.fill();
+/** What the plate over its head says: as a player's, with the name in the color of how it stands to the player. */
+function saysOf(c: CreatureView): PlateSays {
+  const color = onOurSide(c) ? STANCE_COLORS.passive : c.owner ? STANCE_COLORS.neutral : c.tap === "other" ? TAPPED_COLOR : STANCE_COLORS[c.stance] || STANCE_COLORS.neutral;
+  return { bar: c.maxHealth > 0, cast: c.maxHealth > 0, name: c.name, color, clear: fadeOf(c) * nameAlpha(c, parseCreatureTarget(cache.targetId) === c.id), level: c.level, ownLevel: ownLevel(), health: c.health, most: c.maxHealth };
+}
 
-  ctx.strokeStyle = "rgba(160, 150, 130, 0.4)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.roundRect(barX, barY, barWidth, barHeight, 3);
-  ctx.stroke();
+/** The effects shown over it: buffs first, then debuffs. */
+function shownAuras(c: CreatureView): HeadEffect[] {
+  const elapsed = performance.now() - (c.aurasAt || 0);
+  return (c.auras || [])
+    .filter((aura) => aura.kind !== "visual" && aura.remainingMs > elapsed)
+    .map((aura) => ({ icon: aura.icon || (aura.spell && cache.spells?.[aura.spell]?.spriteUrl), bad: aura.debuff ?? aura.kind !== "hot", stacks: aura.stacks, leftMs: aura.remainingMs - elapsed }))
+    .sort((a, b) => Number(a.bad) - Number(b.bad))
+    .slice(0, 10);
+}
 
-  ctx.fillStyle = "rgba(212, 168, 38, 0.95)";
-  ctx.beginPath();
-  ctx.roundRect(barX + 1, barY + 1, (barWidth - 2) * progress, barHeight - 2, 2);
-  ctx.fill();
+/** From its spot up to the top of its plate and the effects on it, in the world. */
+function overCreature(c: CreatureView): number {
+  const zoom = worldZoom();
+  return plateOver(headOf(c), saysOf(c), zoom) + effectsHigh(shownAuras(c).length) / zoom;
+}
 
-  ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
-  ctx.beginPath();
-  ctx.roundRect(barX + 1, barY + 1, (barWidth - 2) * progress, (barHeight - 2) / 2, [2, 2, 0, 0]);
-  ctx.fill();
-
-  const label = c.cast.spell.split("_").map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
-  ctx.font = "bold 10px 'Comic Relief'";
-  ctx.fillStyle = "#e8e0d0";
-  ctx.textAlign = "center";
-  ctx.shadowColor = "rgba(0, 0, 0, 0.9)";
-  ctx.shadowBlur = 3;
-  ctx.fillText(label, x, barY - 5);
-  ctx.shadowColor = "transparent";
-  ctx.shadowBlur = 0;
+/** The plate over its head with the cast bar on it and the effects over it, as players have. */
+function showPlate(ctx: CanvasRenderingContext2D, c: CreatureView, x: number, y: number, says: PlateSays): void {
+  const zoom = worldZoom(), head = headOf(c), over = plateOver(head, says, zoom);
+  ctx.save();
+  drawOverheadPlate(ctx, x, y, head, zoom, says);
+  ctx.globalAlpha = says.clear;
+  if (c.cast && says.cast) {
+    const total = Math.max(1, c.cast.endsAt - c.cast.startedAt), progress = Math.max(0, Math.min(1, (performance.now() - c.cast.startedAt) / total));
+    drawCastBar(ctx, x, y - over + plateRows(says).cast / zoom, zoom, spellLabel(c.cast.spell), progress, "casting", total * (1 - progress));
+  }
+  drawHeadEffects(ctx, shownAuras(c), x, y - over);
+  ctx.restore();
 }

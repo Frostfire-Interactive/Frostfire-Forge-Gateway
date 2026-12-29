@@ -72,7 +72,7 @@ Three kinds of layer are recognised by name and marked with their own icon:
 
 Every other layer is a plain tile layer.
 
-The object layers are **Graveyards**, **Warps** and **Chests**. Portals and summoning stones are drawn on the map but are made in the [Dungeon Tool](#/tools/dungeon-tool); the map editor keeps them as they are and moves them with the map when it grows left or up. Selecting a layer switches the game window from painting tiles to placing and editing those objects, and turns the tile tools off. Zones are drawn in the zone map window, described under Zones below.
+The object layers are **Graveyards**, **Warps** and **Chests**. Portals and summoning stones are drawn on the map but are made in the [Instance Editor](#/tools/instance-editor); the map editor keeps them as they are and moves them with the map when it grows left or up. Selecting a layer switches the game window from painting tiles to placing and editing those objects, and turns the tile tools off. Zones are drawn in the zone map window, described under Zones below.
 
 ### Toolbar
 

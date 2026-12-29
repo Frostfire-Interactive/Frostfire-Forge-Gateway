@@ -72,7 +72,7 @@ Players' spell books, hotbars and creatures refer to a spell by its name. Once a
 | Field | Unit | Notes |
 | --- | --- | --- |
 | Damage | | Base damage on hit, raised by the caster's level and damage stat. A negative number heals. 0 is fine for a spell that only has effects. |
-| Mana cost | % | Percent of the caster's base stamina: the stamina their level gives, not counting gear. |
+| Mana cost | % | Percent of the caster's base mana: the mana their level gives, not counting gear. |
 | Range | pixels | Longest distance to the target. 0 falls back to 100. |
 | Cast time | seconds | How long the cast bar takes. 0 is instant. Fractions work, for example 1.5. |
 | Cooldown | seconds | Whole seconds before it can be cast again. |

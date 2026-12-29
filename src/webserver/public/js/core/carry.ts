@@ -175,7 +175,7 @@ export const GRAB_HAND = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABIAAAAS
 /** From a player's position up to where the hand holds them (px), when their head cannot be read. */
 const HEAD_UP = 20;
 /** The hand's middle is this far over the top of the head: the fingers are on it. */
-const HAND_OVER = 2;
+export const HAND_OVER = 2;
 const tops = new WeakMap<object, number>();
 /** The first row of a picture with something in it. */
 function topRow(image: HTMLImageElement): number {

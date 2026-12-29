@@ -33,10 +33,11 @@ const STATS: Array<[key: string, label: string, unit?: string]> = [
   ["stat_damage", "Damage"],
   ["stat_healing", "Healing"],
   ["stat_health", "Health"],
-  ["stat_stamina", "Stamina"],
+  ["stat_mana", "Mana"],
   ["stat_critical_chance", "Critical chance", "%"],
   ["stat_critical_damage", "Critical damage", "%"],
   ["stat_avoidance", "Avoidance"],
+  ["stat_resilience", "Resilience"],
 ];
 
 const PROBLEM_FIELDS: Array<[RegExp, string]> = [
@@ -314,7 +315,7 @@ class ItemEditorBridge {
         ? []
         : ([
             { key: "restore_health", label: "Restores health", type: "number", hint: "Given at once when it is used, up to the most the player can have." },
-            { key: "restore_stamina", label: "Restores stamina", type: "number" },
+            { key: "restore_mana", label: "Restores mana", type: "number" },
             { key: "effect_seconds", label: "Effect lasts", type: "number", unit: "seconds", min: 0, max: 86400, rerender: true, hint: "How long it gives the stats on the Stats tab to who uses it. 0 for no effect." },
             ...(Number(this.draft.effect_seconds) > 0
               ? [{ key: "effect_group", label: "Effect group", type: "text", maxLength: 64, placeholder: "Elixir", hint: "Effects of one group replace each other; those of different groups add up. Empty: only the same item replaces it." }] as Field[]
@@ -328,14 +329,14 @@ class ItemEditorBridge {
     return {
       name: "New Item", quality: "common", type: "miscellaneous", description: "", icon: "",
       stat_armor: null, stat_damage: null, stat_healing: null, stat_critical_chance: null, stat_critical_damage: null,
-      stat_health: null, stat_stamina: null, stat_avoidance: null, level_requirement: 1,
+      stat_health: null, stat_mana: null, stat_avoidance: null, stat_resilience: null, level_requirement: 1,
       equipable: false, equipment_slot: null, bag_slots: null,
       // What a vendor pays for one, in copper.
       sell_price: 1,
       // What a vendor charges for one, in copper.
       buy_price: 4,
       // What using it does, when it is a consumable.
-      restore_health: null, restore_stamina: null, no_combat: false, teleports_home: false,
+      restore_health: null, restore_mana: null, no_combat: false, teleports_home: false,
       effect_seconds: 0, effect_group: null,
       soulbound: false, binding: "none", sellable: true,
       // The sheet it is drawn with when worn; nothing is the sheet named after it.
@@ -543,7 +544,7 @@ class ItemEditorBridge {
     const price = d.sell_price === null || d.sell_price === undefined || d.sell_price === "" ? 1 : Math.max(0, Math.floor(Number(d.sell_price) || 0));
     const isHome = d.type === "consumable" && !!d.teleports_home;
     if (d.type === "consumable") {
-      const gives = [Number(d.restore_health) > 0 ? `${Number(d.restore_health)} health` : "", Number(d.restore_stamina) > 0 ? `${Number(d.restore_stamina)} stamina` : ""].filter(Boolean);
+      const gives = [Number(d.restore_health) > 0 ? `${Number(d.restore_health)} health` : "", Number(d.restore_mana) > 0 ? `${Number(d.restore_mana)} mana` : ""].filter(Boolean);
       const effect = effectText(d);
       if (isHome) line("Use: returns its player to their home inn", "good");
       else if (gives.length || effect) {

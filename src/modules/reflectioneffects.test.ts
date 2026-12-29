@@ -9,7 +9,7 @@ import { updateSourceParticle } from "../webserver/public/js/core/sourceparticle
 
 /** A canvas's context that notes where pictures are drawn. */
 function pen(): any {
-  const drawn: number[][] = [], known: any = { canvas: { width: 64, height: 64 }, drawn, globalAlpha: 1, getTransform: () => ({}), drawImage: (_: unknown, ...at: number[]) => drawn.push(at) };
+  const drawn: number[][] = [], known: any = { canvas: { width: 64, height: 64 }, drawn, drawSquare: undefined, globalAlpha: 1, getTransform: () => ({}), drawImage: (_: unknown, ...at: number[]) => drawn.push(at) };
   return new Proxy(known, {
     get: (to, name) => (name in to ? to[name] : name === "createImageData" ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }) : () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) })),
     set: (to, name, value) => ((to[name] = value), true),

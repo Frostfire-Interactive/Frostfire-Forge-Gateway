@@ -12,7 +12,7 @@ import { ON_PAGE, Pictures } from "./pictures.js";
 import { Ribbons } from "./ribbon.js";
 import { nothing, placed, reachRect, scaleOf, times, type Box, type Matrix } from "./placing.js";
 import { GRADE_GPU, RIBBON_GPU } from "./wgsl.js";
-import { circleOf, evenly, follow, followPattern, hazeKey, inkKey, lineKey, lineOf, Path, placeKey, roundFade, shapeOf, spillOf, take, tileOf, type Brush } from "./shapes.js";
+import { boxOf, circleOf, evenly, follow, followPattern, hazeKey, inkKey, lineKey, lineOf, Path, placeKey, ringOf, roundFade, shapeOf, sliceOf, spillOf, take, tileOf, type Brush } from "./shapes.js";
 
 type Clip = { path: Path; rule: CanvasFillRule };
 type State = Brush & { m: Matrix; alpha: number; operation: GlobalCompositeOperation; smooth: boolean; quality: ImageSmoothingQuality; clips: readonly Clip[] };
@@ -36,6 +36,9 @@ export type WorldCalls = Pick<CanvasRenderingContext2D, "canvas" | "save" | "res
   | "strokeRect" | "beginPath" | "closePath" | "moveTo" | "lineTo" | "quadraticCurveTo" | "bezierCurveTo" | "arc" | "arcTo" | "ellipse" | "rect" | "roundRect" | "fill" | "stroke" | "clip"
   | "fillText" | "strokeText" | "measureText" | "createLinearGradient" | "createRadialGradient" | "createPattern" | "getContextAttributes">;
 
+/** (used again for every turned picture: a battle has thousands in every frame) */
+const turned = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+
 export class WorldContext implements WorldCalls {
   private s = start();
   private readonly saved: State[] = [];
@@ -48,6 +51,8 @@ export class WorldContext implements WorldCalls {
   /** What is drawn on now; null is the canvas itself. */
   private on: LayerName | null = null;
   private generation = -1;
+  /** Whether there is something the light leaves as it is in this frame (unlit), and the scene was kept for it. */
+  private kept: "drawn" | "kept" | null = null;
   private small: CanvasRenderingContext2D | null = null;
   private large: CanvasRenderingContext2D | null = null;
   /** What is painted for this frame alone: a small canvas for what is small, and one as large as the screen. */
@@ -72,6 +77,7 @@ export class WorldContext implements WorldCalls {
     this.batch!.drop();
     this.wipe();
     this.pictures!.begin();
+    this.kept = null;
     this.onto("scene", true);
   }
 
@@ -116,7 +122,7 @@ export class WorldContext implements WorldCalls {
     const scene = this.layers!.get("scene"), lit = { dodge: layer("dodge"), lift: layer("lift"), light: layer("light") };
     this.onto(null);
     this.batch!.aim();
-    this.passes!.show(scene, look, lit);
+    this.passes!.show(scene, look, lit, this.kept === "kept" ? this.layers!.get("kept") : scene);
   }
 
   /** Draws on whole pixels, not moved with the world. */
@@ -126,6 +132,29 @@ export class WorldContext implements WorldCalls {
     this.shift(0, 0);
     draw();
     this.shift(x, y);
+  }
+
+  /** Draws what the light leaves as it is, at night too, and what is drawn over it later hides as ever. False where it cannot: on a layer. */
+  unlit(draw: () => void): boolean {
+    if (!this.ready() || this.batch!.clear) return false;
+    this.hand();
+    this.batch!.unlit = true;
+    draw();
+    this.hand();
+    this.batch!.unlit = false;
+    this.kept ??= "drawn";
+    return true;
+  }
+
+  /** Before the weather is drawn over the scene: it too leaves that as it is (show). */
+  keep(): void {
+    if (!this.ready() || !this.kept) return;
+    this.onto("kept");
+    this.drain();
+    this.batch!.aim();
+    this.passes!.lay(this.layers!.get("scene"), null);
+    this.onto("scene");
+    this.kept = "kept";
   }
 
   /** The world is drawn on whole pixels. What is drawn from here on is moved by this much of one, as the graphics card draws it: to where it is. */
@@ -257,6 +286,37 @@ export class WorldContext implements WorldCalls {
     this.batch!.add(m, p.x, p.y, p.w, p.h, s.alpha, this.laid(), !level || thin, spot.texture, spot.x + p.sx, spot.y + p.sy, p.sw, p.sh, s.smooth);
   }
 
+  /** Draws the square of `side` at (sx, sy) of a picture `size` large at (x, y), as drawImage would, without the steps that only
+   *  other pictures need: a battle has thousands of particles in every frame. False when it is no such simple case. */
+  drawSquare(source: HTMLCanvasElement, sx: number, sy: number, side: number, x: number, y: number, size: number): boolean {
+    const { s } = this, { m } = s;
+    if (m.b !== 0 || m.c !== 0 || !(m.a * size >= 1) || !(m.d * size >= 1) || !this.ready() || !this.plain()) return false;
+    if (s.alpha === 0) return true;
+    const left = m.a * x + m.e, top = m.d * y + m.f, right = left + m.a * size, bottom = top + m.d * size;
+    if (!(right > 0 && bottom > 0 && left < this.canvas.width && top < this.canvas.height)) return true;
+    const spot = this.pictures!.of(source, source.width, source.height);
+    if (!spot) return false;
+    if (this.waiting) this.before({ left, top, right, bottom });
+    this.batch!.add(m, x, y, size, size, s.alpha, this.laid(), false, spot.texture, spot.x + sx, spot.y + sy, side, side, s.smooth);
+    return true;
+  }
+
+  /** Draws the square of `side` at (sx, sy) of a picture `length` by `width` large with its middle at (cx, cy), turned by the angle
+   *  with this cosine and sine. False when it is no such simple case. */
+  drawTurned(source: HTMLCanvasElement, sx: number, sy: number, side: number, cx: number, cy: number, length: number, width: number, cos: number, sin: number): boolean {
+    const { s } = this, { m } = s;
+    if (!this.ready() || !this.plain()) return false;
+    if (s.alpha === 0) return true;
+    const x = m.a * cx + m.c * cy + m.e, y = m.b * cx + m.d * cy + m.f, far = (length + width) * 0.5 * (Math.abs(m.a) + Math.abs(m.b) + Math.abs(m.c) + Math.abs(m.d));
+    if (!(x + far > 0 && y + far > 0 && x - far < this.canvas.width && y - far < this.canvas.height)) return true;
+    const spot = this.pictures!.of(source, source.width, source.height);
+    if (!spot) return false;
+    if (this.waiting) this.before({ left: x - far, top: y - far, right: x + far, bottom: y + far });
+    turned.a = m.a * cos + m.c * sin; turned.b = m.b * cos + m.d * sin; turned.c = m.c * cos - m.a * sin; turned.d = m.d * cos - m.b * sin; turned.e = x; turned.f = y;
+    this.batch!.add(turned, -length / 2, -width / 2, length, width, s.alpha, this.laid(), false, spot.texture, spot.x + sx, spot.y + sy, side, side, true);
+    return true;
+  }
+
   fillRect(x: number, y: number, w: number, h: number): void {
     const { s } = this;
     if (!Number.isFinite(x + y + w + h) || !w || !h || s.alpha === 0 || !this.ready()) return;
@@ -338,7 +398,8 @@ export class WorldContext implements WorldCalls {
     });
   }
 
-  /** Has the card draw a line or a circle in one color by itself: rain and snow are hundreds of them. False when it is anything else. */
+  /** Has the card draw a line, a circle, a ring, a slice or a turned rect in one color by itself: rain and snow are hundreds of them, and the ground
+   *  a boss marks is as large as the screen and looks different in every frame. False when it is anything else. */
   private simple(path: Path, ink: Brush["fill"], stroked: boolean): boolean {
     const { s } = this, color = typeof ink === "string" && !(stroked && s.dash.length) && this.plain() ? colorOf(ink) : null;
     if (!color) return false;
@@ -351,6 +412,34 @@ export class WorldContext implements WorldCalls {
       this.batch!.round(x, y, radius, wide, s.alpha, this.laid(), ...color);
       return true;
     }
+    const ring = ringOf(path);
+    if (ring) {
+      const { x, y, radius, hole } = ring, out = radius + wide / 2;
+      if (stroked && hole <= wide / 2) return false;
+      if (!(radius > 0) || !this.seen({ left: x - out, top: y - out, right: x + out, bottom: y + out })) return true;
+      this.before({ left: x - out, top: y - out, right: x + out, bottom: y + out });
+      if (stroked) for (const edge of [radius, hole]) this.batch!.round(x, y, edge + wide / 2, wide, s.alpha, this.laid(), ...color);
+      else if (radius > hole) this.batch!.round(x, y, radius, hole > 0 ? radius - hole : 0, s.alpha, this.laid(), ...color);
+      return true;
+    }
+    const slice = sliceOf(path);
+    if (slice) {
+      const { x, y, radius, angle, half } = slice, out = radius + wide / 2, box = { left: x - out, top: y - out, right: x + out, bottom: y + out };
+      if (!(radius > 0) || !this.seen(box)) return true;
+      this.before(box);
+      this.batch!.slice(x, y, radius, angle, half, wide, s.alpha, this.laid(), ...color);
+      return true;
+    }
+    const turned = !stroked || s.lineJoin === "miter" ? boxOf(path) : null;
+    if (turned && (!stroked || (evenly(s.m) && turned.w > wide && turned.h > wide))) {
+      const { m, w, h } = turned, half = wide / 2, box = nothing();
+      reachRect(box, m, -half, -half, w + wide, h + wide);
+      if (!w || !h || !this.seen(box)) return true;
+      this.before(box);
+      const parts = stroked ? [[-half, -half, w + wide, wide], [-half, h - half, w + wide, wide], [-half, half, wide, h - wide], [w - half, half, wide, h - wide]] : [[0, 0, w, h]];
+      for (const [px, py, pw, ph] of parts as [number, number, number, number][]) this.batch!.add(m, px, py, pw, ph, s.alpha, this.laid(), true, null, 0, 0, 0, 0, false, ...color);
+      return true;
+    }
     // (the round ends of a thick line show)
     const line = stroked && evenly(s.m) && (s.lineCap === "butt" || wide <= 2.5) ? lineOf(path) : null;
     if (!line) return false;
@@ -360,6 +449,17 @@ export class WorldContext implements WorldCalls {
     if (!this.seen(box)) return true;
     this.before(box);
     this.batch!.add(m, -past, -wide / 2, long + past * 2, wide, s.alpha, this.laid(), true, null, 0, 0, 0, 0, false, ...color);
+    return true;
+  }
+
+  /** Draws ground a boss marks (batch.ts mark), in px of the map. False when it cannot be drawn here. */
+  mark(kind: "disc" | "cone" | "lane", x: number, y: number, angle: number, long: number, across: number, shape: number, state: number, seconds: number, red: number, green: number, blue: number): boolean {
+    const { s } = this, { m } = s;
+    if (!this.ready() || !this.plain() || !evenly(m)) return false;
+    const k = scaleOf(m), sx = m.a * x + m.c * y + m.e, sy = m.b * x + m.d * y + m.f, far = (kind === "lane" ? Math.hypot(long, across / 2) : long) * k + 20 * k, box = { left: sx - far, top: sy - far, right: sx + far, bottom: sy + far };
+    if (s.alpha === 0 || !(long > 0) || !this.seen(box)) return true;
+    this.before(box);
+    this.batch!.mark(kind, sx, sy, angle + Math.atan2(m.b, m.a), long * k, across * k, shape, state, seconds, k, s.alpha, this.laid(), red, green, blue);
     return true;
   }
 

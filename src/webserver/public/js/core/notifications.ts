@@ -2,9 +2,9 @@
 const BASE_MS = 5000;
 const PER_CHARACTER_MS = 100;
 /** How many are shown at once: past it, the oldest goes. */
-const SHOWN_MAX = 5;
+const SHOWN_MAX = 3;
 /** How long the way out takes (ms): the CSS transition of `.game-notification`. */
-const LEAVE_MS = 220;
+const LEAVE_MS = 1000;
 
 interface Shown {
   node: HTMLDivElement;
@@ -18,6 +18,17 @@ interface Shown {
 
 const shown: Shown[] = [];
 
+/** The open bags stand in the same corner: the notifications go over them, however many slots they have. */
+function keepOverBags(container: HTMLElement): void {
+  const bags = document.getElementById("inventory");
+  if (!bags || typeof ResizeObserver === "undefined") return;
+  new ResizeObserver(() => {
+    const zoom = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ui-scale")) || 1;
+    const over = bags.offsetWidth > 0 ? Math.round((window.innerHeight - bags.getBoundingClientRect().top) / zoom) + 8 : 0;
+    container.style.setProperty("--over-bags", `${over}px`);
+  }).observe(bags);
+}
+
 function stack(): HTMLElement | null {
   let container = document.getElementById("game-notifications");
   if (!container && document.body) {
@@ -30,11 +41,12 @@ function stack(): HTMLElement | null {
     // Read out as they arrive, without taking the player's place on the page.
     container.setAttribute("role", "status");
     container.setAttribute("aria-live", "polite");
+    keepOverBags(container);
   }
   return container;
 }
 
-/** Takes a notification away: it fades and closes up, and the ones above it come down. */
+/** Takes a notification away: it fades, then closes up, and the ones above it come down. */
 function dismiss(entry: Shown): void {
   const index = shown.indexOf(entry);
   if (index === -1) return;
@@ -106,8 +118,10 @@ export function showNotification(message: string, autoClose: boolean = true, rec
   node.append(body, close);
 
   const entry: Shown = { node, message: text, standing: !autoClose, about, timer: 0 };
-  close.addEventListener("click", (event) => {
+  // Anywhere on it closes it: the mark alone is small under a thumb. (words being picked out to copy leave it open)
+  node.addEventListener("click", (event) => {
     event.stopPropagation();
+    if (event.target !== close && String(window.getSelection() ?? "") !== "") return;
     dismiss(entry);
   });
   // A click on a notification is not a click on the world under it.

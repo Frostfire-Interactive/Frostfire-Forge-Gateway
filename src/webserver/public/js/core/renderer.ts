@@ -1,26 +1,29 @@
-import { dropLook, EFFECT_Z, effectsOn, effectsOverGround, lookOn, wornOn, type EffectSource, type GroundEffect } from "./effectparticles.js";
-import { startWithin } from "./particlespread.js";
+import { dropLook, EFFECT_Z, effectsOn, effectsOverGround, lookOn, noteWay, wornOn, type EffectSource, type GroundEffect, latest, shareCrowd, shareGround } from "./effectparticles.js";
 import { hidesLook, isLook, lookParticles, showingLooks } from "./classlooks.js";
-import { groundWithParticles } from "./bossareas.js";
+import { anySmoldering, drawSmoldering, groundWithParticles, smolderAt } from "./bossareas.js";
+import { smolders } from "./particlecut.js";
+import { renderFlagHint } from "./battleground.js";
+import { battleFires } from "./battlestate.js";
 import { getIsLoaded, getMovementAllowed, getHandoffGap, getWalkAtSwitch, getGapReports, gapWalkStarted, noteGapFrame, finishGapWalk, gapFrameMs, handoffPace, cachedPlayerId, sendRequest, releaseCarried } from "./socket.js";
 import { setLiveWeather, setLiveWeatherType } from "./liveweather.ts";
 import { advanceSelf, applyEase, speedMultiplierOf, blockedAt, gapDirection, gapSampleTime, gapStepMs, releaseHeld, stepWalkMs } from "./handoffwalk.js";
 import { getIsKeyPressed, getStickDirection, pressedKeys, setIsMoving, getIsMoving } from "./input.js";
 import Cache from "./cache.ts";
 import { renderNpcInteractBadge, stepNpcWalk, tickNpcGossip } from "./npc.js";
-import { drawSprite, particlePool, particleSprites } from "./particlesprites.js";
-import { glowsOwn, queueSprite, restGlows, glowsUnder } from "./glowqueue.js";
+import { glowsOwn, restGlows, glowsUnder } from "./glowqueue.js";
 import { clearLayer } from "./layerclear.js";
 import { frameDrawn } from "./drawnframe.js";
 import { setSpriteView } from "./spriteview.js";
-import { drawUnderCovers, drawUnderCoversOn } from "./undercovers.js";
+import { drawSignsOn, drawUnderCovers, drawUnderCoversOn } from "./undercovers.js";
 import { smokeReach } from "./bodysmoke.js";
 import { getNearestNpcId, canInteractWith } from "./quest.js";
-import { stepCreatures, drawCreature, drawCreatureAgain, creatureEffects, drawMarkedGround, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, FEET_FRACTION, targetArrowFor } from "./creature.js";
-import { drawTargetArrow, TARGET_ARROWS, ARROW_GAP, spriteArtTop } from "./targetmarker.js";
+import { stepCreatures, drawCreature, drawCreatureAgain, creatureEffects, creatureHost, drawMarkedGround, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, FEET_FRACTION, targetArrowFor } from "./creature.js";
+import { drawTargetArrow, TARGET_ARROWS } from "./targetmarker.js";
 import { backToFront, PLAYER_FEET, type Standing } from "./depthorder.js";
 import { trailsOf } from "./smokedepth.js";
-import { heightOn, middleOf, raisedBy, sizeOf } from "./playersize.js";
+import { signsWait, takePlates, takeSigns, typingSpot } from "./overheadplate.js";
+import { drawTypingCloud } from "./typingcloud.js";
+import { heightOn, sizeOf } from "./playersize.js";
 import { updateUnitFrames } from "./targetframe.js";
 import { dropDistantTarget } from "./creatureinput.js";
 import { renderCreatureEditorOverlays, renderThreatPanel } from "./creaturedebug.js";
@@ -41,7 +44,7 @@ import { renderBodyHint, renderCorpseLootHint, updateCreatureLootProximity } fro
 let weatherType = null as string | null;
 let currentWeatherData = null as any; // Store full weather object for wind speed
 const cache = Cache.getInstance();
-import { updateHealthBar, updateStaminaBar, updateAbsorptionBar } from "./ui.js";
+import { showBarValue, updateHealthBar, updateManaBar, updateAbsorptionBar } from "./ui.js";
 import { updateWeatherCanvas, weather, updateWeatherSound } from './weather.ts';
 import { stepTornadoes, standingTornadoes, drawTornadoesOverCovers } from './tornado.ts';
 /** How often (ms) the rain and wind sounds are brought in line with the weather. */
@@ -55,11 +58,10 @@ import { renderSkeletons } from './skeletons.js';
 import { isSelfDead, isSelfGhost, isReleaseHidden, tickDeathOffer, tickReleaseCinematic, tickCorpseMarker, tickDeathWisps, tickGraveyardOffer, worldGrey } from './death.js';
 import { tickQuestMarkers } from './questmarkers.js';
 import { drawSpiritHealer, spiritHealerHere } from './spirithealer.js';
-import { getAmbientLevel } from './ambience.js';
 import { litLayers, renderLightMap } from './lightmap.js';
 import { skylight } from './skylight.js';
 import { lightDue } from './lightrate.js';
-import { applyWorldTransform, betweenPixels, snappedPixels, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldToScreen, worldZoom } from './worldzoom.js';
+import { applyWorldTransform, betweenPixels, snappedPixels, snapWorld, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldZoom } from './worldzoom.js';
 import { updateTileSounds } from './tilesounds.js';
 import { waveWind } from './tilewaves.js';
 import { groundCover, snowCoverOn } from './snowcover.js';
@@ -73,7 +75,7 @@ import { friendsListSearch } from "./friends.js";
 import { animationManager } from "./animationStateManager.js";
 import { updateLayeredAnimation, changeLayeredAnimation, warmPoses, setGhostPose } from "./layeredAnimation.js";
 import { gapPose } from "./gappose.js";
-import { renderTime, pushSample, pushPredicted, getLateness, positionAt, needsPositionSample, seedSamples, type MoveSample } from "./movementsmoothing.js";
+import { extraDelay, renderTime, pushSample, pushPredicted, getLateness, positionAt, needsPositionSample, seedSamples, type MoveSample } from "./movementsmoothing.js";
 let lastDirection = "";
 let cameraX: number = 0, cameraY: number = 0, lastFrameTime: number = 0;
 let smoothMapX: number = 0, smoothMapY: number = 0;
@@ -94,9 +96,13 @@ import { countFrame } from "./fpscounter.js";
 import { EvenFrames, frameTime } from "./frameclock.js";
 import { noteFrame } from "./framereport.js";
 import { isWebkit } from "./renderpath.js";
-import { canvas, ctx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, fpsSlider, healthBar, staminaBar } from "./ui.js";
+import { FAR, HARM, HEAL, drawGlow, placeOn, type Color } from "./aoeground.js";
+import { beginBodies, endBodies } from "./bodylook.js";
+import { fadeNames } from "./namefade.js";
+import { colorOf } from "./glworld/color.js";
+import { canvas, ctx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, fpsSlider, healthBar, manaBar } from "./ui.js";
 import { editorOverlays } from "./editoroverlays.js";
-import { shownAt } from "./particlelife.js";
+import { drawTrail, leaveTrail, shareTrails } from "./projectiletrail.js";
 
 // Frame pacing: the measured display refresh interval (ms), from rAF deltas.
 let rafInterval = 1000 / 60;
@@ -105,10 +111,8 @@ let rafsSinceRender = 0;
 /** Safari's times for its frames are rough (frameclock.ts). */
 const evenFrames = isWebkit(navigator.userAgent) ? new EvenFrames() : null;
 
-// Typing-indicator <img> elements on document.body, mapped to their player.
-const typingBubbles = new Map<HTMLImageElement, any>();
-/** The typing GIF's own size, px: it is drawn this many world pixels square. */
-const TYPING_BUBBLE_SIZE = 48;
+/** From the plate over a target's head up to the tip of its arrow. */
+const ARROW_OVER_PLATE = 4;
 
 function updateRemotePlayerInterpolation(player: any, deltaSeconds: number) {
   if (!player || !player.lastServerUpdate) return;
@@ -199,6 +203,19 @@ function predictsGap(): boolean {
   return getHandoffGap() && getGapReports();
 }
 
+/** The walk played here has just started: the keys held go on walking, unless they were held through a portal. */
+let walkToResume = false;
+
+/** A walk key held through a handoff or a warp: walked here at once and sent numbered, so the walk goes on (not an idle
+ *  pose until the next key) and the node, a new one after a handoff, answers it numbered. `keys` are those that walk. */
+function resumeWalk(keys: Set<string>): void {
+  if (!walkToResume) return;
+  walkToResume = false;
+  if (!selfPrediction.active || document.activeElement === chatInput || document.activeElement === friendsListSearch) return;
+  const stick = getStickDirection(), held = gapDirection(keys, heldThroughWarp.stickFree(!!stick) ? stick : "");
+  if (held) sendRequest({ type: "MOVEXY", data: held.toUpperCase() });
+}
+
 function stepSelfPrediction(currentPlayer: any, dtMs: number, now: number): void {
   const map = window.mapData ? String(window.mapData.name ?? "") : null;
   const gap = predictsGap();
@@ -216,10 +233,8 @@ function stepSelfPrediction(currentPlayer: any, dtMs: number, now: number): void
   if (!selfPrediction.active) {
     // Eased from where the player is drawn (the gap walk of a handoff): a restart does not snap.
     selfPrediction.start(currentPlayer.position.x, currentPlayer.position.y, now, currentPlayer.renderPosition);
-    // A walk key held through a handoff or a warp: walked here at once and sent numbered, so the walk goes on (not an
-    // idle pose until the next key) and the node, a new one after a handoff, answers it numbered.
-    const held = document.activeElement !== chatInput && document.activeElement !== friendsListSearch ? gapDirection(pressedKeys, getStickDirection()) : "";
-    if (held) sendRequest({ type: "MOVEXY", data: held.toUpperCase() });
+    // (sent this frame once a trip through a portal has been seen, which lets go of the keys held: resumeWalk)
+    walkToResume = true;
   }
   if (gap) {
     // The node takes no moves in the gap (it is reported to it, socket.ts noteGapFrame): the keys held walk here, and
@@ -289,7 +304,8 @@ function smoothPlayerRenderPositions(players: any[], now: number) {
         pushSample(samples, player.position.x, player.position.y, last ? last.t + 0.01 : now);
       }
     }
-    const smoothed = positionAt(samples, at)!;
+    const behind = player.id === cachedPlayerId ? 0 : extraDelay(player.moveExtra ??= { ms: 0, goal: 0, at: now }, samples, now);
+    const smoothed = positionAt(samples, at - behind)!;
     // The local player's difference to the new node's position after a handoff is eased out (handoffwalk.ts).
     const eased = player.handoffEase && player.id === cachedPlayerId ? applyEase(player, smoothed, now) : smoothed;
     // For a second after a handoff in which the client walked the player, the draw is played at the walking pace (handoffwalk.ts HandoffPace).
@@ -1301,7 +1317,7 @@ function collectOccluders(): Array<[number, number, number, number, number]> {
   return found.map((f) => f.box);
 }
 
-function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderingContext2D | null = ctx) {
+function renderMap(phase: 'below' | 'above' | 'standing' = 'below', targetCtx: CanvasRenderingContext2D | null = ctx) {
   if (!targetCtx || !window.mapData) return;
   if (phase === 'below' || !occludersNow) occludersNow = collectOccluders();
   const occluders = occludersNow;
@@ -1350,7 +1366,7 @@ function renderMap(phase: 'below' | 'above' = 'below', targetCtx: CanvasRenderin
     wind,
     snow,
     shift: worldShift,
-    onto: worldContext()?.framebufferOf(phase === 'below' ? "scene" : "over"),
+    onto: worldContext()?.framebufferOf(phase === 'below' ? "scene" : phase === 'above' ? "over" : "covers"),
   });
 }
 
@@ -1386,8 +1402,27 @@ function moveZone(zone: any): void {
   }
 }
 
-function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) {
-  const now = performance.now();
+/** The color of the ground a spell lies on: that of its own particles. */
+function zoneColor(zone: any): Color {
+  // (the strongest color of them: white and gray say nothing)
+  let best: Color | null = null, strongest = 40;
+  for (const { color } of zone.particles ?? []) {
+    const [r, g, b] = colorOf(String(color ?? "")) ?? [0, 0, 0], strong = Math.max(r, g, b) - Math.min(r, g, b);
+    if (strong > strongest) { strongest = strong; best = [r, g, b]; }
+  }
+  return best ?? (zone.damageType === "heal" ? HEAL : HARM);
+}
+
+const smolderColor = (zone: any): Color => (zone.color ??= colorOf(String(zone.smolder.color ?? ""))?.slice(0, 3) ?? HARM);
+
+/** Whether a spell lies on the ground, or is about to. */
+function groundIsMarked(): boolean {
+  if (cache.groundTargetingSpell || cache.groundAoeCastingPreviews[cachedPlayerId as string]) return true;
+  for (const _ in cache.activeGroundAoeZones) return true;
+  return anySmoldering();
+}
+
+function renderGroundAoeZones(ctx: CanvasRenderingContext2D, now: number) {
   const mouseX = (window as any).mouseWorldX;
   const mouseY = (window as any).mouseWorldY;
 
@@ -1407,99 +1442,26 @@ function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) 
         outOfRange = dist > spellRange;
       }
 
-      const pulse = 0.6 + 0.4 * Math.sin(now * 0.005);
-      const isHeal = spellData?.damage < 0;
-
-      ctx.save();
-      ctx.lineWidth = 3;
-
-      // Outer glow
-      ctx.globalAlpha = 0.15 * pulse;
-      ctx.beginPath();
-      ctx.arc(mouseX, mouseY, radius + 8, 0, Math.PI * 2);
-      if (outOfRange) {
-        ctx.fillStyle = 'rgba(255, 40, 40, 0.15)';
-        ctx.strokeStyle = 'rgba(255, 40, 40, 0.3)';
-      } else if (isHeal) {
-        ctx.fillStyle = 'rgba(80, 255, 80, 0.15)';
-        ctx.strokeStyle = 'rgba(80, 255, 80, 0.3)';
-      } else {
-        ctx.fillStyle = 'rgba(255, 140, 20, 0.15)';
-        ctx.strokeStyle = 'rgba(255, 140, 20, 0.3)';
-      }
-      ctx.fill();
-      ctx.stroke();
-
-      // Main circle fill
-      ctx.globalAlpha = 0.25;
-      ctx.beginPath();
-      ctx.arc(mouseX, mouseY, radius, 0, Math.PI * 2);
-      if (outOfRange) {
-        ctx.fillStyle = 'rgba(255, 30, 30, 0.25)';
-      } else if (isHeal) {
-        ctx.fillStyle = 'rgba(80, 255, 80, 0.2)';
-      } else {
-        ctx.fillStyle = 'rgba(255, 140, 20, 0.25)';
-      }
-      ctx.fill();
-
-      // Main circle stroke
-      ctx.globalAlpha = pulse * 0.9;
-      ctx.beginPath();
-      ctx.arc(mouseX, mouseY, radius, 0, Math.PI * 2);
-      if (outOfRange) {
-        ctx.strokeStyle = 'rgba(255, 40, 40, 0.9)';
-      } else if (isHeal) {
-        ctx.strokeStyle = 'rgba(80, 255, 80, 0.8)';
-      } else {
-        ctx.strokeStyle = 'rgba(255, 150, 30, 0.85)';
-      }
-      ctx.stroke();
-
-      // Dashed range indicator when targeting
-      ctx.globalAlpha = 0.2;
-      ctx.setLineDash([6, 12]);
-      ctx.beginPath();
-      ctx.arc(mouseX, mouseY, radius, 0, Math.PI * 2);
-      if (outOfRange) {
-        ctx.strokeStyle = 'rgba(255, 40, 40, 0.5)';
-      } else {
-        ctx.strokeStyle = 'rgba(255, 150, 30, 0.35)';
-      }
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      ctx.globalAlpha = 1;
-      ctx.restore();
+      drawGlow(ctx, mouseX, mouseY, radius, outOfRange ? FAR : spellData?.damage < 0 ? HEAL : HARM, true);
     }
   }
 
-  // Render casting previews (half-transparent)
-  for (const casterId in cache.groundAoeCastingPreviews) {
-    const preview = cache.groundAoeCastingPreviews[casterId];
-    if (!preview || !preview.radius) continue;
-
-    // Filled circle with half transparency (0.35)
+  // Where one's own cast will land. (the server tells it to nobody else)
+  const own = cache.groundAoeCastingPreviews[cachedPlayerId as string];
+  if (own?.radius) {
     ctx.save();
-    ctx.globalAlpha = 0.35;
-    ctx.beginPath();
-    ctx.arc(preview.x, preview.y, preview.radius, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(220, 150, 40, 0.4)';
-    ctx.fill();
-    ctx.lineWidth = 2;
-    const pulse = 0.6 + 0.2 * Math.sin(now * 0.004);
-    ctx.strokeStyle = `rgba(220, 150, 40, ${pulse})`;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = 0.6;
+    drawGlow(ctx, own.x, own.y, own.radius, own.color ?? HARM, true);
     ctx.restore();
   }
 
-  // Render active ground AoE zones (full opacity)
+  // The ground spells that lie there
   for (const zoneId in cache.activeGroundAoeZones) {
     const zone = cache.activeGroundAoeZones[zoneId];
+    if (!zone || !zone.radius) continue;
+    zone.smolder ??= zone.particles?.find(smolders) ?? null;
     // (what is solid is shown by its particles alone)
-    if (!zone || !zone.radius || zone.solid) continue;
+    if (zone.solid) { if (zone.smolder) smolderAt(zoneId, zone.x, zone.y, zone.radius, zone.solid, smolderColor(zone)); continue; }
     if (zone.follows) moveZone(zone);
     else if (zone.drift) {
       const seconds = Math.min(1, Math.max(0, now - (zone.driftedAt ?? now)) / 1000);
@@ -1508,47 +1470,8 @@ function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) 
     }
     zone.driftedAt = now;
 
-    const elapsed = (now - zone.createdAt) / 1000;
-    const remaining = Math.max(0, zone.duration - elapsed);
-    const progress = zone.duration > 0 ? remaining / zone.duration : 1;
-
-    const isHeal = zone.damageType === 'heal';
-    const baseColor = isHeal ? [80, 220, 80] : [220, 80, 40];
-
-    // Filled circle with edge fade
-    ctx.save();
-    ctx.globalAlpha = 0.25;
-    ctx.beginPath();
-    ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, 0.25)`;
-    ctx.fill();
-
-    // Gradient fill for depth
-    const gradient = ctx.createRadialGradient(zone.x, zone.y, zone.radius * 0.3, zone.x, zone.y, zone.radius);
-    gradient.addColorStop(0, `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, 0.05)`);
-    gradient.addColorStop(0.6, `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, 0.15)`);
-    gradient.addColorStop(1, `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, 0.3)`);
-    ctx.fillStyle = gradient;
-    ctx.fill();
-
-    // Pulsing border
-    const borderPulse = 0.6 + 0.4 * Math.sin(now * 0.003 + zoneId.charCodeAt(0));
-    ctx.globalAlpha = borderPulse * (0.5 + 0.3 * progress);
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, ${borderPulse})`;
-    ctx.stroke();
-
-    // Fade the zone as it expires (last 20% of duration)
-    if (progress < 0.2) {
-      ctx.globalAlpha = progress / 0.2;
-      ctx.beginPath();
-      ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${baseColor[0]}, ${baseColor[1]}, ${baseColor[2]}, 0.1)`;
-      ctx.fill();
-    }
-
-    ctx.globalAlpha = 1;
-    ctx.restore();
+    if (zone.smolder) smolderAt(zoneId, zone.x, zone.y, zone.radius, 0, smolderColor(zone));
+    else drawGlow(ctx, zone.x, zone.y, zone.radius, zone.color ??= zoneColor(zone));
   }
 }
 
@@ -1556,11 +1479,8 @@ function renderGroundAoeZones(ctx: CanvasRenderingContext2D, deltaTime: number) 
 function zonesWithParticles(): GroundEffect[] {
   return Object.values(cache.activeGroundAoeZones as Record<string, any>).flatMap((zone) => {
     if (!zone?.radius || !zone.particles?.length) return [];
-    zone.place ??= zone.solid ? () => ({ x: (Math.random() - 0.5) * zone.solid, y: ((Math.random() - 0.5) * zone.solid) / 2 }) : () => {
-      const out = Math.sqrt(Math.random()) * zone.radius, turn = Math.random() * Math.PI * 2;
-      return { x: Math.cos(turn) * out, y: Math.sin(turn) * out };
-    };
-    return [{ key: `zone:${zone.id}`, x: zone.x, y: zone.y, covers: Math.PI * zone.radius * zone.radius, place: zone.place, particles: zone.particles }];
+    zone.place ??= zone.solid ? () => ({ x: (Math.random() - 0.5) * zone.solid, y: ((Math.random() - 0.5) * zone.solid) / 2 }) : placeOn(zone.radius);
+    return [{ key: `zone:${zone.id}`, x: zone.x, y: zone.y, covers: Math.PI * zone.radius * zone.radius, place: zone.place, particles: zone.particles, whole: true }];
   });
 }
 
@@ -1734,6 +1654,7 @@ function animationLoop(stamp?: number) {
     heldThroughWarp.hold(pressedKeys, !!getStickDirection());
   }
   const walkKeys = heldThroughWarp.free(pressedKeys);
+  resumeWalk(walkKeys);
 
   if (!getMovementAllowed()) lastDirection = "";
 
@@ -1809,11 +1730,6 @@ function animationLoop(stamp?: number) {
   };
   // What lies over the characters is on a canvas of its own, or in WebGL on a layer, drawn on with the game's own context.
   const game = ctx, upperLayer = world ? game : aboveCtx;
-  const onUpper = (draw: () => void) => {
-    world?.onto("over");
-    draw();
-    world?.onto("scene");
-  };
   // So are ghosts, who keep their colors when the world has none.
   let ghosts = false;
   const drawGhost = (into: CanvasRenderingContext2D, draw: (on: CanvasRenderingContext2D) => void) => {
@@ -1853,11 +1769,13 @@ function animationLoop(stamp?: number) {
   });
 
   if (currentPlayer) {
-    const { health, total_max_health, stamina, total_max_stamina, absorbtion } = currentPlayer.stats;
+    const { health, total_max_health, mana, total_max_mana, absorbtion } = currentPlayer.stats;
     const healthPercent = (health / total_max_health) * 100;
-    const staminaPercent = (stamina / total_max_stamina) * 100;
+    const manaPercent = (mana / total_max_mana) * 100;
     updateHealthBar(healthBar, healthPercent);
-    updateStaminaBar(staminaBar, staminaPercent);
+    updateManaBar(manaBar, manaPercent);
+    showBarValue("health", health, total_max_health);
+    showBarValue("mana", mana, total_max_mana);
     updateAbsorptionBar(absorbtion || 0, total_max_health);
     // A target that has wandered (or been left) too far away is dropped.
     dropDistantTarget(currentPlayer);
@@ -1894,11 +1812,16 @@ function animationLoop(stamp?: number) {
   }
 
   const effectSources: EffectSource[] = [];
-  const looks = showingLooks(visiblePlayers, currentPlayer, transitNow);
+  fadeNames(!!cache.targetId || playersArray.some((p) => p.targeted));
+  const looks = showingLooks(visiblePlayers);
   for (const p of visiblePlayers) {
     const shown: any[] = [];
-    for (const effect of p.activeEffects ?? []) if (effect.endTime > Date.now() && !isLook(effect) && Array.isArray(effect.particles)) shown.push(...effect.particles);
-    const source = effectsOn(p, p.renderPosition.x, p.renderPosition.y, shown);
+    let hits: Map<string, number> | null = null;
+    for (const effect of p.activeEffects ?? []) if (effect.endTime > Date.now() && !isLook(effect) && Array.isArray(effect.particles)) {
+      shown.push(...effect.particles);
+      if (effect.hit) for (const particle of effect.particles) latest((hits ??= new Map()), particle.name, effect.hit);
+    }
+    const source = effectsOn(p, p.renderPosition.x, p.renderPosition.y, shown, hits);
     if (source) effectSources.push(wornOn(source, p));
     // The look of their class, where they are drawn: on a walk out of a portal along it, carried by an admin up with them.
     const at = hidesLook(p) ? null : transit.drawnAt(String(p.id), transitNow, p.renderPosition);
@@ -1910,8 +1833,13 @@ function animationLoop(stamp?: number) {
     if (look) effectSources.push(look);
   }
   effectSources.push(...creatureEffects(isInView));
+  shareCrowd(effectSources.filter((source) => !source.wornBy || source.wornBy.id !== cachedPlayerId));
   const onCharacters = new Set(effectSources);
-  effectSources.push(...effectsOverGround([...zonesWithParticles(), ...groundWithParticles(now)]));
+  // (spells that lie on the ground have as many again, so that a field full of them stays smooth)
+  const overGround = effectsOverGround([...zonesWithParticles(), ...groundWithParticles(now), ...battleFires()]);
+  const reach = 260;
+  shareGround(overGround, (x, y) => x > viewportLeft - reach && x < viewportRight + reach && y > viewportTop - reach && y < viewportBottom + reach);
+  effectSources.push(...overGround);
   for (const source of effectSources) for (const particle of source.particles) {
     const zIndex = particle.zIndex || EFFECT_Z;
     if (!particlesByLayer.has(zIndex)) particlesByLayer.set(zIndex, []);
@@ -1952,7 +1880,25 @@ function animationLoop(stamp?: number) {
     }
   }
 
-  renderGroundAoeZones(ctx, deltaTime);
+  if (groundIsMarked()) {
+    // On a layer of its own, from which what stands on the ground is cut: it lies under gravestones and fences.
+    world?.onto("worn", true);
+    renderGroundAoeZones(ctx, now);
+    if (world) {
+      // (the map goes to its place by itself)
+      const at = worldOffset(smoothMapX, smoothMapY);
+      ctx.save();
+      ctx.translate(-at.x, -at.y);
+      renderMap('standing');
+      ctx.restore();
+      world.lay("covers", "destination-out");
+      world.onto("scene");
+      world.lay("worn");
+    }
+    // (it gives light: the dark leaves it as it is)
+    const ground = ctx, smolder = () => drawSmoldering(ground, now);
+    if (!world?.unlit(smolder)) smolder();
+  }
   drawMarkedGround(ctx);
   renderDungeonPortalGround(ctx, performance.now(), isInView);
   // Reflections in the water (and any tile the map editor's Reflect tab marks), under everyone standing (reflection.ts)
@@ -2019,6 +1965,9 @@ function animationLoop(stamp?: number) {
   const through: PortalWalker[] = [];
   const scene = ctx;
   for (const npc of visibleNpcs) {
+    // One that is not shown (what gives off a crystal's or a torch's particles) stands nowhere: before a lit portal each would
+    // take a picture of its own (portalfx.ts drawStanding), with nothing on it.
+    if (npc.hidden || npc.sound_npc) continue;
     standing.push({
       feet: spriteOccluder((npc as any).layeredAnimation, (npc as any).staticImage, npc.position.x, npc.position.y, 1)[4],
       x: npc.position.x,
@@ -2132,18 +2081,16 @@ function animationLoop(stamp?: number) {
     }
     for (const c of creatures.values()) if (c.state !== "dead" && isInView(c.renderX, c.renderY)) part(c, creatureFeetY(c), c.renderX, false);
   }
+  beginBodies(currentPlayer ?? null);
   for (const character of backToFront(standing)) withPlayer(character.own === true, () => drawStanding(scene, character));
-
-  drawFloatingTexts(ctx, (playerId) => {
-    const p = playersArray.find((pl: any) => pl.id === playerId);
-    return p ? { x: p.renderPosition?.x ?? p.position.x, y: (p.renderPosition?.y ?? p.position.y) - 10 } : null;
-  }, (playerId, draw) => withPlayer(playerId === cachedPlayerId, draw));
+  endBodies();
 
   renderCreatureEditorOverlays(ctx, String(window.mapData?.name ?? "").replace(".json", ""));
   renderGatherPreviewArea(ctx);
 
   renderLoot(ctx, cameraX, cameraY, canvas.width, canvas.height, cachedPlayerId);
 
+  shareTrails(cache.projectiles, cachedPlayerId);
   for (let i = cache.projectiles.length - 1; i >= 0; i--) {
     const projectile = cache.projectiles[i];
     const elapsed = now - projectile.startTime;
@@ -2159,7 +2106,8 @@ function animationLoop(stamp?: number) {
       // Target is a player or a creature; follow whichever is still there.
       const creaturePos = creaturePositionFor(projectile.targetPlayerId);
       const targetPlayer = creaturePos ? null : playersArray.find(p => p.id === projectile.targetPlayerId);
-      const end = creaturePos ?? targetPlayer?.position;
+      const end = creaturePos ?? targetPlayer?.position, host = creaturePos ? creatureHost(projectile.targetPlayerId) : targetPlayer;
+      if (host && end && !(projectile as any).arrived) noteWay(host, Math.atan2(end.y - projectile.startY, end.x - projectile.startX));
       // Gone while it flew: it ends where it is, and what it left fades.
       if (!end) (projectile as any).arrived = true;
       endX = end?.x ?? projectile.currentX;
@@ -2196,117 +2144,18 @@ function animationLoop(stamp?: number) {
       ctx.restore();
     }
 
-    // --- Emit and update projectile trail particles ---
-    const particles = projectile.particles as any[] | undefined;
-    if (particles && particles.length > 0) {
-      if (!projectile.particleArrays) projectile.particleArrays = {};
-      const dtSec = Math.min(deltaTime, 0.1);
-
-      if (!(projectile as any)._lastSpawnX) {
-        (projectile as any)._lastSpawnX = projectile.startX;
-        (projectile as any)._lastSpawnY = projectile.startY;
-      }
-      const lastSpawnX = (projectile as any)._lastSpawnX;
-      const lastSpawnY = (projectile as any)._lastSpawnY;
-      const dsx = projectile.currentX - lastSpawnX;
-      const dsy = projectile.currentY - lastSpawnY;
-      // Each definition's amount is what it leaves in a 60th of a second, at any frame rate. It arrives with one more.
-      const due = ((projectile as any)._due ?? 1) + dtSec * 60;
-      const steps = arrived ? 0 : Math.floor(due);
-      (projectile as any)._due = due - steps;
-      if (steps > 0) {
-        (projectile as any)._lastSpawnX = projectile.currentX;
-        (projectile as any)._lastSpawnY = projectile.currentY;
-      }
-
-      for (const particleDef of steps > 0 ? particles : []) {
-        const name = particleDef.name || '';
-        const each = Math.max(Number(particleDef.amount) || 1, 1);
-        const amount = each * steps;
-        const staggerTime = Math.max(Number(particleDef.staggertime) || 0, 0);
-
-        for (let a = 0; a < amount; a++) {
-          const t = amount > 1 ? a / (amount - 1) : 0.5;
-          const spawnWX = lastSpawnX + dsx * t;
-          const spawnWY = lastSpawnY + dsy * t;
-
-          const p = particlePool.acquire();
-          const life = (Number(particleDef.lifetime) || 1000) + staggerTime * (a % each);
-          p.currentLife = life;
-          p.lifetime = life;
-          p.size = Number(particleDef.size) || 5;
-          p.color = particleDef.color || '#ffffff';
-          p.opacity = Number(particleDef.opacity) || 1;
-          p.gravity = particleDef.gravity ? { x: Number(particleDef.gravity.x || 0), y: Number(particleDef.gravity.y || 0) } : { x: 0, y: 0 };
-          p.velocity = particleDef.velocity ? { x: Number(particleDef.velocity.x || 0), y: Number(particleDef.velocity.y || 0) } : { x: 0, y: 0 };
-          // Spread applies around the spawn point
-          const start = startWithin(particleDef, (projectile.particleArrays as Record<string, any[]>)[name]?.at(-1));
-          p.angle = start.angle;
-          p.worldX = spawnWX + start.x;
-          p.worldY = spawnWY + start.y;
-          p.glow_intensity = Number(particleDef.glow_intensity) || 0;
-
-          if (!(projectile.particleArrays as Record<string, any[]>)[name]) {
-            (projectile.particleArrays as Record<string, any[]>)[name] = [];
-          }
-          (projectile.particleArrays as Record<string, any[]>)[name].push(p);
-        }
-      }
-
-      // Update and render existing particles (absolute world positions, trail)
-      for (const name of Object.keys(projectile.particleArrays)) {
-        const arr = (projectile.particleArrays as Record<string, any[]>)[name];
-        const particleDef = particles.find((d: any) => d.name === name);
-        if (!particleDef) continue;
-
-        const gravX = Number(particleDef.gravity?.x || 0);
-        const gravY = Number(particleDef.gravity?.y || 0);
-        const baseOpacity = Number(particleDef.opacity) || 1;
-        const glowIntensity = Number(particleDef.glow_intensity) || 0;
-        const spriteOf = particleSprites(particleDef);
-        // glowing: queued for the light layer to draw again above the ambience (glowqueue.ts) with the transform they were drawn with
-        let glowMatrix: DOMMatrix | null = null;
-
-        ctx.save();
-        ctx.globalCompositeOperation = spriteOf().blend; // the dot adds its light (Blend Light); Blend Normal and an image are laid over
-        ctx.shadowColor = 'transparent';
-        ctx.shadowBlur = 0;
-
-        for (let k = arr.length - 1; k >= 0; k--) {
-          const pp = arr[k];
-          pp.currentLife -= dtSec * 1000;
-          if (pp.currentLife <= 0) {
-            particlePool.release(pp);
-            arr.splice(k, 1);
-            continue;
-          }
-
-          // Apply gravity to velocity (wind/time-of-day intentionally skipped)
-          pp.velocity.y += gravY * dtSec;
-          pp.velocity.x += gravX * dtSec;
-
-          // Move the absolute world position
-          pp.worldX += pp.velocity.x * dtSec;
-          pp.worldY += pp.velocity.y * dtSec;
-
-          const alpha = shownAt(pp.lifetime, pp.currentLife, particleDef.fade_in) * baseOpacity;
-
-          ctx.globalAlpha = alpha;
-          const particleSprite = spriteOf(pp);
-          const cx = pp.worldX * 1;
-          const cy = pp.worldY * 1;
-          if (alpha > 0.003) drawSprite(ctx, particleSprite, cx, cy);
-          if (glowIntensity > 0) queueSprite(glowMatrix ??= ctx.getTransform(), particleSprite, cx, cy, alpha);
-        }
-
-        ctx.restore();
-      }
+    // --- The trail behind it: none is left out of sight ---
+    if (projectile.particles?.length) {
+      const seconds = Math.min(deltaTime, 0.1);
+      if (!arrived) leaveTrail(projectile, seconds, isInView(projectile.currentX, projectile.currentY));
+      drawTrail(projectile, ctx, seconds);
     }
 
     if (!arrived && isInView(projectile.currentX, projectile.currentY)) {
       ctx.save();
 
-      const icon = cache.projectileIcons.get(projectile.spell);
+      // (what shines at its head is its picture)
+      const icon = projectile.particles?.some((particle: any) => particle.static_light) ? null : cache.projectileIcons.get(projectile.spell);
 
       if (icon && icon.complete && icon.naturalWidth > 0) {
         const dx = endX - projectile.currentX;
@@ -2410,7 +2259,7 @@ function animationLoop(stamp?: number) {
     .sort((a, b) => a - b);
 
   const any = upperZIndices.some((z) => particlesByLayer.get(z)!.some(({ source }) => onCharacters.has(source)));
-  if (world) drawUnderCoversOn(world, any ? () => upperParticles(game, true) : null);
+  if (world) drawUnderCoversOn(world, any ? () => upperParticles(game, true) : null, signsWait());
   else if (aboveCtx) {
     drawUnderCovers(aboveCtx, aboveCanvas, any ? (on) => upperParticles(on, true) : null);
   } else upperParticles(upperCtx, true);
@@ -2663,122 +2512,77 @@ function animationLoop(stamp?: number) {
 
   const castNow = performance.now();
   for (const p of visiblePlayers) p.endCast(castNow);
-  const bubbleCtx = upperLayer ?? ctx;
-  if (bubbleCtx !== ctx) {
-    bubbleCtx.save();
-    bubbleCtx.translate(offsetX, offsetY);
-    bubbleCtx.imageSmoothingEnabled = false;
-  }
-  onUpper(() => {
+  // What is said over the heads, the numbers, the marks and the plates, one over the other. All of it is over the light, so it shows at
+  // night, and nothing in the world covers it.
+  const drawOverHeads = (bubbleCtx: CanvasRenderingContext2D) => {
+    drawFloatingTexts(bubbleCtx, (playerId) => {
+      const p = playersArray.find((pl: any) => pl.id === playerId);
+      return p ? { x: p.renderPosition?.x ?? p.position.x, y: (p.renderPosition?.y ?? p.position.y) - 10 } : null;
+    }, (playerId, draw) => withPlayer(playerId === cachedPlayerId, draw));
+    for (const p of visiblePlayers) withPlayer(p.id === cachedPlayerId, () => p.showDamageNumbers(bubbleCtx));
+    // (the clouds of those who type first: what is said lies over them, and so do the plates)
+    for (const p of visiblePlayers) if (p.typing) withPlayer(p.id === cachedPlayerId, () => {
+      const spot = typingSpot(p);
+      drawTypingCloud(bubbleCtx, snapWorld(p.renderPosition.x + spot.x), snapWorld(p.renderPosition.y - spot.up));
+    });
+    for (const p of visiblePlayers) {
+      if (!p.targeted || !p.renderPosition) continue;
+      // (over the plate and the effects on it)
+      drawTargetArrow(bubbleCtx, p.renderPosition.x, p.renderPosition.y - p.overHead(false) - ARROW_OVER_PLATE, TARGET_ARROWS.player);
+    }
+    const targetCreatureId = parseCreatureTarget(cache.targetId);
+    const targetCreature = targetCreatureId === null ? undefined : creatures.get(targetCreatureId);
+    const creatureArrow = targetCreature ? targetArrowFor(targetCreature) : null;
+    if (creatureArrow) {
+      bubbleCtx.save();
+      bubbleCtx.globalAlpha = creatureArrow.alpha;
+      drawTargetArrow(bubbleCtx, creatureArrow.x, creatureArrow.tipY, creatureArrow.palette);
+      bubbleCtx.restore();
+    }
+    for (const p of visiblePlayers) {
+      // Render stunned indicator above stunned players
+      if (Array.isArray(p.activeEffects)) {
+        const isStunned = p.activeEffects.some((e: any) => e.id?.startsWith && e.id.startsWith("stun:") && e.endTime > Date.now());
+        if (isStunned) {
+          const now = performance.now();
+          const sx = p.renderPosition?.x ?? p.position.x;
+          const frameH = 64;
+          const sy = (p.renderPosition?.y ?? p.position.y) - frameH / 2 + 4;
+          withPlayer(p.id === cachedPlayerId, () => {
+          bubbleCtx.save();
+          for (let i = 0; i < 3; i++) {
+            const angle = (now * 0.002 + i * Math.PI * 2 / 3) % (Math.PI * 2);
+            const radius = 10;
+            const sx2 = sx + Math.cos(angle) * radius;
+            const sy2 = sy + Math.sin(angle) * radius * 0.6;
+            const starSize = 3 + Math.sin(now * 0.005 + i) * 1;
+            bubbleCtx.fillStyle = '#ffd700';
+            bubbleCtx.beginPath();
+            bubbleCtx.arc(sx2, sy2, starSize, 0, Math.PI * 2);
+            bubbleCtx.fill();
+            bubbleCtx.strokeStyle = '#ff8c00';
+            bubbleCtx.lineWidth = 1;
+            bubbleCtx.stroke();
+          }
+          bubbleCtx.restore();
+          });
+        }
+      }
+    }
+    for (const plate of takePlates()) withPlayer(plate.own, () => plate.draw(bubbleCtx));
+    // Words last of all: no plate, of whoever stands beside the one who speaks, may cover them.
     for (const npc of visibleNpcs) npc.dialogue(bubbleCtx);
     for (const p of visiblePlayers) withPlayer(p.id === cachedPlayerId, () => p.showChat(bubbleCtx, currentPlayer));
-  });
-  if (bubbleCtx !== ctx) bubbleCtx.restore();
-
-  const typingShown = new Set<HTMLImageElement>();
-  for (const p of visiblePlayers) {
-    if (p.typing) {
-      if (!p._typingEl) {
-        p._typingEl = document.createElement("img");
-        p._typingEl.src = "data:image/gif;base64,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";
-        p._typingEl.style.position = "absolute";
-        p._typingEl.style.pointerEvents = "none";
-        p._typingEl.style.imageRendering = "pixelated";
-        document.body.appendChild(p._typingEl);
-        typingBubbles.set(p._typingEl, p);
-      }
-      // The GIF is a page element, not drawn on the canvas, so the world zoom does not reach it: size it here.
-      const at = worldToScreen(p.renderPosition.x - 5, p.renderPosition.y - raisedBy(p) - 58);
-      const size = TYPING_BUBBLE_SIZE * worldZoom();
-      p._typingEl.style.left = at.x + "px";
-      p._typingEl.style.top = at.y + "px";
-      p._typingEl.style.width = size + "px";
-      p._typingEl.style.height = size + "px";
-      // (and in WebGL the dark of night does not either)
-      if (world) p._typingEl.style.filter = `brightness(${(getAmbientLevel().reduce((sum, v) => sum + v, 0) / 3).toFixed(2)})`;
-      p._typingEl.style.display = "block";
-      typingShown.add(p._typingEl);
-    }
-  }
-  for (const [el, owner] of typingBubbles) {
-    if (typingShown.has(el)) continue;
-    el.remove();
-    typingBubbles.delete(el);
-    if (owner._typingEl === el) owner._typingEl = null;
-  }
-
-  for (const p of visiblePlayers) {
-    withPlayer(p.id === cachedPlayerId, () => p.showDamageNumbers(ctx));
-  }
-
-  // Buff/debuff icons and the stun stars stand over the top tile layers too, the same way as the chat bubbles above.
-  if (bubbleCtx !== ctx) {
-    bubbleCtx.save();
-    bubbleCtx.translate(offsetX, offsetY);
-    bubbleCtx.imageSmoothingEnabled = false;
-  }
-  world?.onto("over");
-  for (const p of visiblePlayers) {
-    if (!p.targeted || !p.renderPosition) continue;
-    const raised = raisedBy(p);
-    const artTop = spriteArtTop(p.layeredAnimation ?? null, null, middleOf(p, p.renderPosition.y), sizeOf(p)) ?? p.renderPosition.y - raised - 28;
-    let tipY = artTop - ARROW_GAP;
-    if (p.castingSpell && p.id !== cachedPlayerId) tipY = Math.min(tipY, p.renderPosition.y - raised - 40);
-    drawTargetArrow(bubbleCtx, p.renderPosition.x, tipY, TARGET_ARROWS.player);
-  }
-  const targetCreatureId = parseCreatureTarget(cache.targetId);
-  const targetCreature = targetCreatureId === null ? undefined : creatures.get(targetCreatureId);
-  const creatureArrow = targetCreature ? targetArrowFor(targetCreature) : null;
-  if (creatureArrow) {
-    bubbleCtx.save();
-    bubbleCtx.globalAlpha = creatureArrow.alpha;
-    drawTargetArrow(bubbleCtx, creatureArrow.x, creatureArrow.tipY, creatureArrow.palette);
-    bubbleCtx.restore();
-  }
-  for (const p of visiblePlayers) {
-    if (p.showDebuffs) withPlayer(p.id === cachedPlayerId, () => p.showDebuffs(bubbleCtx));
-    // Render stunned indicator above stunned players
-    if (Array.isArray(p.activeEffects)) {
-      const isStunned = p.activeEffects.some((e: any) => e.id?.startsWith && e.id.startsWith("stun:") && e.endTime > Date.now());
-      if (isStunned) {
-        const now = performance.now();
-        const sx = p.renderPosition?.x ?? p.position.x;
-        const frameH = 64;
-        const sy = (p.renderPosition?.y ?? p.position.y) - frameH / 2 + 4;
-        withPlayer(p.id === cachedPlayerId, () => {
-        bubbleCtx.save();
-        for (let i = 0; i < 3; i++) {
-          const angle = (now * 0.002 + i * Math.PI * 2 / 3) % (Math.PI * 2);
-          const radius = 10;
-          const sx2 = sx + Math.cos(angle) * radius;
-          const sy2 = sy + Math.sin(angle) * radius * 0.6;
-          const starSize = 3 + Math.sin(now * 0.005 + i) * 1;
-          bubbleCtx.fillStyle = '#ffd700';
-          bubbleCtx.beginPath();
-          bubbleCtx.arc(sx2, sy2, starSize, 0, Math.PI * 2);
-          bubbleCtx.fill();
-          bubbleCtx.strokeStyle = '#ff8c00';
-          bubbleCtx.lineWidth = 1;
-          bubbleCtx.stroke();
-        }
-        bubbleCtx.restore();
-        });
-      }
-    }
-  }
-  world?.onto("scene");
-  if (bubbleCtx !== ctx) bubbleCtx.restore();
-
-  const drawCastbars = (on: CanvasRenderingContext2D) => {
-    for (const p of visiblePlayers) if (p.id !== cachedPlayerId) p.showCastbar(on);
   };
+  /** What stands at the feet of ghosts: over the light too, but what covers them covers it. */
+  const drawFeet = (on: CanvasRenderingContext2D) => { for (const sign of takeSigns()) withPlayer(sign.own, () => sign.draw(on)); };
   const barCtx = castbarCtx ?? ctx;
   if (!world) {
     if (barCtx !== ctx) {
       barCtx.save();
       barCtx.translate(offsetX, offsetY);
     }
-    drawCastbars(barCtx);
+    drawOverHeads(barCtx);
     if (barCtx !== ctx) barCtx.restore();
   }
 
@@ -2803,7 +2607,7 @@ function animationLoop(stamp?: number) {
     (window as any).renderCraftStationHint?.(ctx, corpseNear || (talkTo !== null && canInteractWith(talkTo)));
     // and over the corpse something can be done on, or the gathering node E would gather, when E does nothing else there
     const taken = corpseNear || (talkTo !== null && canInteractWith(talkTo));
-    renderGatherHint(ctx, renderBodyHint(ctx, taken) || taken);
+    renderGatherHint(ctx, (!corpseNear && renderFlagHint(ctx)) || renderBodyHint(ctx, taken) || taken);
 
     renderNpcInteractBadge(ctx, cameraX, cameraY, canvas.width, canvas.height, talkTo);
   }
@@ -2813,18 +2617,22 @@ function animationLoop(stamp?: number) {
 
   if (world) {
     // Everything over each other, as the 2D renderer has it on the page: the world and its ghosts, what is over them, the
-    // weather, the light. The cast bars are over the light, so they show at night.
+    // weather, the light. What is over the heads and at the feet is over the light, so it shows at night.
     const grey = worldGrey();
     if (grey) world.fade(grey);
     if (ghosts) world.lay("ghosts");
     world.lay("over", "source-over", grey);
-    if (weatherWaits && weatherType) weather(weatherType, currentWeatherData);
+    if (weatherWaits && weatherType) {
+      world.keep();
+      weather(weatherType, currentWeatherData);
+    }
     weatherWaits = false;
     world.show(skylight(now, canvas.width, canvas.height), litLayers());
     ctx.save();
     ctx.setTransform(baseTransform);
     ctx.translate(offsetX, offsetY);
-    drawCastbars(ctx);
+    if (signsWait()) drawSignsOn(world, () => drawFeet(game));
+    drawOverHeads(ctx);
     ctx.restore();
     world.flush();
   }

@@ -54,8 +54,8 @@ const PROBLEM_FIELDS: Array<[RegExp, string]> = [
   [/^XP /, "stats.xp"],
   [/^Health /, "stats.health"],
   [/^Max health /, "stats.max_health"],
-  [/^Mana /, "stats.stamina"],
-  [/^Max mana /, "stats.max_stamina"],
+  [/^Mana /, "stats.mana"],
+  [/^Max mana /, "stats.max_mana"],
   [/^Damage /, "stats.stat_damage"],
   [/^Healing /, "stats.stat_healing"],
   [/^Armor /, "stats.stat_armor"],
@@ -719,11 +719,11 @@ class PlayerEditorBridge {
       { key: "level", label: "Level", type: "number", hint: "A new level sets the XP it needs and the base health and mana." },
       { key: "xp", label: "XP", type: "number", hint: "Below what the level needs." },
     ]);
-    group(pair, "Health and mana", s.totals ? `With equipment their maximums are ${num(s.totals.max_health)} health and ${num(s.totals.max_stamina)} mana.` : "Equipment adds to the maximums.", "tl-fields-2", [
+    group(pair, "Health and mana", s.totals ? `With equipment their maximums are ${num(s.totals.max_health)} health and ${num(s.totals.max_mana)} mana.` : "Equipment adds to the maximums.", "tl-fields-2", [
       { key: "health", label: "Health", type: "number" },
       { key: "max_health", label: "Max health", type: "number" },
-      { key: "stamina", label: "Mana", type: "number" },
-      { key: "max_stamina", label: "Max mana", type: "number" },
+      { key: "mana", label: "Mana", type: "number" },
+      { key: "max_mana", label: "Max mana", type: "number" },
     ]);
     group(main, "Base stats", "What they have before equipment.", "pl-fields-5", [
       { key: "stat_damage", label: "Damage", type: "number", hint: withGear("stat_damage") },

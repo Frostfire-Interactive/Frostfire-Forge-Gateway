@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { colorOf } from "../webserver/public/js/core/glworld/color.ts";
 import { nothing, placed, reachRect, scaleOf, Shelves, times, type Matrix } from "../webserver/public/js/core/glworld/placing.ts";
-import { circleOf, follow, followPattern, inkKey, lineOf, Path, roundFade, tileOf } from "../webserver/public/js/core/glworld/shapes.ts";
+import { boxOf, circleOf, follow, followPattern, inkKey, lineOf, Path, ringOf, roundFade, sliceOf, tileOf } from "../webserver/public/js/core/glworld/shapes.ts";
 import { Batch, layingOf } from "../webserver/public/js/core/glworld/batch.ts";
 import { ON_PAGE, Pictures } from "../webserver/public/js/core/glworld/pictures.ts";
 import { Layers } from "../webserver/public/js/core/glworld/layers.ts";
@@ -168,6 +168,22 @@ describe("shapes that look the same have the same key", () => {
     expect(lineOf(said(still, ["moveTo", [0, 0]], ["lineTo", [5, 0]], ["lineTo", [5, 5]]))).toBeNull();
     expect(lineOf(said(still, ["moveTo", [0, 0]], ["lineTo", [0, 0]]))).toBeNull();
     expect(lineOf(said(still, ["moveTo", [0, 0]], ["lineTo", [5, 0]], ["closePath", []]))).toBeNull();
+  });
+
+  test("the ground a boss marks is told to be a slice, a ring or a turned rect", () => {
+    const cone = said(at(10, 20, 2), ["moveTo", [5, 5]], ["arc", [5, 5, 30, 0.5, 1.5]], ["closePath", []]);
+    expect(sliceOf(cone)).toEqual({ x: 20, y: 30, radius: 60, angle: 1, half: 0.5 });
+    expect([ringOf(cone), boxOf(cone), circleOf(cone), lineOf(cone)]).toEqual([null, null, null, null]);
+    // (one that does not begin in its middle is something else)
+    expect(sliceOf(said(still, ["moveTo", [0, 0]], ["arc", [5, 5, 30, 0.5, 1.5]], ["closePath", []]))).toBeNull();
+    const path = said(at(10, 20, 2), ["arc", [5, 5, 30, 0, Math.PI * 2]]);
+    path.add("arc", at(10, 20, 2), [5, 5, 12, 0, Math.PI * 2, true]);
+    expect(ringOf(path)).toEqual({ x: 20, y: 30, radius: 60, hole: 24 });
+    const box = boxOf(said(at(10, 20, 2), ["moveTo", [0, 0]], ["lineTo", [3, 4]], ["lineTo", [-5, 10]], ["lineTo", [-8, 6]], ["closePath", []]))!;
+    expect([box.w, box.h, box.m.e, box.m.f]).toEqual([10, 20, 10, 20]);
+    expect(box.m.a).toBeCloseTo(0.6);
+    expect(box.m.d).toBeCloseTo(0.6);
+    expect(boxOf(said(still, ["moveTo", [0, 0]], ["lineTo", [9, 0]], ["lineTo", [12, 5]], ["lineTo", [3, 5]], ["closePath", []]))).toBeNull();
   });
 
   test("so is a whole circle, not a part of one nor a flat one", () => {

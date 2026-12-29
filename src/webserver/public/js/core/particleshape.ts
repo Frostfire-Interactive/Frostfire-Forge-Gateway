@@ -1,10 +1,17 @@
-/** What a particle without an image is drawn as: a soft round dot, a star (a glint with four points), or a whole ring. */
-export type ParticleShape = "round" | "star" | "ring";
+import { isCut, type CutShape } from "./particlecut.js";
 
-export const shapeOf = (value: unknown): ParticleShape => (value === "star" || value === "ring" ? value : "round");
+/** What a particle without an image is drawn as: a soft round dot, a star (a glint with four points), a whole ring, or one of the
+ *  shapes with a hard edge (particlecut.ts). */
+export type ParticleShape = "round" | "star" | "ring" | CutShape;
+
+export const shapeOf = (value: unknown): ParticleShape => (value === "star" || value === "ring" || isCut(value) ? value : "round");
 
 /** Stars and rings are drawn this many times finer than the world's pixels, so their thin lines stay smooth when enlarged. */
 export const FINE = 4;
+
+/** How many times finer than the world's pixels a picture `side` px across is drawn. A small dot at the world's own pixels would
+ *  be a blob of them once enlarged, larger than it is meant to be; a large one is soft enough without. */
+export const finenessOf = (shape: ParticleShape, side: number): number => (shape !== "round" || side <= 14 ? FINE : side <= 32 ? 2 : 1);
 
 type Rgb = [number, number, number];
 

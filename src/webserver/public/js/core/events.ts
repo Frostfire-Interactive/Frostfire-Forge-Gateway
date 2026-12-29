@@ -35,6 +35,7 @@ import { canOpenStaffTool } from "./stafftools.js";
 import { isMailOpen, attachItem, openNearestMailbox, mailboxAt } from "./mail.js";
 import { craftStationAt, openNearestStation, openStationAt } from "./crafting.js";
 import { isAuctionOpen, sellAuctionItem } from "./auction.js";
+import { useFlagUnder, useNearestFlag } from "./battleground.js";
 import { gather, gatherNearest, gatherNodeAt } from "./gathering.js";
 import { installFishingInput, tileClick } from "./fishing.js";
 import { lootNearestCorpse, useNearestBody } from "./creatureloot.js";
@@ -452,7 +453,7 @@ window.addEventListener("keyup", (e) => {
       return;
     }
     if (isSelfActionLocked()) return;
-    if (lootNearestCorpse()) return;
+    if (lootNearestCorpse() || useNearestFlag()) return;
     import("./quest.js").then((m) => {
       // then the mailbox the player stands at, then the nearest gathering node in reach
       // (and then a crafting station, and a dead creature something can be done on)
@@ -969,6 +970,7 @@ canvas.addEventListener("touchend", (e) => {
   if (isSelfActionLocked()) return;
   import("./quest.js").then((m) => {
     if ((window as any).mailboxEditorTap?.(worldX, worldY, TOUCH_TARGET_SLOP)) return;
+    if (useFlagUnder(worldX, worldY)) return;
     if (m.tryTapInteractNpcAt(worldX, worldY)) return;
     // A tap on a gathering node gathers it; the server says when it is too far.
     const node = gatherNodeAt(worldX, worldY, TOUCH_TARGET_SLOP);
@@ -1096,6 +1098,17 @@ function unitFrameAt(clientX: number, clientY: number): HTMLElement | null {
   return null;
 }
 
+// The numbers on a frame's bars show while the mouse is over it. (The frames take no mouse themselves: see above.)
+let frameUnderMouse: HTMLElement | null = null;
+function hoverUnitFrame(frame: HTMLElement | null): void {
+  if (frame === frameUnderMouse) return;
+  frameUnderMouse?.classList.remove("hovered");
+  frame?.classList.add("hovered");
+  frameUnderMouse = frame;
+}
+document.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") hoverUnitFrame(unitFrameAt(event.clientX, event.clientY)); });
+document.documentElement.addEventListener("pointerleave", () => hoverUnitFrame(null));
+
 /** A click or tap on a unit frame: your own targets you, as your party frame does; the others keep the target. */
 function clickUnitFrame(clientX: number, clientY: number): boolean {
   const frame = unitFrameAt(clientX, clientY);
@@ -1156,7 +1169,6 @@ document.addEventListener("click", (event) => {
       currentPlayer.castingStartTime = performance.now();
       currentPlayer.castingDuration = 2000;
       currentPlayer.castingInterrupted = false;
-      currentPlayer.groundAoeTarget = { x: Math.floor(worldX), y: Math.floor(worldY) };
     }
 
     sendRequest({
@@ -1210,6 +1222,8 @@ document.addEventListener("click", (event) => {
 
   if (clickedNpc) {
     cache.targetId = clickedNpc.id;
+    // A click on an NPC in reach talks to it, as the interact key does. A tap is the touch handler's (above).
+    if (!isTouch && !isSelfActionLocked() && !(window as any).npcEditor?.isActive) void import("./quest.js").then((m) => m.interactWithNpc(clickedNpc));
     return;
   }
 
@@ -1219,6 +1233,9 @@ document.addEventListener("click", (event) => {
     if (!isSelfActionLocked()) gather(node);
     return;
   }
+
+  // A click on the flag the player stands at uses it. A tap is the touch handler's (below).
+  if (!isTouch && !isSelfActionLocked() && useFlagUnder(worldX, worldY)) return;
 
   // A click on a mailbox opens it; the server says when it is too far. A tap is the touch handler's (below).
   if (!isTouch && mailboxAt(worldX, worldY, slop)) {

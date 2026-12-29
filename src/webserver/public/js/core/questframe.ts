@@ -15,6 +15,7 @@ import {
   escapeHtml,
   type QuestDef,
 } from "./quest.js";
+import { talkOpensWindow } from "./npctalk.js";
 
 type FrameMode = "offer" | "incomplete" | "turnin" | "gossip" | null;
 
@@ -409,7 +410,11 @@ export function onTurnInOffer(data: any): void {
 
 export function onGossip(data: any): void {
   const quests = data?.quests || [];
-  if (quests.length === 0 && data?.innkeeper !== true && data?.trainer !== true) return;
+  if (!talkOpensWindow(data)) {
+    // No window opens for this talk, so the NPC says its line. With a window it says nothing over its head.
+    void import("./npc.js").then((m) => m.advanceNpcGossip(Number(data?.npcId)));
+    return;
+  }
   openGossip(Number(data?.npcId), data?.name ?? null, data?.gossipText ?? null, quests, data?.vendor === true, data?.innkeeper === true, data?.trainer === true);
 }
 

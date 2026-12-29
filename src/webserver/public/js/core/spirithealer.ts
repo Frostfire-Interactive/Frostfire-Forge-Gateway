@@ -1,7 +1,9 @@
 // The Spirit Healer: a ghost NPC at the centre of the graveyard a ghost's spirit was sent to, shown to that ghost only.
 // Talking to it (a click) offers resurrection there; the server allows it only within reach of this one (spiritHealerFor).
 
-import { NAME_OUTLINE, inScreenPixels, nameFont, nameLine, UNDER_FEET } from "./namesize.js";
+import { drawUnderFeet } from "./npcplate.js";
+import { drawSign } from "./overheadplate.js";
+import { UNDER_FEET } from "./namesize.js";
 import { worldZoom } from "./worldzoom.js";
 import { healerName } from "./gamelooks.js";
 import { npcImage } from "./images.js";
@@ -14,6 +16,8 @@ const FLOAT_BOB = 4;
 const FLOAT_PERIOD_MS = 3000;
 
 let spot: { map: string; x: number; y: number } | null = null;
+/** It, for what is kept by who it belongs to (overheadplate.ts). */
+const HEALER = {};
 
 // The body and head it wears (game settings), as an NPC's spriteLayers; null draws the default NPC image.
 let spriteKey = "";
@@ -146,16 +150,5 @@ export function drawSpiritHealer(context: CanvasRenderingContext2D): void {
   else if (plain) context.drawImage(plain, Math.round(at.x - plain.width / 2), Math.round(at.y - plain.height / 2 - lift));
   context.restore();
 
-  context.save();
-  context.font = nameFont();
-  context.textAlign = "center";
-  context.fillStyle = "#9fd0ff";
-  context.strokeStyle = NAME_OUTLINE;
-  context.shadowColor = "black";
-  context.shadowBlur = 2;
-  inScreenPixels(context, at.x, at.y + 16 + UNDER_FEET, worldZoom(), () => {
-    context.strokeText(healerName(), 0, nameLine());
-    context.fillText(healerName(), 0, nameLine());
-  });
-  context.restore();
+  drawSign(context, HEALER, at.y, 1, (on) => drawUnderFeet(on, "", at.x, at.y + 16 + UNDER_FEET, worldZoom(), healerName(), "#9fd0ff"));
 }

@@ -1,13 +1,15 @@
 ---
-title: Dungeon Tool
+title: Instance Editor
 description: Make the dungeons and raids of a realm, the portals that lead into them and around the world, and the summoning stones that pull a party member in.
 order: 115
 ---
 
-The Dungeon Tool is one window with three tabs:
+The Instance Editor is one window with five tabs:
 
 - **Dungeons** makes the dungeons and raids of a realm: which map each is played on, who may enter, how strong its creatures are, which portal leads into it and where players appear.
 - **Portals** makes the portals of the map you are standing on: dungeon portals, and teleports to a place on a live map.
+- **Battlegrounds** makes the battles between two sides of players: the map, the sides, the places they fight over, every number, and what players earn.
+- **Live battles** shows a battle that is being fought: the whole map with every player on it, the score and the news. See [Live battles](#/tools/instance-editor/live-battles).
 - **Summoning stones** places the summoning stones of the map you are standing on. Two party members at a stone can summon a third. See [Summoning stones](#/player-guide/parties/summoning-stones) for what players do with them.
 
 See [Dungeons](#/player-guide/dungeons) for what players see of dungeons and portals.
@@ -15,19 +17,20 @@ See [Dungeons](#/player-guide/dungeons) for what players see of dungeons and por
 ## Opening it
 
 ```text title="Chat command"
+/instanceeditor
 /de
 /dungeoneditor
 /poe
 /portaleditor
 ```
 
-All four commands open the same window, at route `/dungeon-editor`, on the **Dungeons** tab. Typing any of them again closes it. The staff bar has one button for it, **Dungeon Tool**. The window asks for every tab's list when it opens, so each tab shows how many records it has from the start.
+All five commands open the same window, at route `/instance-editor`, on the **Dungeons** tab. Typing any of them again closes it. The staff bar has one button for it, **Instance Editor**. The window asks for every tab's list when it opens, so each tab shows how many records it has from the start.
 
 ## Permission
 
 | Needs | What happens without it |
 | --- | --- |
-| Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | The command says "You don't have permission to use this command". A packet from the window is answered with "You don't have permission to use the dungeon tool." |
+| Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | The command says "You don't have permission to use this command". A packet from the window is answered with "You don't have permission to use the instance editor." |
 
 `tools.dungeon_editor` opens the whole tool, every tab. `tools.portal_editor` is no longer checked; the database setup scripts still seed it. The permission is read from the database on every packet, so granting or removing it takes effect at once. A guest is always refused.
 
@@ -70,6 +73,23 @@ A size turned on for the first time starts with these multipliers. Any size can 
 
 The multipliers apply to the creatures of the copy when it opens, for the size it was opened at. A raid with both sizes asks the player who opens it which one to use.
 
+### Heroic and Mythic
+
+A dungeon always has Normal. **Heroic** and **Mythic** are each switched on by themselves and have these fields. Where a size has multipliers too, both count.
+
+| Field | What it is |
+| --- | --- |
+| Player level | The level a player needs to go in |
+| Creature level | The level of every creature in it. 0 keeps their own. |
+| Health, Weapon damage, Spell damage | Multipliers for ordinary creatures. Spells already grow with the level. |
+| Boss health, Boss weapon damage, Boss spell damage | The same for bosses |
+| Mechanic damage | Multiplies the share of health that marked attacks take |
+| Ability cooldowns | Multiplies the waits between abilities. Below 1, abilities come more often. |
+| Boss money | Multiplies the money bosses give. In a raid every player gets it in full; in a dungeon it is split. |
+| Gear from each boss | No limit, once a day or once a week, for each character. When it resets is in [Game Settings](#/tools/game-settings), under Dungeons. |
+
+A boss's loot for a mode, and the abilities it uses only from a mode on, are set in the [Creature Editor](#/tools/creature-editor).
+
 ### Setting up the portal and the exit
 
 A dungeon needs an entrance on another map and a map of its own.
@@ -95,11 +115,61 @@ The map editor refuses to edit a copy. Anyone who types `/te` and tries to paint
 | Save | `DUNGEON_EDITOR_SAVE` | Checks the dungeon, writes it, and answers with every dungeon as it then stands |
 | Delete | `DUNGEON_EDITOR_DELETE` | Removes the dungeon |
 
-Another open Dungeon Tool is told to reload its Dungeons tab after every change (`DUNGEON_EDITOR_UPDATED`).
+Another open Instance Editor is told to reload its Dungeons tab after every change (`DUNGEON_EDITOR_UPDATED`).
 
 After a save the tab says "Link an entrance portal to lead into it." for a new dungeon, and "Copies that are already open keep running with what they were opened with." for a change.
 
 Deleting a dungeon does not close its copies. They keep running, and players inside can leave and come back, but no new copy opens. Players inside a copy of a deleted dungeon who release their spirit are sent to their portal, because the entrance is no longer known. Deleting a dungeon unlinks its portals: stepping into one does nothing until another dungeon picks it.
+
+## Battlegrounds
+
+A battleground is a map on which two sides of players fight. Each battle runs on a private copy of the map. See [Battlegrounds](#/player-guide/battlegrounds) for what players see.
+
+| Part | What it sets |
+| --- | --- |
+| Battleground | Its name, its map, the text players read, and whether they can queue for it. |
+| Sides | For each of the two: its name, its color, the particle that burns at the places it holds, and the creature that guards them. |
+| Rules | Players on a side and how many a battle needs to open, the levels that may join, how long it lasts, reinforcements and what costs or gives them, how long a flag and a contest take, how often the dead rise, and how long one who leaves cannot queue. |
+| Rewards | Coins for the winners, their chance of a piece of gear and of consumables, and how much of the battle a player must have been in. |
+| Places | What the sides fight over, one at a time. |
+| Gear for winners | The items a victory can give, each for every class or one class, and for every role or one role. What a winner gets is for their class and the role they play. |
+| Consumables for winners | The same for consumables, with how many of each. |
+
+### Kinds of places
+
+| Kind | What it needs |
+| --- | --- |
+| Camp | One for each side: where its players appear, where its dead rise when it holds no graveyard, and the gate that keeps it closed until the start. |
+| Graveyard | A flag, and where the dead rise. |
+| Tower | A flag. A creature can be tied to it, which stands at a spot of your choice until the tower is destroyed. |
+| Supplies | A flag. |
+| Captain | A creature of a side. Its death costs that side reinforcements. |
+| Commander | One creature for each side. Its death loses the battle. |
+
+**My position** fills in the spot you stood on when the window last asked for its list. A creature a side owns attacks only the other side's players and is never attacked by its own.
+
+A battleground that breaks a rule can be saved while **Players can queue for it** is off, so it can be made in steps. Battles that are running keep the settings they began with.
+
+## Live battles
+
+The tab lists the battles that are being fought and how many players each side has. Open one to watch it. You take no place in the battle, and nobody in it is told.
+
+- **The map** shows the whole battleground. Every player is a dot in the color of their side, faint while they are dead. Each place has a ring in the color of the side that holds it, which blinks while it is contested. Captains and commanders are shown where they stand.
+- Turn the wheel or press **+** and **-** to come closer, drag to move the map, and press the map button to see all of it again. Names appear when you are close.
+- **The score** shows the time left and the reinforcements of both sides.
+- **The table** shows what every player has done, for everyone or for one side. Press the head of a column to sort by it. Press a player, in the table or on the map, to follow them.
+- **News** lists what has happened, the latest first.
+
+### Spectate
+
+Press **Spectate** to go to the battle and watch it from there. You arrive beside the player you have picked, or in the middle when none is picked.
+
+- You are hidden for as long as you spectate, as with `/stealth`. The players do not see you, nothing can hurt you, and you can cast nothing and take no flag. You cannot turn stealth off there.
+- You see the score, the places, the news and the scoreboard as the players do, and both sides on the maps.
+- Press **Stop spectating**, here or in the battleground window, to go back to where you were. You are also brought back when the battle ends. If you were not hidden before, you are seen again then.
+- You cannot spectate while you are dead, in combat or fighting in a battle yourself.
+
+What you see is updated once a second. There is nothing to save on this tab.
 
 ## Portals
 
@@ -143,7 +213,7 @@ When the map editor grows a map to the left or up, every teleport that leads int
 
 ### Dungeon exits
 
-A dungeon portal linked to a dungeon keeps one exit portal on the dungeon's own map, so players can leave a copy. It is a dungeon portal linked to no dungeon: inside a copy it sends players back out to the portal they came in through; on the dungeon's map itself it leads nowhere. It is named, sized and placed like a return portal, around the dungeon's entrance (where players arrive in a copy), and copies opened from then on have it. See [Setting up the portal and the exit](#/tools/dungeon-tool/setting-up-the-portal-and-the-exit) for when it changes.
+A dungeon portal linked to a dungeon keeps one exit portal on the dungeon's own map, so players can leave a copy. It is a dungeon portal linked to no dungeon: inside a copy it sends players back out to the portal they came in through; on the dungeon's map itself it leads nowhere. It is named, sized and placed like a return portal, around the dungeon's entrance (where players arrive in a copy), and copies opened from then on have it. See [Setting up the portal and the exit](#/tools/instance-editor/setting-up-the-portal-and-the-exit) for when it changes.
 
 - Saving a linked dungeon portal here (moved, resized, renamed, Mirror) updates the exit. Deleting it, or saving it as a teleport, deletes the exit, unless another portal leads into the same dungeon: that one then keeps it.
 - With no room above the dungeon's entrance for a portal of this size, the save is refused on **Destination**.
@@ -210,7 +280,7 @@ Every packet from the window checks the permission first.
 
 | Packet | Direction | Purpose |
 | --- | --- | --- |
-| `TOGGLE_DUNGEON_EDITOR` | To client | Open or close the Dungeon Tool (sent for `/de`, `/dungeoneditor`, `/poe` and `/portaleditor`) |
+| `TOGGLE_DUNGEON_EDITOR` | To client | Open or close the Instance Editor (sent for `/instanceeditor`, `/de`, `/dungeoneditor`, `/poe` and `/portaleditor`) |
 | `DUNGEON_EDITOR_LIST` | To server | Ask for the Dungeons tab's data |
 | `DUNGEON_EDITOR_DATA` | To client | The Dungeons tab's data: `{ dungeons, maps, portals, defaults, ready }`; `portals` lists every dungeon portal as `{ map, name, dungeonId }` |
 | `DUNGEON_EDITOR_SAVE` | To server | Save a dungeon; `portal: { map, name }` or `null` changes the entrance portal, and leaving it out keeps the links |
@@ -231,8 +301,8 @@ Every packet from the window checks the permission first.
 | `MAP_SUMMONING_STONES` | To client | A map's summoning stones after a save: `{ mapName, stones }`, sent to the players on it |
 | `MAP_OBJECT_OPTIONS` | To server | The Map Editor asks for the dungeons and loot tables its pickers offer |
 | `MAP_OBJECT_OPTIONS_DATA` | To client | `{ dungeons, lootTables }`, each a list of `{ id, name }` |
-| `DUNGEON_SIZE_CHOICE` | To client | A raid that can be opened at more than one size asks the player for one: `{ dungeonId, name, sizes, authorization }` |
-| `DUNGEON_SIZE_PICK` | To server | The size picked: `{ authorization, size }` |
+| `DUNGEON_SIZE_CHOICE` | To client | A raid with more than one size, or a dungeon with more than one mode, asks the player for one: `{ dungeonId, name, sizes, modes, authorization }` |
+| `DUNGEON_SIZE_PICK` | To server | The size or mode picked: `{ authorization, size, mode }` |
 | `DUNGEON_PORTAL_PREVIEW` | To server | `{ portal }`: what the named portal on your map leads to |
 | `DUNGEON_PORTAL_PREVIEW_DATA` | To client | `{ portal, map, x, y, tilewidth, tileheight, tilesets, color }`, or `map: null` |
 | `DUNGEON_PORTAL_PEEK` | To server | `{ portal, on }`: start or stop the live feed of a portal |

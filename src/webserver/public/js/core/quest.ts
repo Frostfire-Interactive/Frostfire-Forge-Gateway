@@ -584,19 +584,27 @@ export function canInteractWith(npcId: number): boolean {
 export function tryInteractNpc(): boolean {
   if (state.nearestNpcId === null || state.nearestNpcId === undefined) return false;
   if (!canInteractWith(state.nearestNpcId)) return false;
-  import("./npc.js").then((m) => {
-    try {
-      m.advanceNpcGossip(state.nearestNpcId as number);
-    } catch {
-      // Visual only; the interact packet below still goes out.
-    }
-  });
   state.lastNpcId = state.nearestNpcId;
   talkTo(state.nearestNpcId);
   return true;
 }
 
-/** Sends the talk to an NPC. An auctioneer answers with its auction house, which is waited for first so the window opens when it arrives. */
+/** Talks to this NPC, as the interact key does to the nearest: false when it has nothing for the player or is out of reach. */
+export function interactWithNpc(npc: any): boolean {
+  const id = Number(npc?.id);
+  if (!npc || npc.hidden || npc.sound_npc || !canInteractWith(id)) return false;
+  const self = selfPlayer();
+  const px = Number(self?.position?.x);
+  const py = Number(self?.position?.y);
+  if (Number.isFinite(px) && Number.isFinite(py)) {
+    if (Math.hypot(px - Number(npc.position.x), py - Number(npc.position.y)) > npcReach) return false;
+  }
+  state.lastNpcId = id;
+  talkTo(id);
+  return true;
+}
+
+/** Sends the talk to an NPC: the server answers with what opens, or with none, and then the NPC says its line (questframe.ts onGossip). An auctioneer answers with its auction house, which is waited for first so the window opens when it arrives. */
 function talkTo(npcId: number) {
   if (isAuctioneer(npcId)) {
     const npc = (Cache.getInstance().npcs || []).find((n: any) => Number(n.id) === Number(npcId));
@@ -623,25 +631,7 @@ export function tryTapInteractNpcAt(worldX: number, worldY: number): boolean {
       worldY >= ny - 24 - slop && worldY <= ny + 48 + slop
     );
   });
-  if (!npc) return false;
-  const id = Number((npc as any).id);
-  if (!canInteractWith(id)) return false;
-  const self = selfPlayer();
-  const px = Number(self?.position?.x);
-  const py = Number(self?.position?.y);
-  if (Number.isFinite(px) && Number.isFinite(py)) {
-    if (Math.hypot(px - Number(npc.position.x), py - Number(npc.position.y)) > npcReach) return false;
-  }
-  import("./npc.js").then((m) => {
-    try {
-      m.advanceNpcGossip(id);
-    } catch {
-      // Visual only; the interact packet below still goes out.
-    }
-  });
-  state.lastNpcId = id;
-  talkTo(id);
-  return true;
+  return interactWithNpc(npc);
 }
 
 (window as any).updateNpcInteraction = updateNpcInteraction;
@@ -748,6 +738,8 @@ export function handleQuestProgress(data: any): void {
   for (const update of data?.updates || []) {
     entry.progress[Number(update.objectiveId)] = Number(update.count) || 0;
     if (update.questReady) entry.state = "ready";
+    // (an item given away again: the quest is not ready any more)
+    else if (entry.state === "ready" && Number(update.count) < Number(update.required)) entry.state = "active";
   }
   const quest = getQuest(questId);
   if (quest && !state.tracked.has(questId) && state.tracked.size < MAX_TRACKED) {

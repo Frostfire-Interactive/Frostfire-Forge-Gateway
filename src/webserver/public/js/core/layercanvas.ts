@@ -52,7 +52,8 @@ export function drawLayers(context: CanvasRenderingContext2D, layers: AnimationL
     // Whole pixels of the art from (x, y), which the caller puts on a pixel of the screen: what is drawn about the same
     // place, the name under them, moves with them.
     const left = Math.round(offsetX - frame.width / 2), top = Math.round(offsetY - frame.height / 2 - lift);
-    if (body) parts.push({ image: layerCanvas, x: left, y: top, width: frame.width, height: frame.height, head: layer.type === "head" });
+    // (the tint leaves its shape as it is, and its pixels are at hand: those of the tinted one are on the graphics card)
+    if (body) parts.push({ image: layerCanvas, x: left, y: top, width: frame.width, height: frame.height, head: layer.type === "head", source: frame.imageElement });
     else context.drawImage(layerCanvas, x + left, y + top);
   }
   if (body) drawBody(context, host, parts, body, x, y, 1, still);

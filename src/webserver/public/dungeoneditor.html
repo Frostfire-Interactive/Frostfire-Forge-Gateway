@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta http-equiv="Cache-Control" content="no-cache">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Dungeon Tool</title>
+    <title>Instance Editor</title>
     <!-- The look every tool window shares, and the few lines only this tool needs. -->
     <link rel="stylesheet" href="./css/tools.css" />
     <link rel="stylesheet" href="./css/dungeoneditor.css" />
@@ -13,7 +13,7 @@
   <body>
     <!-- The workbench every editor uses; js/core/tooleditor.ts fills it in. -->
     <div class="tl-app tl-app-editor">
-      <!-- The tabs (dungeons, portals, summoning stones), the records of the one in view, and where a new one is started. -->
+      <!-- The tabs (dungeons, portals, summoning stones, battlegrounds), the records of the one in view, and where a new one is started. -->
       <aside id="tl-side" class="tl-side"></aside>
       <div class="tl-main">
         <!-- What is open, how it stands, and what can be done to it. -->
@@ -25,6 +25,6 @@
     </div>
     <!-- What the server answered, shown for a few seconds. -->
     <div id="tl-toasts" class="tl-toasts"></div>
-    <noscript>The Dungeon Tool needs JavaScript.</noscript>
+    <noscript>The Instance Editor needs JavaScript.</noscript>
   </body>
 </html>

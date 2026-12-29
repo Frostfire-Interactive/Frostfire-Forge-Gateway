@@ -214,7 +214,25 @@ declare interface Particle {
   /** How it is drawn over what is behind it: "light" (the default) adds its light, "normal" lays its colour over it, so
    *  it shows on bright ground too (smoke over snow). An image is always laid over. */
   blend?: "light" | "normal";
-  shape?: "round" | "star" | "ring";
+  shape?: "round" | "star" | "ring" | "spark" | "flame" | "drop" | "bolt" | "shard" | "slash" | "orb" | "nova" | "wisp" | "leaf" | "chip" | "smolder" | "ray" | "rune" | "toll";
+  /** px a second it sets off with away from the middle, on top of its velocity; less than 0 = toward it, 0 = none. */
+  burst?: number;
+  /** How quickly the air slows it: each second its speed falls to 1 / e^drag. */
+  drag?: number;
+  /** Degrees a second a shape that does not point its way tumbles. */
+  spin?: number;
+  /** How much smaller some are than others, 0 to 1. */
+  vary?: number;
+  /** How much what bursts out of a hit flies on the way the spell came, 0 to 1; 0 = all round. */
+  aim?: number;
+  /** Degrees a second one that starts on a ring goes around it; less than 0 = the other way. */
+  orbit?: number;
+  /** px to each side that the trail of a spell in flight winds, as two strands that cross. */
+  weave?: number;
+  /** ms after an effect begins that it is first given off. */
+  delay?: number;
+  /** How much of a shape with a hard edge is white hot, 0 to 1. */
+  core?: number;
   /** How far it floats up and down from its place (px), and the seconds one float up and down takes. */
   hover?: number;
   hover_time?: number;
@@ -386,7 +404,8 @@ declare interface ControlPanelNode {
 
 /**
  * One reading of the control panel's history: seconds since the epoch, players
- * online, event loop delay in ms, memory in MB, creatures awake. A figure that
+ * online, server lag in ms, memory in MB, creatures awake, event loop
+ * delay in ms, its longest delay in ms. A figure that
  * was not known is null.
  */
 declare type ControlPanelReading = Array<Nullable<number>>;
@@ -416,6 +435,17 @@ declare interface WeatherConditions {
   wind_speed: number;
   wind_direction: string;
   precipitation: number;
+}
+
+/** What the control panel's Server insights card shows. In a cluster: the event loop furthest behind, and every node's problems. */
+declare interface ControlPanelInsights {
+  /** How late the event loop ran on average, and the longest it was held up at once, both in ms, since the last reading. */
+  loop: { delayMs: Nullable<number>; stallMs: Nullable<number> };
+  /** How many the server logged since it started. */
+  errors: number;
+  warnings: number;
+  /** The latest of each kind, repeats counted together. Times are in milliseconds since the epoch. */
+  problems: Array<{ level: "error" | "warn"; message: string; count: number; first: number; last: number; node?: string }>;
 }
 
 declare interface ControlPanelData {
@@ -465,6 +495,8 @@ declare interface ControlPanelData {
   history?: { recent: ControlPanelReading[]; day: ControlPanelReading[] };
   /** What admins did through the panel, oldest first: sent as the history is. */
   activity?: ControlPanelActivity[];
+  /** The server's errors and how busy it is. Absent from an engine that does not tell. */
+  insights?: ControlPanelInsights;
 }
 
 /** One row of a loot table, as the control panel lists it. */

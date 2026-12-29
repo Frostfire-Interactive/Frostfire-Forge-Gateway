@@ -42,7 +42,7 @@ export function isUsable(item: any): boolean {
   return teleportsHome(item) || teachesRecipe(item) || restores(item) || effectText(item) !== null;
 }
 
-const restores = (item: any): boolean => amount(item.restore_health) > 0 || amount(item.restore_stamina) > 0;
+const restores = (item: any): boolean => amount(item.restore_health) > 0 || amount(item.restore_mana) > 0;
 
 /** What using an item does, in the words of its tooltip. Nothing for an item with no use. */
 export function useText(item: any): string | null {
@@ -51,7 +51,7 @@ export function useText(item: any): string | null {
   if (teachesRecipe(item)) return "Use: Teaches a crafting recipe.";
   const parts = [
     amount(item.restore_health) > 0 ? `${amount(item.restore_health)} health` : "",
-    amount(item.restore_stamina) > 0 ? `${amount(item.restore_stamina)} stamina` : "",
+    amount(item.restore_mana) > 0 ? `${amount(item.restore_mana)} mana` : "",
   ].filter(Boolean);
   const effect = effectText(item);
   return `Use: ${[parts.length > 0 ? `Restores ${parts.join(" and ")}.` : "", effect ? `${effect}.` : ""].filter(Boolean).join(" ")}`;

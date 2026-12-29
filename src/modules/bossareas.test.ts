@@ -25,7 +25,8 @@ describe("a blast that walls shelter from", () => {
   function drawn(shape: string) {
     const calls: string[] = [], radii: number[] = [];
     const ctx = new Proxy({} as any, {
-      get: (_t, name: string) => (...args: number[]) => {
+      // (a plain canvas: the card's own way to draw a mark is compared in bothways.test.ts)
+      get: (_t, name: string) => name === "mark" ? undefined : (...args: number[]) => {
         calls.push(name);
         if (name === "arc") radii.push(args[2]!);
         return { addColorStop() {} };

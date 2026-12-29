@@ -1,6 +1,6 @@
 ---
 title: Game Settings
-description: Change the game-wide values staff can tune: the XP curve, max health and stamina, speeds, regen, mail and trade limits, auction house terms, chat limits, party sizes, loot and corpse times, respawn and weather.
+description: Change the game-wide values staff can tune: the XP curve, max health and mana, speeds, regen, mail and trade limits, auction house terms, chat limits, party sizes, loot and corpse times, respawn and weather.
 order: 125
 ---
 
@@ -43,7 +43,7 @@ The ranges below are what the server accepts. The window's own checks are only a
 | --- | --- | --- |
 | XP to next level | `floor(100 * 1.1 ^ (level - 1))` | Formula |
 | Max health | `100 + level ^ 1.5 * 5` | Formula |
-| Max stamina | `100 + level ^ 1.5 * 3` | Formula |
+| Max mana | `100 + level ^ 1.5 * 3` | Formula |
 | Level cap | 0 (no cap) | Whole number, 0 for no cap |
 | Subclass level | 10 | 1 to 1000. The level at which a character chooses a subclass, when their class has any. |
 | Time to activate a subclass (seconds) | 10 | 0 to 60. How long a character casts, standing still and out of combat, to activate a subclass: their first one and every change. |
@@ -52,7 +52,7 @@ The ranges below are what the server accepts. The window's own checks are only a
 | Talent points per level | 1 | 0 to 100. How many points each level from the talent level on brings. 0.5 is one every second level. Each subclass has them all for its own tree. |
 | Price to change talents (copper) | 0 | 0 to 10000000. What applying talents costs when spent points are taken back. New points are free. |
 
-The three formulas come first, then the level cap and the subclass settings, then one table with what the formulas give at each level: the XP to leave it, the XP needed in all to reach it, the health and the stamina. The table follows the formulas as you type. It goes up to the saved level cap, or to level 60 without one. **Key levels** shows levels 1 to 10, every fifth level after them and the last. **Every level** shows them all. A formula the server cannot use leaves its column empty and says why under the field.
+The three formulas come first, then the level cap and the subclass settings, then one table with what the formulas give at each level: the XP to leave it, the XP needed in all to reach it, the health and the mana. The table follows the formulas as you type. It goes up to the saved level cap, or to level 60 without one. **Key levels** shows levels 1 to 10, every fifth level after them and the last. **Every level** shows them all. A formula the server cannot use leaves its column empty and says why under the field.
 
 ### Movement
 
@@ -69,8 +69,10 @@ Walk speed times the larger of the mount and ghost multipliers must be at most 9
 | Setting | Default | Range |
 | --- | --- | --- |
 | Health regen (% per tick) | 1 | 0 to 100 |
-| Stamina regen (% per tick) | 5 | 0 to 100 |
+| Mana regen in combat (% per tick) | 5 | 0 to 100 |
+| Mana regen out of combat (% per tick) | 5 | 0 to 100 |
 | Spell particles on one target | 8 | 0 to 40 |
+| Particles on all others at once | 1200 | 0 to 20000 |
 | Characters whose class look shows | 20 | 0 to 200 |
 | Combat flag (seconds) | 5 | 0 to 600 |
 | Tab targeting, how far around (degrees) | 360 | 30 to 360 |
@@ -108,6 +110,8 @@ A spell a creature casts adds between the two creature spell amounts, times the 
 **Most damage from one player** keeps a player from dying to one enemy at once. At 50, one player can take half of another's max health within the seconds of the next setting. Of anything beyond it only **Damage beyond that limit** is left. Each enemy counts alone, so two can still kill faster than one. Damage from creatures is not limited. 0 turns it off.
 
 **Healing in a fight with players** is what heals are worth on a player whom another player hurt within the seconds of the next setting. Shields and healing against creatures are not changed. 100 turns it off.
+
+**Particles on all others at once** is the most particles that spell effects and class looks on all other characters in view give off together. The trails of their spells in flight may be as many again, and so may all spells that lie on the ground. In a crowd each then shows fewer, so large battles stay smooth. 0 sets no limit.
 
 **Characters whose class look shows** is how many characters near a player show the look of their class or subclass, the nearest first. The player's own always shows.
 
@@ -195,6 +199,41 @@ Raid size cannot be below the party size, and party size cannot be above the rai
 | Spirit Healer name | Spirit Healer | 1 to 40 characters |
 | Respawn time multiplier | The creatures' configured multiplier, 1 unless set | 0.05 to 20 |
 
+### Dungeons
+
+| Value | Default | Allowed range |
+| --- | --- | --- |
+| Hour the gear limits reset (UTC) | 8 | 0 to 23, whole number |
+| Day the weekly gear limits reset (0 Sunday to 6 Saturday) | 2 | 0 to 6 |
+| Pieces of gear from a raid boss | 5 | 0 to 20 |
+| Pieces of gear from a dungeon boss | 1 | 0 to 20 |
+| Group finder (1 open, 0 closed) | 1 | 0 or 1 |
+| Tanks in an Easy group | 1 | 0 to 5 |
+| Healers in an Easy group | 1 | 0 to 5 |
+| Damage dealers in an Easy group | 3 | 1 to 5 |
+| Tanks in an Easy raid | 2 | 0 to 10 |
+| Healers in an Easy raid | 4 | 0 to 10 |
+| Time to answer the ready check (s) | 40 | 5 to 300 |
+| Place in the queue kept while away (s) | 120 | 0 to 3600 |
+| Levels below a dungeon a player may queue at | 3 | 0 to 100 |
+
+Each piece of gear from a boss goes to a random player of the group, one each at most, and everyone else gets only money.
+
+The gear limits themselves are set for each dungeon and mode in the [Instance Editor](#/tools/instance-editor). The three role counts of an Easy group together should come to the party size and fit the dungeons. An Easy raid is as large as the raid's largest size, and damage dealers fill what its tanks and healers leave. The last value counts only on Normal: the harder modes have a level of their own.
+
+### Battlegrounds
+
+| Value | Default | Allowed range |
+| --- | --- | --- |
+| Battlegrounds (1 open, 0 closed) | 1 | 0 or 1 |
+| Time to enter a battle (s) | 60 | 10 to 600 |
+| Time a skeleton stays after respawning (s) | 5 | 0 to 600 |
+| Reach of a flag (px) | 80 | 16 to 400 |
+| Resilience for 1% less damage from players | 10 | 0.1 to 10000 |
+| Most damage Resilience takes off (%) | 30 | 0 to 90 |
+
+Everything about one battleground (its sides, places, numbers, rewards and gear) is set on the **Battlegrounds** tab of the [Instance Editor](#/tools/instance-editor/battlegrounds). Closing the battlegrounds here lets battles that are running go on.
+
 ### World
 
 | Setting | Default | Range |
@@ -217,8 +256,11 @@ Raid size cannot be below the party size, and party size cannot be above the rai
 | Farthest zoom | 2 | 1 to 4, times the world's normal size; how far players can zoom out on a computer. Only zooms that give every pixel of the art the same whole number of screen pixels are used, so 1.5 becomes 2 on most screens |
 | Farthest zoom on phones and tablets | 1 | 1 to 4, times the world's normal size; the next pixel-perfect zoom is used here too |
 | Closest zoom | 3 | 1 to 6, times the world's normal size; how far players can zoom in |
-| Name size (pixels) | 21 | 8 to 32, in pixels of the screen, the same at every zoom; the titles and guilds under names are a little smaller |
-| Name size on phones and tablets (pixels) | 12 | 8 to 32 |
+| Nameplate text size (pixels) | 17 | 8 to 32, in pixels of the screen, the same at every zoom; the health, the spell being cast and the guild or title under the feet are a little smaller |
+| Nameplate text size on phones and tablets (pixels) | 12 | 8 to 32 |
+| Nameplate width (pixels) | 150 | 40 to 300: how wide the health bar and the cast bar over a head are |
+| Nameplate width on phones and tablets (pixels) | 104 | 40 to 300 |
+| Other nameplates while a player has a target (%) | 20 | 0 to 100: how clear the nameplates of everyone but the target are; 100 does not fade them |
 | Chat bubble size (pixels) | 18 | 8 to 32, in pixels of the screen, the same at every zoom: what players and NPCs say over their heads |
 | Chat bubble size on phones and tablets (pixels) | 13 | 8 to 32 |
 | Warp preload range (px) | 500 | 0 to 5000, whole number; 0 sends nothing ahead |
@@ -236,6 +278,7 @@ The colors of the minimap and the world map. A color is picked from the swatch o
 | Cave icon color | `#5b6270` |
 | Inn icon color | `#d99a2b` |
 | Merchant icon color | `#3d8f62` |
+| Group destination icon color | `#d8362a` |
 | Zone colors by kind | `grassland #6f9a45, forest #3f7440, rock #8a6848, desert #dcb96e, snow #dfe8ee` |
 
 The light shades of a dungeon's or raid's swirl, and the color its name is written in, are worked out from its color.
@@ -244,7 +287,7 @@ The light shades of a dungeon's or raid's swirl, and the color its name is writt
 
 ## Formulas
 
-XP to next level, max health and max stamina are formulas in `level`. A formula is text of at most 200 characters, worked out for a character's level.
+XP to next level, max health and max mana are formulas in `level`. A formula is text of at most 200 characters, worked out for a character's level.
 
 - The variable is `level`.
 - Numbers may have a decimal point.
@@ -257,7 +300,7 @@ floor(100 * 1.1 ^ (level - 1))
 max(50, round(sqrt(level) * 40))
 ```
 
-The result is rounded down. The server checks a formula at every level from 1 to the top a character can reach. With a level cap, that is every level up to the cap. With no level cap, the XP formula is checked to be finite at every level up to 1000, and to fit up to level 178, where the default curve's target stops fitting; a steeper curve with no level cap is refused. Max health and max stamina are checked up to the larger of 1000 and the highest level the XP curve lets a character reach (at most 100000). At each level the result must be a finite number inside the setting's range: at least 1, and no more than 2147483647, the largest value the stats table holds. A max health or max stamina value above that limit is held at it in play.
+The result is rounded down. The server checks a formula at every level from 1 to the top a character can reach. With a level cap, that is every level up to the cap. With no level cap, the XP formula is checked to be finite at every level up to 1000, and to fit up to level 178, where the default curve's target stops fitting; a steeper curve with no level cap is refused. Max health and max mana are checked up to the larger of 1000 and the highest level the XP curve lets a character reach (at most 100000). At each level the result must be a finite number inside the setting's range: at least 1, and no more than 2147483647, the largest value the stats table holds. A max health or max mana value above that limit is held at it in play.
 
 Under each formula a table shows its values for levels 1 to 20, and for the level cap when it is higher. It follows what you type, a moment after the last key. A formula the server cannot use shows its reason under the field instead of a table, and nothing is saved by looking.
 
@@ -275,12 +318,13 @@ A saved value is live at once on the game server, and each setting takes effect 
 
 | Setting | Applies |
 | --- | --- |
-| XP to next level, max health, max stamina | At each character's next level-up |
+| XP to next level, max health, max mana | At each character's next level-up |
 | Level cap | From the next XP gain |
 | Subclass level | At once |
 | Time and price to change subclass | From the next change |
 | Talent level and points per level | When a player next opens the window, gains a level or logs in |
 | Price to change talents | From the next change |
+| Particles on all others at once | At once |
 | Characters whose class look shows | At once |
 | Walk, mount and ghost speed | After the current walk, from the next step |
 | Party size and raid size | On new joins and invites |

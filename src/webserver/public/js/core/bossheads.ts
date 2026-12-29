@@ -14,7 +14,7 @@ interface Head { canvas: HTMLCanvasElement; state: "loading" | "ready" | "missin
 /** By what a head is drawn from: two bosses who look the same share one. */
 const heads = new Map<string, Head>();
 
-function headOf(boss: BossMark): Head | null {
+function headOf(boss: Pick<BossMark, "sprite">): Head | null {
   const sprite = boss.sprite;
   if (!sprite) return null;
   const key = JSON.stringify([sprite.type, sprite.head?.imageUrl, sprite.helmet?.imageUrl, sprite.body?.imageUrl]);
@@ -38,6 +38,9 @@ function headOf(boss: BossMark): Head | null {
   }
   return head.state === "ready" ? head : null;
 }
+
+/** The head as a picture of its own, ART px square, to show in a window; null when there is none, or not yet. */
+export const headPicture = (sprite: BossMark["sprite"]): HTMLCanvasElement | null => headOf({ sprite })?.canvas ?? null;
 
 /** Draws a boss' head round (x, y); one that is dead is gray and faint. False when there is none to draw, or not yet. */
 export function drawBossHead(ctx: CanvasRenderingContext2D, boss: BossMark, x: number, y: number): boolean {

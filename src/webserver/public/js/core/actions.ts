@@ -257,9 +257,10 @@ const pointOf = (event: MouseEvent) => ({ x: event.clientX, y: event.clientY });
 const selfPlayer = () => Array.from(cache.players).find(player => player.id === cachedPlayerId);
 
 function createPartyContextMenu(event: MouseEvent, username: string) {
-  const isSelf = sameName(selfPlayer()?.username, username);
+  const own = selfPlayer()?.username, isSelf = sameName(own, username), leads = sameName(own, cache.partyLeader);
+  // (only the leader may kick)
   openMenu(pointOf(event), capital(username), Object.entries(partyContextActions)
-    .filter(([, { only_self, allowed_self }]) => isSelf ? allowed_self : !only_self)
+    .filter(([action, { only_self, allowed_self }]) => (isSelf ? allowed_self : !only_self) && (action !== 'kick-player' || leads))
     .map(([action, { label, harsh, handler }]) => ({ action, label, harsh, run: () => handler(username) })));
 }
 

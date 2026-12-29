@@ -15,6 +15,8 @@ const defs = [
   { id: "questlog", label: "Quest Log", group: "Windows", defaultCode: "KeyL" },
   { id: "professions", label: "Professions", group: "Windows", defaultCode: "KeyJ", late: true },
   { id: "subclass", label: "Specialization", group: "Windows", defaultCode: "KeyN", late: true },
+  { id: "finder", label: "Group Finder", group: "Windows", defaultCode: "KeyI", late: true },
+  { id: "battlegrounds", label: "Battlegrounds", group: "Windows", defaultCode: "KeyH", late: true },
   { id: "worldmap", label: "World Map", group: "Windows", defaultCode: "KeyM" },
   { id: "hotbar1", label: "Hotbar 1", group: "Spells", defaultCode: "Digit1" },
   { id: "hotbar2", label: "Hotbar 2", group: "Spells", defaultCode: "Digit2" },

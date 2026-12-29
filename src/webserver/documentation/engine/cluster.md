@@ -187,7 +187,7 @@ A player logs in on any node. After the login worker has read the account and th
 
 A login that arrived by `SWITCH` is never switched again. The Gateway already picks the owner of the saved position when it issues the connection token, so this redirect only runs when the Gateway did not know the position or the tables changed in between.
 
-After a crash, a login reads the player's last snapshot. Every node writes a snapshot of each player it owns (map, position, health and stamina) to Redis on a regular timer, and the login plays from whichever is newer, the snapshot or the saved row (`src/cluster/snapshots.ts`, `src/cluster/recovery.ts`).
+After a crash, a login reads the player's last snapshot. Every node writes a snapshot of each player it owns (map, position, health and mana) to Redis on a regular timer, and the login plays from whichever is newer, the snapshot or the saved row (`src/cluster/snapshots.ts`, `src/cluster/recovery.ts`).
 
 ## A node stops or restarts
 
