@@ -125,30 +125,30 @@ function removeResultBanner(): void {
   }
 }
 
-/** Draw duel radius indicator and center marker on the game canvas. Called each frame while in duel. */
-export function drawDuelOverlay(ctx: CanvasRenderingContext2D, cameraX: number, cameraY: number, zoom: number): void {
+/** Draw duel radius indicator and center marker on the game canvas.
+ *  Called each frame while in duel. Uses world coordinates (canvas transform already applied). */
+export function drawDuelOverlay(ctx: CanvasRenderingContext2D): void {
   if (!cache.inDuel || !cache.duel) return;
   const { center, radiusPx } = cache.duel;
-  const screenX = (center.x - cameraX) * zoom;
-  const screenY = (center.y - cameraY) * zoom;
-  const screenRadius = radiusPx * zoom;
+  const now = performance.now();
 
-  // Draw radius circle
+  // Dashed radius circle with gentle pulse
+  const pulse = 0.3 + 0.15 * Math.sin(now * 0.003);
   ctx.save();
   ctx.beginPath();
-  ctx.arc(screenX, screenY, screenRadius, 0, Math.PI * 2);
-  ctx.strokeStyle = "rgba(255, 200, 50, 0.4)";
+  ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
+  ctx.strokeStyle = `rgba(255, 200, 50, ${pulse})`;
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 6]);
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Draw center marker (small flag/diamond)
+  // Center marker (diamond)
   ctx.beginPath();
-  ctx.moveTo(screenX, screenY - 8 * zoom);
-  ctx.lineTo(screenX + 5 * zoom, screenY);
-  ctx.lineTo(screenX, screenY + 8 * zoom);
-  ctx.lineTo(screenX - 5 * zoom, screenY);
+  ctx.moveTo(center.x, center.y - 8);
+  ctx.lineTo(center.x + 5, center.y);
+  ctx.lineTo(center.x, center.y + 8);
+  ctx.lineTo(center.x - 5, center.y);
   ctx.closePath();
   ctx.fillStyle = "rgba(255, 200, 50, 0.6)";
   ctx.fill();
