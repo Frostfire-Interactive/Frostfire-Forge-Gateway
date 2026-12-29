@@ -9,6 +9,8 @@ const cache = Cache.getInstance();
 let countdownInterval: ReturnType<typeof setInterval> | null = null;
 let countdownOverlay: HTMLDivElement | null = null;
 let resultBanner: HTMLDivElement | null = null;
+/** Preloaded center marker image (when configured via game settings). */
+let markerImage: HTMLImageElement | null = null;
 
 function selfId(): string {
   return cachedPlayerId ?? "";
@@ -30,7 +32,16 @@ export function startDuelCountdown(data: any): void {
     acceptorId: data.acceptorId,
     challengerUsername: data.challengerUsername,
     acceptorUsername: data.acceptorUsername,
+    centerMarker: data.centerMarker,
   };
+
+  // Preload custom marker image if configured
+  markerImage = null;
+  if (data.centerMarker) {
+    const img = new Image();
+    img.src = data.centerMarker;
+    img.onload = () => { markerImage = img; };
+  }
 
   // Remove any existing overlay
   removeCountdownOverlay();
@@ -80,6 +91,7 @@ export function onDuelEnded(data: any): void {
   removeCountdownOverlay();
   cache.inDuel = false;
   cache.duel = null;
+  markerImage = null;
 
   const self = selfId();
   const isWinner = data.winnerId === self;
@@ -143,17 +155,23 @@ export function drawDuelOverlay(ctx: CanvasRenderingContext2D): void {
   ctx.stroke();
   ctx.setLineDash([]);
 
-  // Center marker (diamond)
-  ctx.beginPath();
-  ctx.moveTo(center.x, center.y - 8);
-  ctx.lineTo(center.x + 5, center.y);
-  ctx.lineTo(center.x, center.y + 8);
-  ctx.lineTo(center.x - 5, center.y);
-  ctx.closePath();
-  ctx.fillStyle = "rgba(255, 200, 50, 0.6)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255, 170, 30, 0.8)";
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  // Center marker: custom image if configured, otherwise default diamond
+  if (markerImage) {
+    const w = markerImage.naturalWidth;
+    const h = markerImage.naturalHeight;
+    ctx.drawImage(markerImage, center.x - w / 2, center.y - h, w, h);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(center.x, center.y - 8);
+    ctx.lineTo(center.x + 5, center.y);
+    ctx.lineTo(center.x, center.y + 8);
+    ctx.lineTo(center.x - 5, center.y);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255, 200, 50, 0.6)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(255, 170, 30, 0.8)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
   ctx.restore();
 }
