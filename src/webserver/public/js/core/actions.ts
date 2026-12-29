@@ -125,6 +125,16 @@ const contextActions: Record<string, { allowed_self: boolean, harsh?: boolean, s
       });
     }
   },
+  'duel-player': {
+    label: 'Request Duel',
+    allowed_self: false,
+    handler: (id) => {
+      sendRequest({
+        type: "DUEL_REQUEST",
+        data: { id: id },
+      });
+    }
+  },
   'add-friend': {
     label: 'Add Friend',
     allowed_self: false,
@@ -297,6 +307,9 @@ function createContextMenu(event: MouseEvent, id: string) {
 
     // One trade at a time: not offered while the window is open.
     if (action === 'trade-player' && isTrading()) return;
+
+    // No duel option while already dueling, or if the target is dead or in a duel.
+    if (action === 'duel-player' && (cache.inDuel || targetedPlayer?.isDead || targetedPlayer?.isGhost)) return;
 
     if (action === 'add-friend' && isFriend) return;
 

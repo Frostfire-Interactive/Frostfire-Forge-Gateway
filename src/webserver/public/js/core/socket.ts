@@ -40,6 +40,7 @@ import { startStatPreview, noteSelfSpritesChanged } from "./preview.js";
 import { createInvitationPopup, createDungeonSizePopup } from "./invites.ts";
 import { inPartyOf, selectedPlayerOf, setFarPartyTarget, setFarPartyTargetAnim, setPartyTarget } from "./partytarget.ts";
 import { showTrade, closeTrade } from "./trade.ts";
+import { startDuelCountdown, onDuelStarted, onDuelEnded } from "./duel.ts";
 import { showVendor, closeVendor, refreshVendor } from "./vendor.ts";
 import { showAuctionList, showAuctionMine, auctionAnswer, refreshAuction } from "./auction.ts";
 import { setMailboxes, showMail, mailSent, setUnreadMail, closeMail, refreshMail } from "./mail.ts";
@@ -2735,6 +2736,18 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     case "TRADE_CLOSED": {
       closeTrade();
       if (data?.message) showNotification(data.message, true, false);
+      break;
+    }
+    case "DUEL_COUNTDOWN": {
+      startDuelCountdown(data);
+      break;
+    }
+    case "DUEL_STARTED": {
+      onDuelStarted(data);
+      break;
+    }
+    case "DUEL_ENDED": {
+      onDuelEnded(data);
       break;
     }
     case "VENDOR_STOCK": {

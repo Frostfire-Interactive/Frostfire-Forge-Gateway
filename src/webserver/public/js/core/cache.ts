@@ -48,6 +48,10 @@ class Cache {
   loot: any[] = [];
   lootChests: any[] = [];
   skeletons: any[] = [];
+  /** Whether the player is in an active duel. */
+  inDuel: boolean = false;
+  /** Active duel state (countdown, radius indicator, etc.) */
+  duel: { duelId: string; center: { x: number; y: number }; radiusPx: number; challengerId: string; acceptorId: string; challengerUsername: string; acceptorUsername: string } | null = null;
 
   private constructor() {}
 
