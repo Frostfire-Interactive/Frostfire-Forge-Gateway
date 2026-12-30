@@ -155,7 +155,7 @@ A player who has left the game is given as `{ id, username }` rather than a live
 | Context menu | `actions.ts` | **Request Duel** on another player. Hidden from the moment a duel of yours counts down until it is over, and on dead players |
 | Invitation | `invites.ts` | The **Duel Challenge** popup with Accept and Decline |
 | Countdown | `duel.ts` | The opponent's name and the seconds left, ending on "DUEL!" |
-| Ground and flag | `duel.ts`, called from `renderer.ts` | From the start of the countdown: the lit circle with a dashed edge (only while the avoidance rules are on) and the flag, or the configured image, at the center |
+| Ground and flag | `duel.ts`, called from `renderer.ts` | From the start of the countdown: the lit circle with a pulsing edge (only while the avoidance rules are on) and the flag, or the configured image, at the center |
 | Give-up button | `duel.ts` | **Call off duel** during the countdown, **Give up duel** once it has begun. Sends `DUEL_FORFEIT` |
 | Result banner | `duel.ts` | Won, lost, or a neutral banner when nobody won. Fades after four seconds |
 

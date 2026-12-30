@@ -217,14 +217,14 @@ export function drawDuelOverlay(ctx: CanvasRenderingContext2D): void {
     // (stretched smoothly: the game draws its pixel art unsmoothed)
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(groundPicture(), center.x - radiusPx, center.y - radiusPx, radiusPx * 2, radiusPx * 2);
-    // Only its edge changes from frame to frame: one stroked line.
+    // Only its edge changes from frame to frame: one stroked line that pulses. It is a plain line, not a dashed
+    // one. A dashed circle of this size is cut into hundreds of pieces that the browser works out and paints by
+    // itself and then hands to the graphics card as a picture, every frame; a plain one the graphics card draws.
     ctx.beginPath();
     ctx.arc(center.x, center.y, radiusPx, 0, Math.PI * 2);
     ctx.strokeStyle = `rgba(255, 200, 50, ${pulse})`;
     ctx.lineWidth = 2;
-    ctx.setLineDash([8, 6]);
     ctx.stroke();
-    ctx.setLineDash([]);
   }
 
   // Center marker: a custom image if one is configured, otherwise the flag
