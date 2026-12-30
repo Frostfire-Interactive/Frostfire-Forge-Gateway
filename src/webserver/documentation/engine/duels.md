@@ -76,6 +76,11 @@ When a duel that was fought ends, what the two left on each other goes with it:
 - harmful stat changes, such as an armor reduction
 - damage put off: the parts still owed of each other's hits are not paid
 - what ties one to the other (`systems/ties.ts`): damage held back to land later, damage owed, a link that passes damage on, a doll, and the other marks one player holds on the other. Left in place, they would hurt the loser at 1 health after the 3 seconds below
+- the targets of their minions: a minion that attacks the other duelist, or one of their minions, lets go, and an order given against them ends. A minion keeps a target until it is out of reach, so without this the winner's minions would attack the loser again once the 3 seconds are over
+
+All of this is done by `endDuelLeftovers` in `systems/duels.ts`, which runs the `onDuelOver` hooks and can be called more than once.
+
+A player who leaves the game in the middle of a duel is saved with what is on them. The server ends their duel first (`leaveDuel` in `socket/server.ts`, at a disconnect and at a kick), so the opponent's effects are gone before the save and do not come back at the next login.
 
 For 3 seconds afterwards they cannot harm each other, and a spell already in the air leaves nothing on its target. Together this means the player left at 1 health is not killed by anything from the duel.
 
@@ -90,7 +95,7 @@ A creature of the world can kill a duelist. That ends the duel with the reason `
 | `defeat` | One player was brought to 1 health | The other |
 | `forfeit` | One player gave up | The other |
 | `left_radius` | One player left the duel's ground, the map, or the layer of the map | The other |
-| `no_action` | One player did not attack in time | The other. Nobody, when neither attacked |
+| `no_action` | One player did not attack in time | The other. Nobody, when neither attacked, on one server node or two |
 | `death` | One player died of something that was not the duel | The other |
 | `disconnect` | One player left the game | The other |
 | `cancelled` | The duel ended during its countdown, for any of the reasons above. Or staff took one of the two away, at any time | Nobody |
@@ -174,9 +179,11 @@ With clustering on, the two of a duel can be played on different server nodes: t
 | Challenge | Made and checked on the challenger's node, which keeps it. The invitation is delivered to the other node |
 | Answer | The acceptor's node checks its own player and the place, names the duel's id, and asks the challenger's node (`duel-answer`). That node checks again, makes the duel and answers with its record. The acceptor's node makes its copy from the record. If no answer comes, the duel is called off on both |
 | Fight | A hit travels to the target's node as any hit between nodes does. That node knows the caster as the opponent from its copy, so the same rules hold as on one node, no-PvP areas included |
-| Judging | Each node judges only the duelist it holds: 1 health, leaving the ground, not attacking, dying, leaving the game |
+| Judging | Each node judges only the duelist it holds: 1 health, leaving the ground, not attacking, dying, leaving the game. Before it ends a duel because its own duelist did not attack, it asks the other node how long theirs has not (`duel-idle`): if neither did, nobody wins |
+| Ground areas | A duelist's harmful area reaches an opponent on another node in a town or in the same party, as it does on one node |
 | End | The node that finds the duel over writes how it ended to the shared store. The first to write decides; a node that comes second takes what stands. The deciding node tells the other node (`duel-over`). Every few seconds each node also looks in the store, so an end is found even if that message is lost |
-| Handoff | A duelist who is handed to another node stays in the duel. The node they leave does not judge them during the handoff. The node they arrive at reads the duel from the store, makes its copy, and tells the client of it again (`resumed`). The client keeps the duel on the screen meanwhile. If the duel ended during the handoff, the new node says how |
+| Handoff | A duelist who is handed to another node stays in the duel. The node they leave does not judge them during the handoff, and sends the duel's record along with the player's effects and cooldowns. The node they arrive at makes its copy the moment the player is in its cache, before anything is waited for, so there is no time in which a hit from the opponent is a hit outside a duel. Once the player is placed it reads how the duel stands in the store and tells the client of it again (`resumed`). The client keeps the duel on the screen meanwhile. If the duel ended during the handoff, the new node ends its copy the same way, says how, and takes off the effects of the opponent that came along |
+| A player who is gone | Every few seconds a node asks the node of the other duelist whether the player of that name is still in this duel (`duel-held`). Nobody of that name online, or one who is not in the duel, counts as gone when it is found twice running, and the duel ends as `disconnect`. A player who logs in anew has a new id and is in no duel: their login also ends a duel of theirs that still stands, and tells the opponent's node at once |
 
 The copies live in `systems/duels.ts`; what both nodes read is in `cluster/duelbook.ts` (the duel under each player's name, and how it ended under its id); the messages between nodes are in `socket/receiver.ts`. On one node none of this runs: a duel ends at once, as before. With more than one node, the end of a duel waits for the store's answer, a few milliseconds. Until it comes, the duel counts as decided and nothing harmful passes between the two.
 
@@ -184,13 +191,13 @@ The copies live in `systems/duels.ts`; what both nodes read is in `cluster/duelb
 
 - **Minions across nodes.** A minion cannot attack a player who is played on another server node, in a duel or outside one. A duelist whose opponent is on another node fights with their own spells.
 - **Clocks.** The moment a duel begins is one point in time for both nodes, read on each node's own clock. Nodes whose clocks differ begin it that much apart.
-- **A node that fails.** When the node of one duelist fails, the other node notices within a few seconds that the player is gone and ends the duel as `disconnect`. If the shared store cannot be read, a duelist is never taken for gone: the duel goes on until it ends another way.
+- **A node that fails.** When the node of one duelist fails, the other node finds the player gone at two looks running, about six seconds, and ends the duel as `disconnect`. Sooner if the player logs in again. If the other node cannot be asked, a duelist is never taken for gone: the duel goes on until it ends another way.
 - **After a reconnect.** A duel does not outlast a lost connection. The client takes the duel off the screen when its connection closes and when it logs in anew, without a result banner: the `DUEL_ENDED` that named the result went to the connection that was lost.
 - **Moves the player makes.** A duelist who uses a hearth item, walks through a warp or is teleported by a plugin has left the ground, and loses with `left_radius`.
 
 ## Tests
 
-`src/tests/duels.test.ts` in the engine covers the settings, who may be challenged, the life of a duel, what lands between the two, what is kept out, what a spell leaves on a duelist, minions, layers, and every way a duel ends. `src/tests/duels-across.test.ts` covers duels between two server nodes: the shared record, the copies, who judges whom, how the end is settled, the answer to a challenge, and a duelist who arrives by handoff. `src/tests/cluster-playerhits-receiver.test.ts` covers a hit from another node on a duelist.
+`src/tests/duels.test.ts` in the engine covers the settings, who may be challenged, the life of a duel, what lands between the two, what is kept out, what a spell leaves on a duelist, minions, layers, and every way a duel ends. `src/tests/duels-across.test.ts` covers duels between two server nodes: the shared record, the copies, who judges whom, how the end is settled (not attacking included), the answer to a challenge, a duelist who arrives by handoff or logs in again, and what is saved of a player who leaves. `src/tests/cluster-playerhits-receiver.test.ts` covers a hit from another node on a duelist.
 
 ## Ideas for later
 
