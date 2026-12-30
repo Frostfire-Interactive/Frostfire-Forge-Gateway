@@ -43,6 +43,7 @@ import { onDungeonSettings } from "./dungeonsettings.js";
 import { raiseGates } from "./battlestate.js";
 import { inPartyOf, selectedPlayerOf, setFarPartyTarget, setFarPartyTargetAnim, setPartyTarget } from "./partytarget.ts";
 import { showTrade, closeTrade } from "./trade.ts";
+import { startDuelCountdown, onDuelStarted, onDuelEnded, clearDuel } from "./duel.ts";
 import { showVendor, closeVendor, refreshVendor } from "./vendor.ts";
 import { showAuctionList, showAuctionMine, auctionAnswer, refreshAuction } from "./auction.ts";
 import { setMailboxes, showMail, mailSent, setUnreadMail, closeMail, refreshMail } from "./mail.ts";
@@ -1035,6 +1036,9 @@ function sendLogin() {
   const gap = handoffResume && gapReports && getHandoffGap()
     ? (gapLog.started ? gapLog.report() : { segments: [], held: gapDirection(pressedKeys, getStickDirection()) })
     : null;
+  // A session that logs in anew has no duel: one does not outlast a lost connection, and what said that it ended went
+  // to the connection before this one (duel.ts). A handoff that resumes keeps it: the duel goes on at the next node.
+  if (!handoffResume) clearDuel();
   sendRequest({ type: "LOGIN", data: null });
   // The maps this page keeps (mapmeta.ts): one the node finds unchanged comes as its spawn only.
   sendRequest({ type: "AUTH", data: sessionToken, language, mapMeta: heldMapHashes(), ...(gap ? { gap } : {}) });
@@ -1695,6 +1699,8 @@ async function handleSocketClose(info: any) {
   cancelKeptWalk();
   endHandoffGap();
   closePreOpened(preOpened);
+  // The node ends a duel when one of its two is gone: its ground, flag and button do not stay while the page reconnects.
+  clearDuel();
 
   progressBarContainer.style.display = "none";
 
@@ -2738,6 +2744,18 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     case "TRADE_CLOSED": {
       closeTrade();
       if (data?.message) showNotification(data.message, true, false);
+      break;
+    }
+    case "DUEL_COUNTDOWN": {
+      startDuelCountdown(data);
+      break;
+    }
+    case "DUEL_STARTED": {
+      onDuelStarted(data);
+      break;
+    }
+    case "DUEL_ENDED": {
+      onDuelEnded(data);
       break;
     }
     case "VENDOR_STOCK": {
@@ -4478,6 +4496,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         } else {
           resetWorldForLogin();
           // Not the resume the node announced (another id): this is a full login.
+          // (and the duel kept for a resume is not this player's any more: the node ends it for who they were)
+          if (handoffResume) clearDuel();
           if (handoffResume) resetClockEpoch();
           handoffResume = false;
         }

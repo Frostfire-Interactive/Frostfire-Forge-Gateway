@@ -176,6 +176,8 @@ Every gameplay hook the engine emits. The `Area` column is there for the filter 
 | Cutscenes | `onCutsceneStarted` | `{ player, cutscene }` | A scene was sent to a player |
 | Cutscenes | `onCutsceneEnded` | `{ player, cutscene, skipped }` | A scene is over for a player: it ran its course, they skipped it, or it was stopped |
 | Cutscenes | `onCutsceneMark` | `{ player, cutscene, name, t }` | A player's scene reached a mark. `t` is the mark's time in seconds |
+| Duels | `onDuelStarted` | `{ duelId, time, players, challenger, acceptor, map, center, radius }` | A duel's countdown is over and the fight has begun. See [Duels](#/engine/duels) |
+| Duels | `onDuelEnded` | `{ duelId, time, reason, players, winner, loser }` | A duel is over. `winner` and `loser` are `null` when nobody won. One called off during its countdown ends as `cancelled`, without an `onDuelStarted` before it |
 
 ### Declared but never emitted
 

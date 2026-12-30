@@ -69,6 +69,7 @@ import { drawReflections, mapReflects, type Mirrored } from './reflection.js';
 import { tilesetKey } from './tilesounds.js';
 import { windGust } from './windgust.js';
 import { tickCutscene, cutsceneCamera, cutsceneHidesPlayer, cutsceneHidesCreatures, cutsceneHidesHud, drawCutsceneLayer } from './cutscene.js';
+import { drawDuelOverlay } from './duel.ts';
 import { captureFrame, setFrameDrawer } from './cutscenecapture.js';
 import { chatInput } from "./chat.js";
 import { friendsListSearch } from "./friends.js";
@@ -1911,6 +1912,7 @@ function animationLoop(stamp?: number) {
     const ground = ctx, smolder = () => drawSmoldering(ground, now);
     if (!world?.unlit(smolder)) smolder();
   }
+  drawDuelOverlay(ctx);
   drawMarkedGround(ctx);
   renderDungeonPortalGround(ctx, performance.now(), isInView);
   // Reflections in the water (and any tile the map editor's Reflect tab marks), under everyone standing (reflection.ts)

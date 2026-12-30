@@ -1,5 +1,7 @@
 import type { ProfessionsView } from "./professionrules.js";
 
+import type { DuelState } from "./duellogic.ts";
+
 class Cache {
   private static instance: Cache;
 
@@ -51,6 +53,10 @@ class Cache {
   loot: any[] = [];
   lootChests: any[] = [];
   skeletons: any[] = [];
+  /** Whether the player's duel has begun (its countdown is over). */
+  inDuel: boolean = false;
+  /** The player's duel, from the moment its countdown begins until it is over: its ground and flag are drawn from it. */
+  duel: DuelState | null = null;
 
   private constructor() {}
 

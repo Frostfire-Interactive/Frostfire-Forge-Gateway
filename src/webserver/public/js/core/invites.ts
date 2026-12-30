@@ -114,6 +114,21 @@ export function createInvitationPopup(invitationData: any) {
       }
     }
     break;
+    case "DUEL_REQUEST": {
+      const heading = popup.querySelector("h2");
+      if (heading) heading.innerText = "Duel Challenge";
+      if (acceptButton) acceptButton.innerText = "Accept";
+      if (declineButton) declineButton.innerText = "Decline";
+      data = {
+        type: "INVITATION_RESPONSE",
+        data: {
+          authorization: invitationData.authorization,
+          originator: invitationData.originator,
+          action: "DUEL_REQUEST",
+        },
+      }
+    }
+    break;
   }
 
   if (!data) return;
