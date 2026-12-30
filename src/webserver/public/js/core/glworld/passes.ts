@@ -69,7 +69,7 @@ ${GHOSTLY.map((table) => `    c = clamp(c * ${table}, 0.0, color.a);`).join("\n"
 const GRADE_FS = `#version 300 es
 precision highp float;
 precision highp sampler2D;
-uniform sampler2D uScene, uDodge, uLift, uLight, uRays;
+uniform sampler2D uScene, uDodge, uLift, uLight, uRays, uKept;
 uniform ivec4 uHas;
 uniform vec2 uSize;
 uniform float uDark, uWarmth, uCool, uSun, uFlash, uMiddle;
@@ -104,7 +104,9 @@ void main() {
   }
   // (a light that fades over a hundred pixels has few steps to do it in: the grain keeps them from showing as rings)
   if (uHas.z > 0) c = screened(c, min(texture(uLight, at).rgb + grain(gl_FragCoord.xy) / 255.0, 1.0));
-  color = vec4(c, 1.0);
+  // (its alpha is how much the light and the weather fall on it: batch.ts "unlit")
+  vec4 kept = texelFetch(uKept, ivec2(gl_FragCoord.xy), 0);
+  color = vec4(mix(kept.rgb, c, kept.a), 1.0);
 }`;
 
 /** The first of the units the layers are bound to: after those of batch.ts. */
@@ -145,8 +147,8 @@ export class Passes {
     this.draw();
   }
 
-  /** Shows the scene as it is lit. */
-  show(scene: Layer, look: Look, lights: Lights): void {
+  /** Shows the scene as it is lit. `kept`: what it was before the weather. */
+  show(scene: Layer, look: Look, lights: Lights, kept: Layer = scene): void {
     const { gl, grade: { program, u } } = this, at = (name: string) => u(name);
     gl.disable(gl.BLEND);
     gl.useProgram(program);
@@ -154,8 +156,9 @@ export class Passes {
     for (const [i, light] of [lights.dodge, lights.lift, lights.light].entries()) if (light) this.bind(i + 1, light.texture);
     const rays = look.sun > 0 && look.rays ? this.raysOf(look.rays) : null;
     if (rays) this.bind(4, rays);
+    this.bind(5, kept.texture);
     // (a sampler with nothing bound to its unit must not be read: uHas)
-    for (const [i, name] of ["uScene", "uDodge", "uLift", "uLight", "uRays"].entries()) gl.uniform1i(at(name), UNIT + i);
+    for (const [i, name] of ["uScene", "uDodge", "uLift", "uLight", "uRays", "uKept"].entries()) gl.uniform1i(at(name), UNIT + i);
     gl.uniform4i(at("uHas"), lights.dodge ? 1 : 0, lights.lift ? 1 : 0, lights.light ? 1 : 0, rays ? 1 : 0);
     gl.uniform2f(at("uSize"), scene.width, scene.height);
     const { flash } = look;

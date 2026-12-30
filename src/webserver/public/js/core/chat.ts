@@ -92,7 +92,7 @@ const OVER_HEAD = 3;
 function drawSpeech(ctx: CanvasRenderingContext2D, text: string, x: number, bottomY: number, color = "white") {
   if (!text || text.trim() === "") return;
   const size = speechSize(), of14 = (n: number) => Math.round((size * n) / 14), line = of14(20), under = of14(3);
-  inScreenPixels(ctx, x, bottomY - OVER_HEAD, worldZoom(), () => {
+  inScreenPixels(ctx, x, bottomY - OVER_HEAD / worldZoom(), worldZoom(), () => {
     const at = ctx.getTransform();
     ctx.setTransform(at.a, at.b, at.c, at.d, Math.round(at.e + 1e-3), Math.round(at.f + 1e-3));
     ctx.textAlign = "center";

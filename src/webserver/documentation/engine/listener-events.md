@@ -81,7 +81,7 @@ setInterval(() => {
 
 The intervals are plain timers. They start after plugins have registered and are not tied to the 30 Hz movement loop described on the [Game Loop](#/engine/game-loop) page.
 
-The engine does real work on these ticks: creature updates on `onFixedUpdate`, health and stamina regeneration and quest radius checks on `onServerTick`. Keep your own handlers short so they do not hold those up.
+The engine does real work on these ticks: creature updates on `onFixedUpdate`, health and mana regeneration and quest radius checks on `onServerTick`. Keep your own handlers short so they do not hold those up.
 
 ## Network events
 
@@ -115,7 +115,7 @@ Every gameplay hook the engine emits. The `Area` column is there for the filter 
 | Session | `onPlayerDisconnect` | `{ player }` | A logged-in player's connection ended and their in-memory state was cleaned up |
 | Session | `onPlayerStealthChange` | `{ player, isStealth }` | An admin toggled stealth |
 | Combat | `onPlayerDamaged` | `{ attacker, target, damage, isCrit }` | A player took damage from a spell, an area splash, a damage-over-time tick, a creature or a tornado. For a creature `attacker` is `{ id, username, isCreature: true }`, and for a tornado `{ id: "tornado", username: "Tornado", isCreature: true }`. It can be `null` for a tick whose caster is offline |
-| Combat | `onPlayerHealed` | `{ caster, target, amount, source }` | A player was healed by a direct heal, a heal-over-time tick or a consumable. `source` is the spell name, or the item name for a consumable |
+| Combat | `onPlayerHealed` | `{ caster, target, amount, restored, source }` | A player was healed by a direct heal, a heal-over-time tick or a consumable. `restored` is the part that did not go past full health (left out when it is all of it). `source` is the spell name, or the item name for a consumable |
 | Combat | `onPlayerDeath` | `{ player, killer }` | A player died and the death packets were sent |
 | Combat | `onPlayerGhostReleased` | `{ player }` | A dead player released their spirit |
 | Combat | `onPlayerRevived` | `{ player }` | A player came back to life: `/revive`, an accepted revive offer, or a graveyard revive |
@@ -148,7 +148,7 @@ Every gameplay hook the engine emits. The `Area` column is there for the filter 
 | Social | `onAuctionSold` | `{ player, npcId, auction }` | A player bought a listing. `player` is the buyer and `auction` is the listing as it was on sale: `{ id, seller, item, quantity, price, deposit, cut, listed_at, expires_at, state, buyer, settled_at }`, where `cut` is the percent the house keeps on a sale, fixed when it was listed |
 | Social | `onAuctionCancelled` | `{ player, npcId, auction }` | A player took down their own listing. `auction` has the same shape as for `onAuctionSold` |
 | Social | `onAuctionExpired` | `{ auction }` | A listing ran out of time and its item was mailed back to the seller. Fires once per listing, from the sweep that runs every 60 seconds on each server. A listing whose seller's character was deleted is cancelled instead, even past its time, without mail, and does not fire it |
-| Social | `onItemUsed` | `{ player, item, health, stamina, home }` | A player used a consumable. `health` and `stamina` are what it gave back. For the home item both are 0 and `home` is where they arrived, `{ map, x, y }`: it fires once the cast has finished and they have been moved. Otherwise `home` is `null` |
+| Social | `onItemUsed` | `{ player, item, health, mana, home }` | A player used a consumable. `health` and `mana` are what it gave back. For the home item both are 0 and `home` is where they arrived, `{ map, x, y }`: it fires once the cast has finished and they have been moved. Otherwise `home` is `null` |
 | Social | `onHomeSet` | `{ player, npcId, inn }` | A player made an innkeeper's inn their home. `inn` is the NPC's name |
 | Social | `onTradeCompleted` | `{ trade }` | Two players completed a trade. `trade` is the row written to `trade_log`: `{ id, player_a, player_b, a_gave, b_gave, created_at }`, where each `gave` is `{ items: [{ name, quantity }], coins }` |
 | Social | `onFriendAdded` | `{ type, playerUsername, friendUsername }` | A friend request was accepted. `type` is `"add"` |
@@ -258,7 +258,7 @@ listener.on(Events.PLAYER_LEVEL_UP, ({ player, level }) => {
 | Reason | Meaning |
 |--------|---------|
 | `cooldown` | The spell is on cooldown |
-| `mana` | Not enough stamina for the mana cost |
+| `mana` | Not enough mana for the mana cost |
 | `moving` | A stand-still spell was pressed while moving |
 | `vanished` | The caster is vanished and the spell cannot be cast from vanish |
 | `no_effects` | The spell has no damage and no effects |

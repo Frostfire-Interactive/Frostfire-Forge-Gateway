@@ -15,7 +15,7 @@ Frostfire Forge ships its content tools inside the game client. An admin logs in
 | [Spell Editor](#/tools/spell-editor) | `/se` or `/spelleditor` | `/spell-editor` | Admin role, `tools.spell_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Weather Editor](#/tools/weather-editor) | `/we` or `/weathereditor` | `/weather-editor` | Admin role, `tools.weather_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Class Editor](#/tools/class-editor) | `/cle` or `/classeditor` | `/class-editor` | Admin role, `tools.class_editor`, `tools.*`, `server.admin` or `server.*` |
-| [Dungeon Tool](#/tools/dungeon-tool) | `/de`, `/dungeoneditor`, `/poe` or `/portaleditor` | `/dungeon-editor` | Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` |
+| [Instance Editor](#/tools/instance-editor) | `/instanceeditor`, `/de`, `/dungeoneditor`, `/poe` or `/portaleditor` | `/instance-editor` | Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Mailbox Editor](#/tools/mailbox-editor) | `/mailbox` | `/mailbox-editor` | Admin role, `tools.mailbox_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Profession Editor](#/tools/profession-editor) | `/professions` | `/profession-editor` | Admin role, `tools.profession_editor`, `tools.*`, `server.admin` or `server.*` |
 | [Achievement Editor](#/tools/achievement-editor) | `/achievements` | `/achievement-editor` | Admin role, `tools.achievement_editor`, `tools.*`, `server.admin` or `server.*` |
@@ -88,7 +88,7 @@ Tool access is decided by the game server from two things on your account:
 | `tools.spell_editor` | Spell Editor |
 | `tools.weather_editor` | Weather Editor |
 | `tools.class_editor` | Class Editor |
-| `tools.dungeon_editor` | Dungeon Tool (every tab) |
+| `tools.dungeon_editor` | Instance Editor (every tab) |
 | `tools.portal_editor` | Nothing any more (still seeded) |
 | `tools.quest_editor` | Quest Editor |
 | `tools.mailbox_editor` | Mailbox Editor |

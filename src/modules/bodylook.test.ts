@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { bodyNow, bodyOf } from "../webserver/public/js/core/bodylook.ts";
+import { bodyNow, bodyOf, eyesOfAll } from "../webserver/public/js/core/bodylook.ts";
 import { eyesIn } from "../webserver/public/js/core/bodyeyes.ts";
 import { crowdShare, smokeReach, wispAt, wispsOf } from "../webserver/public/js/core/bodysmoke.ts";
 import { anyUnder, glowsUnder, queueGlow, setGlowing, takeGlows } from "../webserver/public/js/core/glowqueue.ts";
@@ -149,4 +149,18 @@ test("the eyes are what is light and cold in a head, each with its middle, and n
   expect(eyesIn(head, width, height, helmet)!.middles).toEqual([[3, 1.5]]);
   helmet.fill(255);
   expect(eyesIn(head, width, height, helmet)).toBeNull();
+});
+
+test("the eyes are found in the head's own picture and lie where the head does, less what covers them", () => {
+  const head = { name: "head" }, hood = { name: "hood" }, size = 8, asked: unknown[] = [];
+  const blank = () => new Uint8ClampedArray(size * size * 4), face = blank(), cloth = blank();
+  for (const [x, y] of [[1, 4], [6, 4]]) face.set([120, 180, 255, 255], (y! * size + x!) * 4);
+  // (the hood lies one px further right, over the right eye)
+  cloth[(4 * size + 5) * 4 + 3] = 255;
+  const read = (image: unknown) => { asked.push(image); return image === head ? face : cloth; };
+  const at = (image: unknown, x: number, own = {}): any => ({ image, x, y: 10, width: size, height: size, ...own });
+  expect(eyesOfAll([at({}, 0), at(head, 20, { head: true })], 16, 6, read)!.middles).toEqual([[5.5, 8.5], [10.5, 8.5]]);
+  expect(asked).toEqual([head]);
+  expect(eyesOfAll([at(head, 20, { head: true }), at(hood, 21)], 16, 6, read)!.middles).toEqual([[5.5, 8.5]]);
+  expect(eyesOfAll([at(hood, 21)], 16, 6, read)).toBeNull();
 });

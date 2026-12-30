@@ -3,10 +3,12 @@ import { toast } from "./toolkit.js";
 import { TOOL_KINDS, type ToolHost, type ToolPart } from "./dungeontoolparts.js";
 import { DungeonPart } from "./dungeoneditorbridge.js";
 import { PortalPart } from "./portaleditorbridge.js";
+import { BattlegroundPart } from "./battlegroundeditorbridge.js";
+import { LivePart } from "./livebattlebridge.js";
 import { StonePart } from "./stoneeditorbridge.js";
 
-// The Dungeon Tool's window (/dungeon-editor): one shell with the tabs Dungeons, Portals and Summoning stones. Each tab is
-// a part (dungeoneditorbridge.ts, portaleditorbridge.ts, stoneeditorbridge.ts) that keeps its own records and draws on the
+// The Instance Editor's window (/instance-editor): one shell with the tabs Dungeons, Portals, Summoning stones, Battlegrounds and Live battles. Each tab is
+// a part (dungeoneditorbridge.ts, portaleditorbridge.ts, stoneeditorbridge.ts, battlegroundeditorbridge.ts, livebattlebridge.ts) that keeps its own records and draws on the
 // shell while it is in view. The game window (dungeontool.ts) sends each part's answers tagged with its tab.
 
 class DungeonToolBridge implements ToolHost {
@@ -15,7 +17,7 @@ class DungeonToolBridge implements ToolHost {
   private afterSave: string | null = null;
 
   private shell = new EditorShell({
-    tool: "Dungeon Tool",
+    tool: "Instance Editor",
     kinds: TOOL_KINDS,
     onKind: (id) => void this.requestKind(id),
     // a tab that waits or was refused can be left for another
@@ -32,6 +34,8 @@ class DungeonToolBridge implements ToolHost {
     dungeons: new DungeonPart(this.shell, this),
     portals: new PortalPart(this.shell, this),
     stones: new StonePart(this.shell, this),
+    battlegrounds: new BattlegroundPart(this.shell, this),
+    live: new LivePart(this.shell, this),
   };
 
   constructor() {

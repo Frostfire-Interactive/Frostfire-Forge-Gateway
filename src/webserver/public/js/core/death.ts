@@ -1,3 +1,4 @@
+import { edgeSpot, isUnder, uiBoxes } from "./screenedge.js";
 import { textShadowCss } from "./textshadow.js";
 import { sendRequest, cachedPlayerId } from "./socket.js";
 import Cache from "./cache.js";
@@ -164,6 +165,8 @@ function warpTowardCorpse(): { x: number; y: number } | null {
 }
 
 const MARKER_EDGE_MARGIN = 44;
+/** Half of the arrow with the distance under it. */
+const MARKER_HALF = { x: 26, y: 22 };
 
 function hideCorpseMarkerDom(): void {
   document.getElementById("corpse-edge")?.remove();
@@ -263,7 +266,7 @@ export function tickCorpseMarker(): void {
   }
   const offscreen =
     pos.x < MARKER_EDGE_MARGIN || pos.x > window.innerWidth - MARKER_EDGE_MARGIN ||
-    pos.y < MARKER_EDGE_MARGIN || pos.y > window.innerHeight - MARKER_EDGE_MARGIN;
+    pos.y < MARKER_EDGE_MARGIN || pos.y > window.innerHeight - MARKER_EDGE_MARGIN || isUnder(pos, uiBoxes());
   if (offscreen) {
     updateCorpseEdge(m, pos);
   } else {
@@ -279,20 +282,9 @@ function updateCorpseEdge(m: { x: number; y: number }, pos: { x: number; y: numb
   const self = Array.from(cache.players).find((p: any) => p.id === cachedPlayerId);
   const worldDist = self?.position ? Math.hypot(m.x - self.position.x, m.y - self.position.y) : 0;
 
-  const halfW = window.innerWidth / 2;
-  const halfH = window.innerHeight / 2;
-  let dx = pos.x - halfW;
-  let dy = pos.y - halfH;
-  const len = Math.hypot(dx, dy) || 1;
-  dx /= len;
-  dy /= len;
-  const margin = MARKER_EDGE_MARGIN;
-  const tx = dx !== 0 ? (halfW - margin) / Math.abs(dx) : Infinity;
-  const ty = dy !== 0 ? (halfH - margin) / Math.abs(dy) : Infinity;
-  const t = Math.min(tx, ty);
-  const ax = halfW + dx * t;
-  const ay = halfH + dy * t;
-  const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+  // At the screen's edge, clear of the UI (screenedge.ts).
+  const at = edgeSpot(pos, { width: window.innerWidth, height: window.innerHeight }, MARKER_HALF, { x: MARKER_EDGE_MARGIN, y: MARKER_EDGE_MARGIN }, uiBoxes());
+  const angleDeg = (Math.atan2(pos.y - window.innerHeight / 2, pos.x - window.innerWidth / 2) * 180) / Math.PI;
 
   let el = document.getElementById("corpse-edge");
   if (!el) {
@@ -301,8 +293,8 @@ function updateCorpseEdge(m: { x: number; y: number }, pos: { x: number; y: numb
     el.innerHTML = `<div class="corpse-edge-arrow"></div><div class="corpse-edge-dist"></div>`;
     document.body.appendChild(el);
   }
-  const rx = Math.round(ax);
-  const ry = Math.round(ay);
+  const rx = Math.round(at.x);
+  const ry = Math.round(at.y);
   const ra = Math.round(angleDeg);
   const label = `${Math.round(worldDist)}m`;
   const distEl = el.lastChild as HTMLElement | null;

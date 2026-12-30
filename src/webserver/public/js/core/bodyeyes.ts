@@ -63,34 +63,41 @@ function dotOf(color: Rgb): HTMLCanvasElement {
   return dot;
 }
 
-/** Paints the wisps that rise off the eyes and thin out above them. They go along with the head: nothing stays behind. */
-function paintWisps(g: CanvasRenderingContext2D, eyes: Eyes, color: Rgb, now: number): void {
-  const dot = dotOf(color);
+/** How much of them shines through the night. */
+const SHINES = 0.7;
+/** The eyes and the glow about them, which stay as they are: painted once for each picture of a head. */
+const stills = new WeakMap<Eyes, { of: string; canvas: HTMLCanvasElement }>();
+
+function stillOf(eyes: Eyes, color: Rgb, width: number, height: number): HTMLCanvasElement {
+  const of = `${color}|${width}|${height}`, have = stills.get(eyes);
+  if (have?.of === of) return have.canvas;
+  const canvas = document.createElement("canvas");
+  Object.assign(canvas, { width, height });
+  paintEyes(canvas.getContext("2d")!, eyes, color);
+  stills.set(eyes, { of, canvas });
+  return canvas;
+}
+
+/** Draws the burning eyes over a character's picture, which is `width` by `height` and drawn `at` (x, y, width, height). The
+ *  wisps that rise off them and thin out above go along with the head: nothing stays behind. Each is the same dot drawn once
+ *  more, as a picture of them all would have to be painted and sent to the graphics card for everyone, all the time. */
+export function drawEyes(context: CanvasRenderingContext2D, eyes: Eyes, color: Rgb, now: number, width: number, height: number, at: readonly [number, number, number, number]): void {
+  const still = stillOf(eyes, color, width, height), dot = dotOf(color), alpha = context.globalAlpha, [left, top, wide, tall] = at, sx = wide / width, sy = tall / height;
+  const matrix = isGlowing() ? context.getTransform() : null;
+  const show = (picture: HTMLCanvasElement, x: number, y: number, w: number, h: number, light: number): void => {
+    context.globalAlpha = light;
+    context.drawImage(picture, x, y, w, h);
+    if (matrix) queueGlow(matrix, picture, x, y, w, h, light * SHINES);
+  };
+  context.imageSmoothingEnabled = true;
+  show(still, left, top, wide, tall, alpha);
   for (const [eye, [mx, my]] of eyes.middles.entries()) for (let n = 0; n < WISPS; n++) {
     const run = now / RISES + n / WISPS + eye * 0.37, age = run % 1, turn = Math.floor(run) * 2.4 + n * 1.9 + eye * 3;
     const size = LARGE * (1 - age * 0.7), high = HIGH * (0.8 + 0.2 * Math.sin(turn)) * age;
     // (one line of smoke that bends as it goes up, not dots each on their own way)
     const across = Math.sin(now / 420 + eye * 2 - age * 4) * 1.7 * age + Math.sin(turn) * 0.5 * age;
-    g.globalAlpha = STRONG * Math.min(1, age * 6) * (1 - age) ** 1.3;
-    g.drawImage(dot, mx + across - size / 2, my - 0.5 - high - size * 0.7, size, size * 1.4);
+    const x = mx + across - size / 2, y = my - 0.5 - high - size * 0.7;
+    show(dot, left + x * sx, top + y * sy, size * sx, size * 1.4 * sy, alpha * STRONG * Math.min(1, age * 6) * (1 - age) ** 1.3);
   }
-  g.globalAlpha = 1;
-}
-
-/** How much of them shines through the night. */
-const SHINES = 0.7;
-/** The picture of each character's eyes: its own, for at night it is drawn once more after everybody's. */
-const pictures = new WeakMap<object, CanvasRenderingContext2D>();
-
-/** Draws the burning eyes of `host` over its picture, which is `width` by `height` and drawn `at` (x, y, width, height). */
-export function drawEyes(context: CanvasRenderingContext2D, host: object, eyes: Eyes, color: Rgb, now: number, width: number, height: number, at: readonly [number, number, number, number]): void {
-  let g = pictures.get(host);
-  if (!g) pictures.set(host, (g = document.createElement("canvas").getContext("2d")!));
-  if (g.canvas.width !== width || g.canvas.height !== height) Object.assign(g.canvas, { width, height });
-  g.clearRect(0, 0, width, height);
-  paintEyes(g, eyes, color);
-  paintWisps(g, eyes, color, now);
-  context.imageSmoothingEnabled = true;
-  context.drawImage(g.canvas, ...at);
-  if (isGlowing()) queueGlow(context.getTransform(), g.canvas, ...at, context.globalAlpha * SHINES);
+  context.globalAlpha = alpha;
 }

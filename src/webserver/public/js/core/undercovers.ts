@@ -21,9 +21,10 @@ function cleared(canvas: HTMLCanvasElement | null, like: HTMLCanvasElement): [HT
   return [canvas, g];
 }
 
-/** The same where WebGL draws the world: onto the layer over the characters (glworld/layers.ts), which holds what covers them. */
-export function drawUnderCoversOn(world: WorldContext, draw: (() => void) | null): void {
-  const cut = !!draw || anyUnder();
+/** The same where WebGL draws the world: onto the layer over the characters (glworld/layers.ts), which holds what covers them.
+ *  `signs`: there are some to come (drawSignsOn). */
+export function drawUnderCoversOn(world: WorldContext, draw: (() => void) | null, signs = false): void {
+  const cut = !!draw || anyUnder() || signs;
   if (cut) {
     world.onto("covers", true);
     world.lay("over");
@@ -39,6 +40,15 @@ export function drawUnderCoversOn(world: WorldContext, draw: (() => void) | null
   }
   world.onto("over");
   coverWorldGlows(cut);
+}
+
+/** Draws what stands at the feet of ghosts over the frame that is shown, light and all, less what covers the characters. */
+export function drawSignsOn(world: WorldContext, draw: () => void): void {
+  world.onto("worn", true);
+  draw();
+  world.lay("covers", "destination-out");
+  world.onto(null);
+  world.lay("worn");
 }
 
 /** Draws with `draw` onto `above`, less what `covers` hides of it: the canvas with what covers the characters this frame. */

@@ -60,6 +60,13 @@ export function queueSprite(m: DOMMatrix, s: { canvas: CanvasImageSource; x: num
   if (glowing && !resting && a > 0.003 && inSpriteView(cx, cy, s.half)) queue.push({ img: s.canvas, m, x: cx - s.half, y: cy - s.half, w: s.size, h: s.size, a, under, own, ...(s.shared ? { from: { x: s.x, y: s.y, size: s.size * s.fine } } : null) });
 }
 
+/** The same for one that is turned by `angle`, `length` by `width` large (particlecut.ts). */
+export function queueTurned(m: DOMMatrix, s: { canvas: CanvasImageSource; x: number; y: number; size: number; fine: number }, cx: number, cy: number, length: number, width: number, angle: number, a: number): void {
+  if (!glowing || resting || a <= 0.003 || !inSpriteView(cx, cy, Math.max(length, width) / 2)) return;
+  const turned = DOMMatrix.fromMatrix(m).translateSelf(cx, cy).rotateSelf(angle * (180 / Math.PI));
+  queue.push({ img: s.canvas, m: turned, x: -length / 2, y: -width / 2, w: length, h: width, a, under, own, from: { x: s.x, y: s.y, size: s.size * s.fine } });
+}
+
 /** This frame's queue, emptied for the next frame. */
 export function takeGlows(): GlowDraw[] {
   const out = queue;

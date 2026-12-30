@@ -1,5 +1,4 @@
 import Cache from "./cache.js";
-import { showsPlayerBars } from "./playerbars.js";
 const cache = Cache.getInstance();
 import { cachedPlayerId, setSelfPlayerSpriteLoaded } from "./socket.js";
 import { updateFriendsList } from "./friends.js";
@@ -7,24 +6,28 @@ import { getCameraX, getCameraY, setCameraX, setCameraY } from "./renderer.js";
 import { createPartyUI, createGuildUI, updateGuildMemberOnlineStatus, updatePartyMemberOnlineStatus } from "./ui.js";
 import { updateXp } from "./xp.js";
 import { drawSpeech } from "./chat.js";
-import { getCachedImage } from "./images.js";
-import { config } from "../web/global.js";
+import { drawCastBar } from "./castbar.js";
+import { type PlateSays, drawOverheadPlate, headOver, maxHealthOf, partsOfPlayer, plateOver, plateRows, platesLater, drawSign } from "./overheadplate.js";
+import { drawHeadEffects, effectsHigh } from "./overheadeffects.js";
+import { drawUnderFeet } from "./npcplate.js";
 import { snapWorld, unzoomAbout, worldZoom } from "./worldzoom.js";
 import { initializeLayeredAnimation, wornExtras } from "./layeredAnimation.js";
 import { getVisibleLayersSorted } from "./layeredAnimation.js";
 import { bodyNow, bodyOf } from "./bodylook.js";
 import { hidesLook } from "./classlooks.js";
+import { hoverLook } from "./hoverlight.js";
+import { drawSilhouette } from "./silhouette.js";
 import { drawLayers } from "./layercanvas.js";
-import { formatDuration } from "./tooltip.js";
 import { NUMBER_FONT, TEXT_FONT } from "./fonts.js";
 import { inPartyOf } from "./partytarget.js";
+import { sideColor, sideOf } from "./battlestate.js";
 import { hasName } from "./names.js";
-import { drawPlateText } from "./nameplatecache.js";
+import { nameAlpha } from "./namefade.js";
 import { PLAYER_FEET } from "./depthorder.js";
-import { BAR_LENGTH, fillBar, inScreenPixels, nameFont, nameLine, titleFont, titleLineAt, UNDER_PLAYER_FEET } from "./namesize.js";
+import { UNDER_PLAYER_FEET } from "./namesize.js";
 import { drawCharacterShadow, figureOf } from "./charactershadow.js";
 import { carries, drawHand, headUpOf } from "./carry.js";
-import { middleOf, raisedBy, scaleBody, sizeOf } from "./playersize.js";
+import { middleOf, scaleBody, sizeOf } from "./playersize.js";
 import { isPermanent, withEndTimes } from "./effecttime.js";
 import { spellParticles } from "./particleregistry.js";
 import { longestStun } from "./stunmark.js";
@@ -41,6 +44,9 @@ function ghostLift(id: unknown): number {
   const t = (performance.now() / GHOST_FLOAT_PERIOD_MS + phase / 1000) * Math.PI * 2;
   return GHOST_FLOAT_BASE + GHOST_FLOAT_BOB * (0.5 + 0.5 * Math.sin(t));
 }
+
+/** The room the arrow over a target takes (world px). */
+const ARROW_ROOM = 18;
 
 async function createPlayer(data: any) {
 
@@ -131,6 +137,8 @@ async function createPlayer(data: any) {
     _adminColorHue: Math.floor(Math.random() * 360),
     targeted: false,
     nameplate: null as null | { left: number; right: number; bottom: number },
+    /** What the plate over their head says, as of this frame, for those who have one (overheadplate.ts). */
+    plate: null as PlateSays | null,
     stats: data.stats,
     typing: false,
     typingTimeout: null as NodeJS.Timeout | null,
@@ -158,94 +166,25 @@ async function createPlayer(data: any) {
     castingInterrupted: false,
     castingInterruptedProgress: undefined as number | undefined,
     activeEffects: [] as Array<any>,
-    showDebuffs: function (context: CanvasRenderingContext2D) {
-      if (!Array.isArray(this.activeEffects) || this.activeEffects.length === 0) return;
-
+    /** From their spot up to the top of what stands over the head, in the world: the plate, the icons of the effects right on it, and,
+     *  if asked for, the arrow of a target over those. */
+    overHead: function (arrow = true): number {
+      const zoom = worldZoom();
+      return plateOver(headOver(this), partsOfPlayer(this, this.id === cachedPlayerId), zoom) + effectsHigh(this.shownEffects().length) / zoom + (arrow && this.targeted ? ARROW_ROOM : 0);
+    },
+    shownEffects: function (): any[] {
+      if (!Array.isArray(this.activeEffects) || this.activeEffects.length === 0) return [];
       const now = Date.now();
       // While the player's own character is stunned, the large mark of the stun stands here. The buff bar has them all.
-      if (this.id === cachedPlayerId && longestStun(this.activeEffects.filter((e: any) => e.endTime > now), now, null)) return;
+      if (this.id === cachedPlayerId && longestStun(this.activeEffects.filter((e: any) => e.endTime > now), now, null)) return [];
       // Buffs first, then debuffs. Visual-only effects excluded, and what an item gave or never ends: it is in the buff bar.
-      const active = this.activeEffects
+      return this.activeEffects
         .filter((e: any) => !e.isVisual && e.kind !== "item" && !isPermanent(e) && e.endTime > now)
         .sort((a: any, b: any) => (a.isDebuff ? 1 : 0) - (b.isDebuff ? 1 : 0))
         .slice(0, 10);
-      if (active.length === 0) return;
-
-      const iconSize = 18;
-      const gap = 3;
-      const maxPerRow = 5;
-      const timerHeight = 12;
-      const rowHeight = iconSize + timerHeight + gap;
-      const top = this.renderPosition.y - raisedBy(this);
-      const baseIconY = top - 95;
-
-      const rows: any[][] = [];
-      for (let i = 0; i < active.length; i += maxPerRow) {
-        rows.push(active.slice(i, i + maxPerRow));
-      }
-
-      context.save();
-      context.imageSmoothingEnabled = false;
-      // One size on the screen at any zoom, kept the same height over the top of the head (about 28px over the anchor).
-      unzoomAbout(context, this.renderPosition.x, top - 28);
-
-      for (let r = 0; r < rows.length; r++) {
-        const row = rows[r];
-        const rowWidth = row.length * iconSize + (row.length - 1) * gap;
-        let x = Math.round(this.renderPosition.x - rowWidth / 2);
-        const y = Math.round(baseIconY - r * rowHeight);
-
-        for (const effect of row) {
-          const isDebuff = effect.isDebuff === true;
-          const iconUrl = effect.icon
-            || cache.spells?.[effect.spell]?.spriteUrl
-            || `${config.ASSET_SERVER_URL}/icon?name=missing_icon`;
-          const img = getCachedImage(iconUrl);
-
-          context.fillStyle = "rgba(0, 0, 0, 0.6)";
-          context.fillRect(x - 1, y - 1, iconSize + 2, iconSize + 2);
-
-          if (img.complete && img.naturalWidth > 0) {
-            context.drawImage(img, x, y, iconSize, iconSize);
-          }
-
-          context.strokeStyle = isDebuff ? "rgba(255, 90, 90, 0.9)" : "rgba(120, 170, 255, 0.9)";
-          context.lineWidth = 1;
-          context.strokeRect(x - 0.5, y - 0.5, iconSize + 1, iconSize + 1);
-
-          const stacks = Number(effect.stacks) || 1;
-          if (stacks > 1) {
-            context.font = `bold 10px ${NUMBER_FONT}`;
-            context.textAlign = "right";
-            context.fillStyle = "#ffd75e";
-            context.strokeStyle = "black";
-            context.lineWidth = 2;
-            context.strokeText(`${stacks}`, x + iconSize, y + iconSize - 1);
-            context.fillText(`${stacks}`, x + iconSize, y + iconSize - 1);
-          }
-
-          const remaining = Math.ceil((effect.endTime - now) / 1000);
-          if (remaining > 0) {
-            const label = formatDuration(remaining);
-            context.font = `bold 10px ${NUMBER_FONT}`;
-            context.textAlign = "center";
-            context.fillStyle = "white";
-            context.strokeStyle = "black";
-            context.lineWidth = 2;
-            context.strokeText(label, x + iconSize / 2, y + iconSize + timerHeight - 2);
-            context.fillText(label, x + iconSize / 2, y + iconSize + timerHeight - 2);
-          }
-
-          x += iconSize + gap;
-        }
-      }
-
-      context.restore();
     },
     showChat: function (context: CanvasRenderingContext2D) {
-      // (over the cast bar and the spell's name while they are over this head: one's own are at the hotbar)
-      const barOverHead = this.castingSpell && this.id !== cachedPlayerId;
-      if (this.chat) drawSpeech(context, this.chat, this.renderPosition.x, this.renderPosition.y - raisedBy(this) - (barOverHead ? 50 : 20), this.chatType === "party" ? "#86b3ff" : "white");
+      if (this.chat) drawSpeech(context, this.chat, this.renderPosition.x, this.renderPosition.y - this.overHead(), this.chatType === "party" ? "#86b3ff" : "white");
     },
     showDamageNumbers: function (context: CanvasRenderingContext2D) {
       const now = performance.now();
@@ -255,12 +194,13 @@ async function createPlayer(data: any) {
         (dmg) => now - dmg.startTime < duration
       );
 
+      // (over the body, so that the plate over the head stays readable)
+      const lower = 42;
       for (const dmg of this.damageNumbers) {
         const elapsed = now - dmg.startTime;
         const progress = elapsed / duration;
 
         const yOffset = progress * 40;
-        const displayY = dmg.y - yOffset;
 
         const opacity = 1 - progress;
 
@@ -273,24 +213,14 @@ async function createPlayer(data: any) {
         }
         context.textAlign = "center";
 
-        if (dmg.isAbsorb) {
-          context.fillStyle = `rgba(180, 220, 255, ${opacity})`;
-          context.strokeStyle = `rgba(60, 110, 180, ${opacity})`;
-        } else if (dmg.isMiss) {
-
-          context.fillStyle = `rgba(255, 255, 255, ${opacity})`;
-          context.strokeStyle = `rgba(100, 100, 100, ${opacity})`;
-        } else if (dmg.isHealing) {
-          context.fillStyle = `rgba(0, 255, 0, ${opacity})`;
-          context.strokeStyle = `rgba(0, 100, 0, ${opacity})`;
-        } else if (dmg.isCrit) {
-
-          context.fillStyle = `rgba(255, 215, 0, ${opacity})`;
-          context.strokeStyle = `rgba(255, 140, 0, ${opacity})`;
-        } else {
-          context.fillStyle = `rgba(255, 0, 0, ${opacity})`;
-          context.strokeStyle = `rgba(139, 0, 0, ${opacity})`;
-        }
+        // (the colors stay as they are and the whole number fades: the picture of it is then painted once, not every frame)
+        const [fill, edge] = dmg.isAbsorb ? ["rgb(180, 220, 255)", "rgb(60, 110, 180)"]
+          : dmg.isMiss ? ["rgb(255, 255, 255)", "rgb(100, 100, 100)"]
+          : dmg.isHealing ? ["rgb(0, 255, 0)", "rgb(0, 100, 0)"]
+          : dmg.isCrit ? ["rgb(255, 215, 0)", "rgb(255, 140, 0)"]
+          : ["rgb(255, 0, 0)", "rgb(139, 0, 0)"];
+        context.fillStyle = fill!;
+        context.strokeStyle = edge!;
 
         const displayText = dmg.isMiss
           ? "Miss"
@@ -302,18 +232,12 @@ async function createPlayer(data: any) {
 
         // One size on the screen at any zoom, rising from where it was struck.
         context.save();
-        unzoomAbout(context, dmg.x, dmg.y);
+        const atX = snapWorld(dmg.x), atY = snapWorld(dmg.y + lower), riseTo = atY - Math.round(yOffset);
+        unzoomAbout(context, atX, atY);
+        context.globalAlpha = opacity;
         context.lineWidth = 3;
-        context.strokeText(
-          displayText,
-          dmg.x,
-          displayY
-        );
-        context.fillText(
-          displayText,
-          dmg.x,
-          displayY
-        );
+        context.strokeText(displayText, atX, riseTo);
+        context.fillText(displayText, atX, riseTo);
         context.restore();
       }
 
@@ -330,7 +254,20 @@ async function createPlayer(data: any) {
       this.castingInterrupted = false;
       this.castingInterruptedProgress = undefined;
     },
-    showCastbar: function (context: CanvasRenderingContext2D) {
+    /** The plate over the head with the cast bar on it and the effects over it, for one drawn at (x, y). */
+    showPlate: function (context: CanvasRenderingContext2D, x: number, y: number, says: PlateSays) {
+      const head = headOver(this), zoom = worldZoom(), over = plateOver(head, says, zoom), now = Date.now();
+      context.save();
+      drawOverheadPlate(context, x, y, head, zoom, says);
+      context.globalAlpha = says.clear;
+      // (one's own is over the hotbar)
+      if (says.cast) this.showCastbar(context, x, y - over + plateRows(says).cast / zoom);
+      drawHeadEffects(context, this.shownEffects().map((effect) => ({
+        icon: effect.icon || cache.spells?.[effect.spell]?.spriteUrl, bad: effect.isDebuff === true, stacks: effect.stacks, leftMs: effect.endTime - now,
+      })), x, y - over);
+      context.restore();
+    },
+    showCastbar: function (context: CanvasRenderingContext2D, x: number, top: number) {
       if (!this.castingSpell) return;
 
       const now = performance.now();
@@ -347,56 +284,22 @@ async function createPlayer(data: any) {
         progress = Math.min(elapsed / this.castingDuration, 1);
       }
 
-      const barWidth = 110;
-      const barHeight = 10;
-      const barX = this.renderPosition.x - barWidth / 2;
-      const barY = this.renderPosition.y - raisedBy(this) - 38;
-
-      // Background
-      context.fillStyle = "rgba(8, 8, 16, 0.9)";
-      context.beginPath();
-      context.roundRect(barX, barY, barWidth, barHeight, 3);
-      context.fill();
-
-      // Border
-      context.strokeStyle = "rgba(160, 150, 130, 0.4)";
-      context.lineWidth = 1;
-      context.beginPath();
-      context.roundRect(barX, barY, barWidth, barHeight, 3);
-      context.stroke();
-
-      // Fill color based on state
-      if (this.castingInterrupted) {
-        if (this.castingSpell === "Failed") {
-          context.fillStyle = "rgba(220, 60, 60, 0.95)";
-        } else {
-          context.fillStyle = "rgba(120, 120, 130, 0.95)";
-        }
-      } else {
-        context.fillStyle = "rgba(212, 168, 38, 0.95)";
-      }
-
-      context.beginPath();
-      context.roundRect(barX + 1, barY + 1, (barWidth - 2) * progress, barHeight - 2, 2);
-      context.fill();
-
-      // Highlight
-      context.fillStyle = "rgba(255, 255, 255, 0.12)";
-      context.beginPath();
-      context.roundRect(barX + 1, barY + 1, (barWidth - 2) * progress, (barHeight - 2) / 2, [2, 2, 0, 0]);
-      context.fill();
-
-      // Spell name
-      context.font = "bold 10px 'Comic Relief'";
-      context.fillStyle = "#e8e0d0";
-      context.textAlign = "center";
-      context.shadowColor = "rgba(0, 0, 0, 0.9)";
-      context.shadowBlur = 3;
-      context.fillText(this.castingSpell, this.renderPosition.x, barY - 5);
-      context.shadowColor = "transparent";
-      context.shadowBlur = 0;
+      drawCastBar(context, x, top, worldZoom(), this.castingSpell, progress,
+        this.castingInterrupted ? (this.castingSpell === "Failed" ? "failed" : "interrupted") : "casting", this.castingInterrupted ? null : this.castingDuration - elapsed);
     },
-    renderAnimation: function (context: CanvasRenderingContext2D) {
+    /** Draws their figure at (x, y) over what covers them, which is all there is on `context` (silhouette.ts). */
+    showCovered: function (context: CanvasRenderingContext2D, x: number, y: number) {
+      const at = this.renderPosition;
+      this.walksAt = at;
+      this.renderPosition = { x: snapWorld(x), y: snapWorld(y) };
+      try {
+        this.renderAnimation(context, true);
+      } finally {
+        this.renderPosition = at;
+        this.walksAt = null;
+      }
+    },
+    renderAnimation: function (context: CanvasRenderingContext2D, covered = false) {
 
       if (!this.layeredAnimation) {
         return;
@@ -404,14 +307,15 @@ async function createPlayer(data: any) {
 
       context.save();
       scaleBody(context, this, this.renderPosition.x, this.renderPosition.y);
-      this.renderLayeredAnimation(context);
+      this.renderLayeredAnimation(context, covered);
       context.restore();
     },
-    /** How buffs change the character's own look now, or null. */
+    /** How buffs, and the mouse over them, change the character's own look now, or null. */
     bodyLook: function () {
-      return bodyNow(this, hidesLook(this) ? null : bodyOf(this.activeEffects));
+      return hoverLook(this, bodyNow(this, hidesLook(this) ? null : bodyOf(this.activeEffects)));
     },
-    renderLayeredAnimation: function (context: CanvasRenderingContext2D) {
+    /** `covered`: only their figure, over what covers them. */
+    renderLayeredAnimation: function (context: CanvasRenderingContext2D, covered = false) {
       if (!this.layeredAnimation) return;
 
       const layers = getVisibleLayersSorted(this.layeredAnimation);
@@ -434,6 +338,11 @@ async function createPlayer(data: any) {
         context.rotate(carry.angle);
         context.scale(carry.wide, carry.tall);
         context.translate(-x, -pin);
+      }
+      if (covered) {
+        drawSilhouette(context, layers, this.renderPosition.x, this.renderPosition.y);
+        context.restore();
+        return;
       }
       if (this.isStealth || this.isVanished) {
         context.globalAlpha = 0.5;
@@ -481,9 +390,6 @@ async function createPlayer(data: any) {
     },
     drawAll: function (context: CanvasRenderingContext2D, currentPlayer?: any) {
 
-      // Moves the whole nameplate (name, guild, bars, level) down from its place just under the feet.
-      const uiOffset = 0;
-
       // A floating ghost's shadow is smaller and fainter the higher it is.
       const height = this.isGhost ? ghostLift(this.id) / (GHOST_FLOAT_BASE + GHOST_FLOAT_BOB) : Math.min(1, carries.height(this.id, performance.now()) / 30);
       const size = sizeOf(this);
@@ -508,7 +414,7 @@ async function createPlayer(data: any) {
 
       let nameColor: string | undefined;
 
-      const isCurrent = data.id === currentPlayer?.id;
+      const isCurrent = this.id === currentPlayer?.id;
       const isVisible = !this.isStealth;
 
       if (this.isAdmin && isVisible) {
@@ -525,6 +431,8 @@ async function createPlayer(data: any) {
       } else if (!nameColor) {
         if (inPartyOf(currentPlayer, this.username)) {
           nameColor = "#00ff88ff";
+        } else if (sideOf(this.username) !== null) {
+          nameColor = sideColor(sideOf(this.username));
         } else if (hasName(currentPlayer.friends, this.username)) {
           nameColor = "#00b7ffff";
         } else {
@@ -558,96 +466,22 @@ async function createPlayer(data: any) {
         }
       }
 
-      // Drawn once with its stroke and shadow and kept as an image (nameplatecache.ts): each frame only stamps it.
-      const zoom = worldZoom();
-      const plateX = this.renderPosition.x;
-      const plateTop = this.renderPosition.y + PLAYER_FEET + UNDER_PLAYER_FEET + uiOffset;
-      let nameHalf = 0;
-      inScreenPixels(context, plateX, plateTop, zoom, () => {
-        // (the image has its shadow in it: stamped with one more it stood in a dark smudge)
-        context.shadowColor = "transparent";
-        nameHalf = drawPlateText(context, data.username, 0, nameLine(), nameFont(), nameColor!, 2) / zoom;
-      });
+      const shownName = isGuest ? "Guest" : `${this.username.charAt(0).toUpperCase()}${this.username.slice(1)}`;
 
-      // The baseline of the lowest line, from the character's position: the bars go under it.
-      const lastLine = PLAYER_FEET + UNDER_PLAYER_FEET + uiOffset + (this.guild_name ? titleLineAt() : nameLine()) / zoom;
-      const barsY = this.renderPosition.y + lastLine + 6;
+      const says: PlateSays = {
+        ...partsOfPlayer(this, isCurrent), name: shownName, color: nameColor!, clear: nameAlpha(this, isCurrent || this.targeted),
+        level: this.stats?.level, ownLevel: isCurrent ? undefined : Number(currentPlayer.stats?.level) || 0, health: this.stats?.health, most: maxHealthOf(this), shield: Number(this.stats?.absorbtion) || 0,
+      };
+      const { x: spotX, y: spotY } = this.renderPosition;
+      platesLater(this, spotY, (on) => this.showPlate(on, spotX, spotY, says), isCurrent, !!this.targeted);
 
-      let plateLeft = nameHalf;
-      let plateRight = plateLeft;
-      let plateBottom = lastLine + 14;
-
-      if (this.guild_name) {
-        context.shadowBlur = 1;
-        let guildHalf = 0;
-        inScreenPixels(context, plateX, plateTop, zoom, () => {
-          context.shadowColor = "transparent";
-          guildHalf = drawPlateText(context, `<${this.guild_name}>`, 0, titleLineAt(), titleFont(), "#c9a655", 1) / zoom;
-        });
-        context.shadowBlur = 2;
-        plateLeft = Math.max(plateLeft, guildHalf);
-        plateRight = Math.max(plateRight, guildHalf);
-      }
-
-      const isOwn = data.id === cachedPlayerId;
-      // Targeted, in combat or hurt: the bars show over the head.
-      const showBars = showsPlayerBars(this, isOwn);
-
-      if (!this.isStealth && !this.isDead && !this.isGhost) {
-        if (showBars) {
-          context.fillStyle = "rgba(0, 0, 0, 0.8)";
-          fillBar(context, this.renderPosition.x - BAR_LENGTH / 2, barsY, BAR_LENGTH);
-
-          context.shadowBlur = 2;
-
-          const maxHealth = this.stats.total_max_health || this.stats.max_health;
-          const healthPercent = this.stats.health / maxHealth;
-          if (healthPercent < 0.3) {
-            context.fillStyle = "#C81D1D";
-          } else if (healthPercent < 0.5) {
-            context.fillStyle = "#C87C1D";
-          } else if (healthPercent < 0.8) {
-            context.fillStyle = "#C8C520";
-          } else {
-            context.fillStyle = "#519D41";
-          }
-
-          fillBar(context, this.renderPosition.x - BAR_LENGTH / 2, barsY, healthPercent * BAR_LENGTH);
-
-          const absorbtion = this.stats.absorbtion || 0;
-          if (absorbtion > 0) {
-            const absorbWidth = Math.min(absorbtion / maxHealth, 1) * BAR_LENGTH;
-            const absorbX = this.renderPosition.x - BAR_LENGTH / 2;
-            const absorbY = barsY;
-            context.save();
-            context.shadowColor = "rgba(180, 220, 255, 0.7)";
-            context.shadowBlur = 5;
-            context.fillStyle = "rgba(180, 220, 255, 0.4)";
-            fillBar(context, absorbX, absorbY, absorbWidth);
-            context.shadowColor = "rgba(200, 230, 255, 0.95)";
-            context.shadowBlur = 7;
-            context.fillStyle = "rgba(210, 235, 255, 0.6)";
-            context.fillRect(absorbX + Math.max(0, absorbWidth - 1.5), absorbY, 2, 3);
-            context.restore();
-          }
-        }
-
-        if (showBars) {
-        context.fillStyle = "rgba(0, 0, 0, 0.8)";
-        fillBar(context, this.renderPosition.x - BAR_LENGTH / 2, barsY + 5, BAR_LENGTH);
-        context.fillStyle = "#469CD9";
-        const maxStamina = this.stats.total_max_stamina || this.stats.max_stamina;
-        fillBar(context, this.renderPosition.x - BAR_LENGTH / 2, barsY + 5, (this.stats.stamina / maxStamina) * BAR_LENGTH);
-        }
-
-        if (showBars) {
-          plateLeft = Math.max(plateLeft, BAR_LENGTH / 2);
-          plateRight = Math.max(plateRight, BAR_LENGTH / 2);
-        }
-      }
-
-      // Margin for the text stroke and shadow.
-      this.nameplate = { left: plateLeft + 2, right: plateRight + 2, bottom: plateBottom + 2 };
+      // The guild under the feet.
+      const under = PLAYER_FEET + UNDER_PLAYER_FEET;
+      if (!this.guild_name) this.nameplate = null;
+      else drawSign(context, this, spotY, says.clear, (on) => {
+        const reach = drawUnderFeet(on, this.guild_name, spotX, spotY + under, worldZoom());
+        this.nameplate = reach ? { left: reach.half + 2, right: reach.half + 2, bottom: under + reach.below + 2 } : null;
+      }, isCurrent);
 
       context.shadowColor = "transparent";
       context.shadowBlur = 0;

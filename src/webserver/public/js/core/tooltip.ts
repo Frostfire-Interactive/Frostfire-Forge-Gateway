@@ -107,10 +107,11 @@ function showItemTooltip(element: HTMLElement, itemData: any, mouseX: number, mo
     { key: 'stat_healing', label: 'Healing', suffix: '' },
     { key: 'stat_armor', label: 'Armor', suffix: '%' },
     { key: 'stat_health', label: 'Health', suffix: '' },
-    { key: 'stat_stamina', label: 'Stamina', suffix: '' },
+    { key: 'stat_mana', label: 'Mana', suffix: '' },
     { key: 'stat_critical_chance', label: 'Critical Chance', suffix: '%' },
     { key: 'stat_critical_damage', label: 'Critical Damage', suffix: '%' },
-    { key: 'stat_avoidance', label: 'Avoidance', suffix: '%' }
+    { key: 'stat_avoidance', label: 'Avoidance', suffix: '%' },
+    { key: 'stat_resilience', label: 'Resilience', suffix: '' }
   ];
 
   let hasStats = false;
@@ -567,7 +568,7 @@ function showSpellTooltip(element: HTMLElement, spellData: any, mouseX: number, 
   // right.
   const meta: { text: string; tone: string }[] = [];
   if (!spellData.activeEffect) {
-    // Mana is a percentage of base (level) stamina, as WoW words it.
+    // Mana is a percentage of base (level) mana, as WoW words it.
     if (spellData.mana) meta.push({ text: `${spellData.mana}% of base mana`, tone: "mana" });
     if (spellData.cast_time) meta.push({ text: `${spellData.cast_time}s cast`, tone: "muted" });
     else meta.push({ text: "Instant", tone: "muted" });

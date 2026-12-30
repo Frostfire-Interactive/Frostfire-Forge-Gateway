@@ -93,7 +93,18 @@ The panel refreshes itself regularly.
 | Server lag | How late the server's work is running, in milliseconds |
 | Memory in use | Memory of the server process |
 
-When the server's work is held up for a second or more, the game server samples what it runs for the next 30 seconds and writes one warning to its log: how often it was held up and for how long at most, the functions the time went to (`Busiest`), the timers or handlers that started them (`Started by`), and the memory in use. It does this at most once every 15 minutes.
+When the server's work is held up for a second or more, the game server samples what it runs for the next 30 seconds and writes one warning to its log: how often it was held up and for how long at most, the functions the time went to (`Busiest`), the timers or handlers that started them (`Started by`), and the memory in use. It does this at most once every 15 minutes. Loading while the server starts is not counted: the event loop is watched from the moment players can join.
+
+**Server insights** shows how hard the game server is working and what went wrong:
+
+| Part | Shows |
+| --- | --- |
+| Event loop delay | How late the event loop ran its work on average since the last reading, in milliseconds, with a tag that says whether it keeps up. The event loop is the one thread that runs the game, so when it is late everything on the server is. |
+| Longest delay | The longest one piece of work kept everything else waiting since the last reading, in milliseconds |
+| Event loop delay (chart) | The average delay over the time picked above |
+| Errors, Warnings | What the server wrote to its log since it started, the latest first. The same problem coming back is one line with a count. Each shows what happened with the cause under it; select it for all of it, with the calls it came through and when it was first seen. Passwords, keys, email and IP addresses are left out; the log file has the full text. |
+
+In a cluster the figures are the busiest node's, each problem names its node, and the chart is of the node the panel is connected to.
 
 **Who is online** breaks the current players down:
 

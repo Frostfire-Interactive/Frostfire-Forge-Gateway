@@ -41,10 +41,10 @@ export function partyAbsorb(sent: unknown, loaded: unknown): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
-/** A party member's health, stamina and barrier changed: the far target's frame follows. */
-export function updateFarPartyTargetStats(username: string, health: number, maxHealth: number, stamina: number, maxStamina: number, absorb?: number): void {
+/** A party member's health, mana and barrier changed: the far target's frame follows. */
+export function updateFarPartyTargetStats(username: string, health: number, maxHealth: number, mana: number, maxMana: number, absorb?: number): void {
   if (!far || !sameName(far.username, username)) return;
-  Object.assign(far.stats, { health, total_max_health: maxHealth, stamina, total_max_stamina: maxStamina });
+  Object.assign(far.stats, { health, total_max_health: maxHealth, mana, total_max_mana: maxMana });
   if (absorb !== undefined) Object.assign(far.stats, { absorbtion: Number(absorb) || 0 });
 }
 

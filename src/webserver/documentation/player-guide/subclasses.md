@@ -24,7 +24,7 @@ The first subclass you activate is free.
 
 | Part | What it is |
 |------|------------|
-| Role | What the subclass does in a group. Your party sees it on your party frame. |
+| Role | What the subclass does in a group. The group finder fills a group by it. |
 | Spells | New spells on top of those of your class, some at once and others at later levels |
 | Passive | Something that is always on. You do not cast it. |
 | Resource | A bar you fill with some spells and spend with others. Not every subclass has one. Some run down outside combat, and all are empty when you log in. |

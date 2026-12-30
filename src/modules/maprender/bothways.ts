@@ -1,5 +1,8 @@
 // The page of the test that WebGPU draws what WebGL does (src/modules/bothways.test.ts). It draws a made-up part of a world, with
 // all that the map's and the world's shaders can do, as the URL asks for it (?renderer=webgl or webgpu), and gives the pixels.
+import { CUT_SHAPES } from "../../webserver/public/js/core/particlecut";
+import { drawParticle, particleSprites } from "../../webserver/public/js/core/particlesprites";
+import { drawAreas, drawSmoldering, smolderAt, type MarkedCast } from "../../webserver/public/js/core/bossareas.js";
 import { renderMapPass, setMap } from "../../webserver/public/js/core/glmap/index.js";
 import { getGL } from "../../webserver/public/js/core/glmap/context.js";
 import { clearGameCanvas, openGameContext, worldContext } from "../../webserver/public/js/core/gamecanvas.js";
@@ -164,7 +167,86 @@ function things(ctx: CanvasRenderingContext2D, sprite: HTMLCanvasElement, faint:
   world.ribbon(xs, ys, half.map(() => 0), half, n, 1);
 }
 
+/** The ground a boss marks: a cone, a line, a ring and a circle, half way to where they land. */
+const MARKS: MarkedCast[] = [{ startedAt: 0, endsAt: 1000, areas: [
+  { shape: "cone", x: 320, y: 560, angle: 0.4, size: 130, width: 90 }, { shape: "line", x: 500, y: 600, angle: -0.3, size: 180, width: 44 },
+  { shape: "ring", x: 780, y: 600, angle: 0, size: 80, width: 36 }, { shape: "circle", x: 920, y: 600, angle: 0, size: 50, width: 0 },
+  { shape: "share", x: 120, y: 300, angle: 0, size: 90, width: 0 }, { shape: "circle", x: 380, y: 260, angle: 0, size: 140, width: 0 }] },
+  { startedAt: -400, endsAt: 600, areas: [{ shape: "line", x: 560, y: 160, angle: 0.25, size: 400, width: 90 }, { shape: "cone", x: 640, y: 420, angle: 0, size: 200, width: 60 }] }];
+
 const page = window as any;
+/** Draws them on the card halfway through, as they land and as they burn on: the pixels, how many of them they mark, what was painted for the card, and the ms of a frame with a cone as large as the screen. */
+page.__marks = async () => {
+  const world = worldContext()!, plain = document.createElement("canvas"), copy = document.createElement("canvas");
+  for (const one of [plain, copy]) { one.width = WIDTH; one.height = HEIGHT; }
+  const pen = plain.getContext("2d", { willReadFrequently: true })!, seen = copy.getContext("2d", { willReadFrequently: true })!;
+  await new Promise((done) => requestAnimationFrame(done));
+  const frame = (now: number) => {
+    clearGameCanvas(ctx);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#506040";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    drawAreas(ctx, MARKS, () => null, now);
+    smolderAt("disc", 800, 330, 60, 0, [255, 138, 28]);
+    smolderAt("block", 930, 380, 60, 80, [255, 138, 28]);
+    drawSmoldering(ctx, now + 1000);
+    world.show(DAY, { dodge: false, lift: false, light: false });
+    world.flush();
+  };
+  // (two that smolder: a spell's circle and the block of a wall)
+  smolderAt("disc", 800, 330, 60, 0, [255, 138, 28]);
+  smolderAt("block", 930, 380, 60, 80, [255, 138, 28]);
+  drawSmoldering(ctx, 500);
+  frame(500);
+  seen.drawImage(game, 0, 0);
+  const a = seen.getImageData(0, 0, WIDTH, HEIGHT).data;
+  let marked = 0, text = "";
+  for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i]! - 0x50) > 12) marked++;
+  for (let i = 0; i < a.length; i += 0x8000) text += String.fromCharCode(...a.subarray(i, i + 0x8000));
+  // (and as a plain canvas has them, more simply, to look at)
+  pen.fillStyle = "#506040";
+  pen.fillRect(0, 0, WIDTH, HEIGHT);
+  drawAreas(pen, MARKS, () => null, 500);
+  page.__pictures = [copy.toDataURL("image/png"), plain.toDataURL("image/png")];
+  // as large as a boss's cone is on a screen, until the card is done with each frame
+  MARKS.splice(0, MARKS.length, { startedAt: 0, endsAt: 1000, areas: [{ shape: "cone", x: 200, y: 380, angle: 0, size: 560, width: 90 }] });
+  const before = world.painted, began = performance.now(), one = new Uint8Array(4), { gl } = getGL()!;
+  for (let i = 0; i < 60; i++) {
+    frame(300 + i * 5);
+    if (getGL()!.webgpu) await (gl as any).device.queue.onSubmittedWorkDone();
+    else gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
+  }
+  return { pixels: btoa(text), marked, painted: world.painted - before, ms: Math.round((performance.now() - began) / 60 * 100) / 100 };
+};
+/** Every shape a particle is cut to, turned, on the card and on a plain canvas: the pixels that differ, and how many show. */
+page.__cuts = async () => {
+  const world = worldContext()!, plain = document.createElement("canvas"), copy = document.createElement("canvas");
+  for (const one of [plain, copy]) { one.width = WIDTH; one.height = HEIGHT; }
+  const pen = plain.getContext("2d", { willReadFrequently: true })!, seen = copy.getContext("2d", { willReadFrequently: true })!;
+  // (what burns is not the same on a plain canvas: __marks draws it)
+  const all = CUT_SHAPES.map((shape) => ({ shape, size: 90, color: "#ff9a30", blend: "normal", glow_intensity: 1, glow_radius: 6, core: 0.7 }));
+  const paint = (to: CanvasRenderingContext2D) => all.forEach((particle, i) => {
+    const p = { velocity: { x: 0, y: 0 }, way: i % 3, big: 1, turn: i * 0.7, spin: 0, speed: 0, held: i * 0.7, lifetime: 1000, currentLife: 1000 };
+    to.globalCompositeOperation = "source-over";
+    drawParticle(to, particle, p, particleSprites(particle)(p), 100 + (i % 6) * 160, 160 + Math.floor(i / 6) * 200, null, 1);
+  });
+  await new Promise((done) => requestAnimationFrame(done));
+  clearGameCanvas(ctx);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const before = world.painted;
+  for (const to of [ctx, pen]) { to.fillStyle = "#506040"; to.fillRect(0, 0, WIDTH, HEIGHT); paint(to); }
+  world.show(DAY, { dodge: false, lift: false, light: false });
+  world.flush();
+  seen.drawImage(game, 0, 0);
+  const a = seen.getImageData(0, 0, WIDTH, HEIGHT).data, b = pen.getImageData(0, 0, WIDTH, HEIGHT).data;
+  let far = 0, shown = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    if (Math.max(Math.abs(a[i]! - b[i]!), Math.abs(a[i + 1]! - b[i + 1]!), Math.abs(a[i + 2]! - b[i + 2]!)) > 40) far++;
+    if (Math.abs(a[i]! - 0x50) > 20) shown++;
+  }
+  page.__pictures = [copy.toDataURL("image/png"), plain.toDataURL("image/png")];
+  return { far, shown, painted: world.painted - before };
+};
 const errors: string[] = (page.__errors = []);
 const said = console.error.bind(console);
 console.error = (...args: unknown[]) => { errors.push(args.map(String).join(" ")); said(...args); };
@@ -267,6 +349,17 @@ page.__draw = async (name: string, frames = 4): Promise<string> => {
     world.onto("scene");
     if (grey) world.fade(grey);
     world.lay("over", "source-over", grey);
+    // what the light leaves as it is, and something in front of the right half of it
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    world.unlit(() => { ctx.fillStyle = "#ffffff"; ctx.fillRect(480, 360, 40, 20); });
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(500, 360, 20, 20);
+    // and the shadow of a cloud over both
+    world.keep();
+    ctx.fillStyle = "rgba(10, 12, 20, 0.5)";
+    ctx.fillRect(470, 350, 60, 40);
+    ctx.restore();
     world.show(dark ? night() : DAY, { dodge: dark, lift: dark, light: dark });
     ctx.fillStyle = "#203040";
     ctx.fillRect(20, 720, 200, 12);

@@ -143,7 +143,7 @@ Details are on the [Networking](#/engine/networking) page.
 | `PUBLIC_HOST` | `SERVER_HOST` | Host that browsers connect to. Also added to a generated certificate. |
 | `PUBLIC_GAME_PORT` | the game port | WebTransport port that browsers connect to, sent to the gateway and to the other cluster nodes. Set it when a different port forwards to the game port, for example a Docker host port mapped to `3000`. |
 | `WHITELIST` | off | `true` starts the realm with its [whitelist](#/engine/realm-whitelist) on |
-| `PVP` | on | `false` stops every harmful spell one player casts on another. Beneficial spells and spells on creatures still work. Sent to the gateway at registration. |
+| `PVP` | on | `false` stops every harmful spell one player casts on another. Beneficial spells and spells on creatures still work. Players on the two sides of a battleground can fight either way. Sent to the gateway at registration. |
 | `GATEWAY_URL` | `http://localhost:9999` | Gateway address for registration and heartbeats |
 | `GATEWAY_INTERNAL_URL` | none | Used instead of `GATEWAY_URL` when set (a server to server address) |
 | `GATEWAY_AUTH_KEY` | none | Sent with register, heartbeat and unregister requests |

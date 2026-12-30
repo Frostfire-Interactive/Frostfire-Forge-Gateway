@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  frameLine, fullLine, hasWindow, opensByItself, pickOf, rolesByName, sheetLine, type SubclassInfo,
+  hasWindow, opensByItself, pickOf, rolesByName, sheetLine, type SubclassInfo,
 } from "../webserver/public/js/core/subclasses.ts";
 
 const option = (id: number, name: string, role: string) => ({ id, name, role, description: "" });
@@ -33,9 +33,7 @@ describe("the specialization window", () => {
 
 test("the party's roles are found whatever the case of the name", () => {
   const roles = rolesByName({ Ann: { className: "Baker", subclass: "Cake", role: "Healer" }, bo: { className: "Smith", subclass: null, role: null } });
-  expect([frameLine(roles.get("ann")), fullLine(roles.get("ann"))]).toEqual(["Cake, Healer", "Baker, Cake, Healer"]);
-  expect([frameLine(roles.get("bo")), fullLine(roles.get("bo"))]).toEqual(["Smith", "Smith"]);
-  expect(frameLine(roles.get("cy"))).toBe("");
+  expect([roles.get("ann")?.subclass, roles.get("bo")?.className, roles.get("cy")]).toEqual(["Cake", "Smith", undefined]);
   expect(rolesByName(null).size).toBe(0);
 });
 

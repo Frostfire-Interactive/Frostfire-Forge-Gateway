@@ -55,7 +55,7 @@ const ASSET_SERVER = '__VAR.ASSET_SERVER_URL__';
 /** The base stats as the page names them, in the order shown. Percent ones say so. */
 const STAT_LABELS: [string, string, string][] = [
     ['max_health', 'Health', ''],
-    ['max_stamina', 'Stamina', ''],
+    ['max_mana', 'Mana', ''],
     ['stat_damage', 'Damage', ''],
     ['stat_healing', 'Healing', ''],
     ['stat_armor', 'Armor', ''],

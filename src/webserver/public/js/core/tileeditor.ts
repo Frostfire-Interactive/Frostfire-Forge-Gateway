@@ -90,7 +90,7 @@ const isRectLayer = (type: string | null): boolean => !!type && OBJECT_LAYERS[ty
 const isPointLayer = (type: string | null): boolean => !!type && OBJECT_LAYERS[type]?.rect === false;
 // Chests and dungeon portals name game content: their properties are pickers, not free text
 const PICKER_LAYERS = new Set(['Chests', 'DungeonPortals']);
-// Portals are made and edited on the Dungeon Tool's Portals tab (/portaleditor): here they are drawn, kept as loaded, and moved with the map
+// Portals are made and edited on the Instance Editor's Portals tab (/portaleditor): here they are drawn, kept as loaded, and moved with the map
 const READ_ONLY_LAYERS = new Set(['DungeonPortals']);
 // The server's limits (mapobjects.ts)
 const MAP_OBJECT_LIMIT = 200, CHEST_RESET_DEFAULT_MIN = 30, CHEST_RESET_MAX_MIN = 1440;

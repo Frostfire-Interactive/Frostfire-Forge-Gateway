@@ -1,4 +1,5 @@
 import { config } from "../web/global.js";
+import { pictureFrom } from "./blobpicture.js";
 
 const images = new Map<string, HTMLImageElement | null>();
 
@@ -12,8 +13,7 @@ async function load(key: string, url: string) {
     const res = await fetch(url);
     // (the asset server answers a name it does not have with its placeholder icon, marked by this header)
     if (!res.ok || res.headers.get("X-Asset-Fallback")) return;
-    const img = new Image(), src = URL.createObjectURL(await res.blob());
-    await new Promise<void>((done, fail) => { img.onload = () => done(); img.onerror = () => fail(new Error("not an image")); img.src = src; });
+    const img = await pictureFrom(await res.blob());
     if (img.naturalWidth > 0 && img.naturalHeight > 0) images.set(key, img);
   } catch {
     // no image: the particle stays its dot

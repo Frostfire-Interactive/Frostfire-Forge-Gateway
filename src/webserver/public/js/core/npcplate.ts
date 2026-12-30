@@ -1,7 +1,8 @@
 import { drawPlateText } from "./nameplatecache.js";
-import { inScreenPixels, nameFont, nameLine, titleFont, titleLineAt } from "./namesize.js";
+import { inScreenPixels, plateFont, plateNameSize, plateTextSize } from "./namesize.js";
 
-// The name of an NPC and the title under it, in the colors and at the distance of a creature's (creature.ts).
+// What stands under the feet of a character, in the letters of the plate over the head (overheadplate.ts): a player's guild, the title of a
+// creature, and the name and title of an NPC, who has no plate.
 
 /** A title as it is shown, "<Innkeeper>", or nothing. Brackets typed around it are not doubled. */
 export function titleLine(title: unknown): string {
@@ -9,26 +10,22 @@ export function titleLine(title: unknown): string {
   return said ? `<${said}>` : "";
 }
 
-/** How far a drawn plate reaches from the x it is centered on, and how far below the y it is drawn at, in world pixels. */
+/** How far it reaches from the x it is centered on, and how far below the y it is drawn at, in world pixels. */
 export type PlateReach = { half: number; below: number };
 
-/** The top of the letters is at (x, y) in the world, which is drawn at `zoom`. */
-export function drawNpcPlate(context: CanvasRenderingContext2D, npc: { name?: string | null; subname?: string | null }, x: number, y: number, zoom: number): PlateReach | null {
-  const name = npc.name?.trim() ? npc.name : "";
-  const title = titleLine(npc.subname);
-  if (!name && !title) return null;
+/** The top of the letters is at (x, y) in the world, which is drawn at `zoom`. A `name` stands over the title. */
+export function drawUnderFeet(context: CanvasRenderingContext2D, title: unknown, x: number, y: number, zoom: number, name: unknown = "", color = "gold"): PlateReach | null {
+  const text = titleLine(title), called = String(name ?? "").trim();
+  if (!text && !called) return null;
+  const first = Math.round(plateNameSize() * 0.78), line = called ? first + plateTextSize() + 2 : Math.round(plateTextSize() * 0.78);
   let half = 0;
   context.save();
-  // (the kept image has its shadow in it)
   context.shadowColor = "transparent";
-  const line = (text: string, font: string, color: string, blur: number, at: number) => {
-    half = Math.max(half, drawPlateText(context, text, 0, at, font, color, blur));
-  };
   inScreenPixels(context, x, y, zoom, () => {
-    if (name) line(name, nameFont(), "gold", 2, nameLine());
-    if (title) line(title, titleFont(), "#c9a655", 1, name ? titleLineAt() : nameLine());
+    if (called) half = drawPlateText(context, called, 0, first, plateFont(plateNameSize()), color);
+    if (text) half = Math.max(half, drawPlateText(context, text, 0, line, plateFont(plateTextSize()), "#ffcf70"));
   });
   context.restore();
-  // The lowest line's baseline, and its descenders under it.
-  return { half: half / zoom, below: (name && title ? titleLineAt() : nameLine()) / zoom + 4 };
+  // The last line, and its descenders under it.
+  return { half: half / zoom, below: (text ? line : first) / zoom + 4 };
 }

@@ -17,6 +17,10 @@ let info: SubclassInfo | null = null;
 let asking: number | null = null;
 /** The subclass looked at; null: the player's own. */
 let viewed: number | null = null;
+/** Whether the server has told of the class's talents. They decide how the window is laid out and how wide it is. */
+let told = false;
+/** How long an opened window waits for them unseen (ms), before it is shown with what is known. */
+const WAIT_MS = 1500;
 
 function el(tag: string, cls: string, text = ""): HTMLElement {
   const made = document.createElement(tag);
@@ -55,6 +59,12 @@ export function toggleSubclasses(): void {
   popup.setAttribute("role", "dialog");
   popup.setAttribute("aria-label", "Specialization");
   popup.addEventListener("contextmenu", (event) => event.preventDefault());
+  // Not seen before its layout is known, or it would change its size as the talents arrive.
+  if (!told) {
+    const waiting = popup;
+    waiting.style.visibility = "hidden";
+    window.setTimeout(() => { waiting.style.visibility = ""; }, WAIT_MS);
+  }
   document.body.appendChild(popup);
   askForTalents();
   render();
@@ -155,6 +165,8 @@ function render(): void {
 /** TALENTS: the trees of the class, and what the player has of them. */
 export function onTalents(data: TalentsInfo | null): void {
   setTalents(data);
+  told = true;
+  if (popup) popup.style.visibility = "";
   render();
 }
 
@@ -165,6 +177,9 @@ export function onSubclass(data: SubclassInfo | null): void {
   // (the question no longer stands once the server has said something new)
   asking = null;
   if (before?.current !== info?.current) viewed = null;
+  // Another class has other trees. Asked for before the window is opened, so that it opens as it stays.
+  if (before?.className !== info?.className) told = false;
+  if (!told && canOpenSubclasses()) askForTalents();
   if (!canOpenSubclasses()) closeSubclasses();
   if (opensByItself(before, info)) (window as any).openSubclassWindow?.();
   render();

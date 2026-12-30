@@ -2,6 +2,7 @@ import { FADE_IN } from "./particlelife.js";
 import { directionsOf } from "./facing.js";
 import { shapeOf } from "./particleshape.js";
 import { HOVER_TIME } from "./particlelife.js";
+import { movesOf } from "./particlemotion.js";
 // Global particle registry for resolving particle names to definitions
 export const particleRegistry: Map<string, any> = new Map();
 
@@ -30,6 +31,8 @@ export function normalizeParticle(particle: any): any {
     shape: shapeOf(particle.shape),
     hover: Math.max(0, Number(particle.hover) || 0),
     hover_time: Number(particle.hover_time) > 0 ? Number(particle.hover_time) : HOVER_TIME,
+    // how it sets off, flies and tumbles, and how hot its middle is (particlemotion.ts, particlecut.ts)
+    ...movesOf(particle),
     weather: particle.weather || 'none',
     affected_by_weather: particle.affected_by_weather || false,
     zIndex: particle.zIndex !== undefined ? particle.zIndex : 0,

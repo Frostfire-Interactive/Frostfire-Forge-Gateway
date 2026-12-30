@@ -1,7 +1,8 @@
 import Cache from "./cache.js";
 import { config } from "../web/global.js";
 import { getCachedImage } from "./images.js";
-import { NAME_OUTLINE, inScreenPixels, nameFont } from "./namesize.js";
+import { inScreenPixels, plateFont, plateNameSize } from "./namesize.js";
+import { drawPlateText } from "./nameplatecache.js";
 import { mapCenterOffsetX, screenToWorld, worldToScreen, worldZoom } from "./worldzoom.js";
 
 export const SKELETON_ICON_NAME = "skeleton";
@@ -246,21 +247,6 @@ export function renderSkeletons(ctx: CanvasRenderingContext2D): void {
   }
   const label = labeled ? displayName(labeled.username) : "";
   if (labeled && label) {
-    ctx.save();
-    ctx.font = nameFont();
-    ctx.textAlign = "center";
-    ctx.shadowColor = "black";
-    ctx.shadowBlur = 2;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = NAME_OUTLINE;
-    const labelY = Math.round(labeled.y - h / 2 - 10 - 10);
-    ctx.fillStyle = "white";
-    inScreenPixels(ctx, labeled.x, labelY, worldZoom(), () => {
-      ctx.strokeText(label, 0, 0);
-      ctx.fillText(label, 0, 0);
-    });
-    ctx.restore();
+    inScreenPixels(ctx, labeled.x, Math.round(labeled.y - h / 2 - 20), worldZoom(), () => drawPlateText(ctx, label, 0, 0, plateFont(plateNameSize()), "#ffffff"));
   }
 }

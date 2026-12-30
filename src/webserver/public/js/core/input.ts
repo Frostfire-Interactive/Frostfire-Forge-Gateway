@@ -14,6 +14,8 @@ import { setupPlayerDrag } from "./playerdrag.js";
 import { chatInput } from "./chat.js";
 import { friendsListSearch } from "./friends.js";
 import { inventoryUI, spellBookUI, friendsListUI, pauseMenu, menuElements, guildContainer } from "./ui.js";
+import { closeBattleWindow, isBattleWindowOpen, toggleBattleWindow } from "./battleground.js";
+import { closeFinder, isFinderOpen, toggleFinder } from "./finder.js";
 import { closeProfessions, isProfessionsOpen, toggleProfessions } from "./professions.js";
 import { canOpenSubclasses, closeSubclasses, isSubclassesOpen, toggleSubclasses } from "./subclasswindow.js";
 import { closeAchievements, isAchievementsOpen, toggleAchievements } from "./achievements.js";
@@ -66,6 +68,8 @@ function closeOtherPanels(_except: string) {
   if (_except !== "achievements" && isAchievementsOpen()) {
     closeAchievements();
   }
+  if (_except !== "finder") closeFinder();
+  if (_except !== "battle") closeBattleWindow();
   if (_except !== "professions") closeProfessions();
   if (_except !== "subclass") closeSubclasses();
 }
@@ -132,6 +136,16 @@ export const keyHandlers = {
     if ((window as any).tileEditor?.isActive) return;
     closeOtherPanels("achievements");
     toggleAchievements();
+  },
+  // the group finder (finder.ts)
+  KeyI: () => {
+    closeOtherPanels("finder");
+    toggleFinder();
+  },
+  // the battlegrounds (battleground.ts)
+  KeyH: () => {
+    closeOtherPanels("battle");
+    toggleBattleWindow();
   },
   // the professions window (professions.ts)
   KeyJ: () => {
@@ -691,6 +705,14 @@ function closeAllPanels(): boolean {
     closeAchievements();
     closed = true;
   }
+  if (isFinderOpen()) {
+    closeFinder();
+    closed = true;
+  }
+  if (isBattleWindowOpen()) {
+    closeBattleWindow();
+    closed = true;
+  }
   if (isProfessionsOpen()) {
     closeProfessions();
     closed = true;
@@ -725,6 +747,8 @@ const CLOSABLE: Array<[element: HTMLElement | null, close: () => void]> = [
   [questFrameUI, () => { import("./questframe.js").then((m) => m.closeQuestFrame()); }],
   // looked up here, not imported: the X is added while the modules are still loading
   [document.getElementById("achievements-container"), () => closeAchievements()],
+  [document.getElementById("finder-container"), () => closeFinder()],
+  [document.getElementById("battle-container"), () => closeBattleWindow()],
   [document.getElementById("network-container"), () => { if (isNetworkMenuOpen()) toggleNetworkMenu(); }],
 ];
 for (const [element, close] of CLOSABLE) {

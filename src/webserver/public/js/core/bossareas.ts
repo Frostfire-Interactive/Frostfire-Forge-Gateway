@@ -13,7 +13,7 @@ type Point = { x: number; y: number };
 const FEET = 8;
 const FLASH_MS = 380;
 /** Fill and rim, as r, g, b: what hurts, what is shared by standing in it, what burns on. */
-const HURTS = "226, 62, 34", SHARED = "86, 168, 255", EMBERS = "255, 118, 36";
+const HURTS = "226, 52, 26", SHARED = "86, 168, 255", EMBERS = "255, 118, 36";
 
 /** How far the glow of a blast that walls shelter from reaches at most. */
 const GLOW = 88;
@@ -38,7 +38,9 @@ function trace(ctx: CanvasRenderingContext2D, area: Area, x: number, y: number, 
   ctx.beginPath();
   if (area.shape === "ring") {
     ctx.arc(x, y0, area.size, 0, Math.PI * 2);
-    ctx.arc(x, y0, area.size - (area.size - area.width) * grown, 0, Math.PI * 2, true);
+    const hole = area.size - (area.size - area.width) * grown;
+    ctx.moveTo(x + hole, y0);
+    ctx.arc(x, y0, hole, 0, Math.PI * 2, true);
   } else if (area.shape === "cone") {
     const half = ((area.width / 2) * Math.PI) / 180;
     if (area.width < 360) ctx.moveTo(x, y0);
@@ -122,6 +124,62 @@ export function anyAreas(casts: MarkedCast[]): boolean {
 export function clearAreas(): void {
   flashes = [];
   burning.clear();
+  smoldering.clear();
+}
+
+type Marker = { mark(kind: "disc" | "cone" | "lane", x: number, y: number, angle: number, long: number, across: number, shape: number, state: number, seconds: number, red: number, green: number, blue: number): boolean };
+
+/** One mark. `state`: 0 to 1 how far the cast is, 1 to 2 how long ago it landed, below 0 how strongly it burns on (glworld/batch.ts). */
+function drawMark(ctx: CanvasRenderingContext2D, area: Area, x: number, y: number, angle: number, state: number, now: number, color: string): void {
+  const card = ctx as Partial<Marker>;
+  if (card.mark) {
+    const [r, g, b] = color.split(",").map(Number) as [number, number, number], seconds = (now / 1000) % 4096, whole = area.shape !== "cone" || area.width >= 360;
+    const kind = area.shape === "line" ? "lane" : whole ? "disc" : "cone", shape = area.shape === "ring" ? area.width : kind === "cone" ? (area.width * Math.PI) / 360 : 0;
+    if (card.mark(kind, x, y + FEET, kind === "disc" ? 0 : angle, area.size, area.width, shape, state, seconds, r, g, b)) return;
+  }
+  paintMark(ctx, area, x, y, angle, state, color);
+}
+
+/** The same more plainly, for a canvas (?renderer=desktop): a clear middle, a border that glows inward, and the line that sweeps over it. */
+function paintMark(ctx: CanvasRenderingContext2D, area: Area, x: number, y: number, angle: number, state: number, color: string): void {
+  const [r, g, b] = color.split(",").map(Number) as [number, number, number], hot = [r, g, b].map((c) => Math.round(255 * (1 - (1 - Math.min(0.985, c / 255)) ** 3))).join(", ");
+  ctx.save();
+  trace(ctx, area, x, y, angle);
+  if (state < 0) {
+    ctx.fillStyle = `rgba(${color}, ${-0.5 * state})`;
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  if (state > 1) {
+    ctx.fillStyle = `rgba(${hot}, ${0.7 * (2 - state)})`;
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  ctx.fillStyle = `rgba(${color}, 0.14)`;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  for (const [wide, much] of [[26, 0.14], [16, 0.18], [8, 0.25]] as const) {
+    ctx.lineWidth = wide;
+    ctx.strokeStyle = `rgba(${color}, ${much})`;
+    ctx.stroke();
+  }
+  if (state > 0) {
+    trace(ctx, area, x, y, angle, state);
+    ctx.fillStyle = `rgba(${color}, 0.12)`;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = `rgba(${hot}, 0.8)`;
+    ctx.stroke();
+    trace(ctx, area, x, y, angle);
+  }
+  ctx.restore();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = `rgba(${hot}, 0.95)`;
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function drawAreas(ctx: CanvasRenderingContext2D, casts: Iterable<MarkedCast>, whereIs: (id: string) => Point | null, now = performance.now()): void {
@@ -129,45 +187,55 @@ export function drawAreas(ctx: CanvasRenderingContext2D, casts: Iterable<MarkedC
   for (const [key, ground] of burning) {
     // (a little longer than told: the word that it is out may be on its way)
     if (now > ground.endsAt + 400) { burning.delete(key); continue; }
-    const { area } = ground, flicker = 0.5 + 0.5 * Math.sin(now / 170 + area.x), fade = Math.min(1, Math.max(0, ground.endsAt - now) / 500);
-    if (area.shape === "sight") { glow(ctx, area, area.x, area.y, EMBERS, (0.3 + 0.1 * flicker) * fade); continue; }
-    trace(ctx, area, area.x, area.y, area.angle);
-    ctx.fillStyle = `rgba(${EMBERS}, ${(0.24 + 0.1 * flicker) * fade})`;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = `rgba(${EMBERS}, ${(0.45 + 0.25 * flicker) * fade})`;
-    ctx.stroke();
+    const { area } = ground, fade = Math.min(1, Math.max(0, ground.endsAt - now) / 500);
+    if (fade <= 0) continue;
+    if (area.shape === "sight") { glow(ctx, area, area.x, area.y, EMBERS, (0.3 + 0.05 * (1 + Math.sin(now / 170 + area.x))) * fade); continue; }
+    drawMark(ctx, area, area.x, area.y, area.angle, -fade, now, EMBERS);
   }
   for (const cast of casts) {
     const total = Math.max(1, cast.endsAt - cast.startedAt), done = Math.min(1, Math.max(0, (now - cast.startedAt) / total));
     for (const area of cast.areas) {
-      const { x, y, angle } = placed(area, whereIs), color = area.shape === "share" ? SHARED : HURTS;
-      if (area.shape === "sight") { glow(ctx, area, x, y, HURTS, 0.25 + 0.35 * done, 0.4 + 0.6 * done); continue; }
-      trace(ctx, area, x, y, angle);
-      ctx.fillStyle = `rgba(${color}, 0.2)`;
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = `rgba(${color}, ${0.7 + 0.3 * Math.sin(now / 110)})`;
-      ctx.stroke();
-      // how far the cast is: it lands when the inner shape has filled the outer
-      trace(ctx, area, x, y, angle, done);
-      ctx.fillStyle = `rgba(${color}, 0.26)`;
-      ctx.fill();
+      const { x, y, angle } = placed(area, whereIs);
+      if (area.shape === "sight") glow(ctx, area, x, y, HURTS, 0.25 + 0.35 * done, 0.4 + 0.6 * done);
+      else drawMark(ctx, area, x, y, angle, done, now, area.shape === "share" ? SHARED : HURTS);
     }
   }
   flashes = flashes.filter((flash) => now - flash.at < FLASH_MS);
-  for (const flash of flashes) {
-    const left = 1 - (now - flash.at) / FLASH_MS;
-    if (flash.area.shape === "sight") { glow(ctx, flash.area, flash.x, flash.y, "255, 196, 120", 0.7 * left); continue; }
-    trace(ctx, flash.area, flash.x, flash.y, flash.angle);
-    ctx.fillStyle = flash.area.shape === "share" ? `rgba(190, 222, 255, ${0.6 * left})` : `rgba(255, 196, 120, ${0.6 * left})`;
-    ctx.fill();
+  for (const { area, x, y, angle, at } of flashes) {
+    const past = Math.max(0.001, (now - at) / FLASH_MS);
+    if (area.shape === "sight") glow(ctx, area, x, y, "255, 196, 120", 0.7 * (1 - past));
+    else drawMark(ctx, area, x, y, angle, 1 + past, now, area.shape === "share" ? SHARED : HURTS);
   }
   ctx.restore();
 }
 
+/** Ground that smolders under a spell, and how far it has caught (0 to 1). */
+const smoldering = new Map<string, { area: Area; color: string; strong: number }>();
+let smolderedAt = 0;
+
+/** Ground under a spell that smolders: a disc `radius` large, or as much of it as a block `solid` wide covers. Told each frame while it lies there. */
+export function smolderAt(key: string, x: number, y: number, radius: number, solid: number, color: readonly [number, number, number]): void {
+  const held = smoldering.get(key), area: Area = solid ? { shape: "line", x: x - solid / 2, y: y - FEET, angle: 0, size: solid, width: solid / 2 } : { shape: "circle", x, y: y - FEET, angle: 0, size: radius, width: 0 };
+  smoldering.set(key, { area, color: color.join(","), strong: Math.max(0.01, held?.strong ?? 0) });
+  told.add(key);
+}
+const told = new Set<string>();
+
+/** Draws it. It catches in a moment, and goes out in one when it was not told again. */
+export function drawSmoldering(ctx: CanvasRenderingContext2D, now: number): void {
+  const took = Math.min(100, Math.max(0, now - smolderedAt));
+  smolderedAt = now;
+  for (const [key, s] of smoldering) {
+    s.strong = told.has(key) ? Math.min(1, s.strong + took / 200) : s.strong - took / 350;
+    if (s.strong > 0) drawMark(ctx, s.area, s.area.x, s.area.y, 0, -s.strong, now, s.color);
+    else smoldering.delete(key);
+  }
+  told.clear();
+}
+export const anySmoldering = (): boolean => smoldering.size > 0;
+
 /** Shows what a boss's ability asks of the players while it is cast, under where a zone's name comes up. */
-export function showWarning(text: string, ms: number): void {
+export function showWarning(text: string, ms: number, color = ""): void {
   let el = document.getElementById("boss-warning");
   if (!el) {
     el = document.createElement("div");
@@ -177,6 +245,7 @@ export function showWarning(text: string, ms: number): void {
     document.body.appendChild(el);
   }
   el.textContent = text;
+  el.style.color = color;
   el.classList.add("shown");
   clearTimeout(hide);
   hide = setTimeout(hideWarning, ms);

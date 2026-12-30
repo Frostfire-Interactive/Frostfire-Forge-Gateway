@@ -79,7 +79,7 @@ When a viewer's set is full and a player walks up who is clearly nearer than the
 
 ### Who is hidden
 
-Being in range is not always enough. A player in stealth or vanished is only spawned for viewers who are admins, who are in the same party, or who are linked to them through a `forceVisibleTo` set (`canSee`).
+Being in range is not always enough. A player in admin stealth is only spawned for admins, and one who vanished for admins and for their own party (in a battleground, their side). Both are also spawned for viewers who are linked to them through a `forceVisibleTo` set (`canSee`).
 
 ### Sending to an AOI
 

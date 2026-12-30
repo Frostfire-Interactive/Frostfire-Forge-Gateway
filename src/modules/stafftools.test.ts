@@ -30,9 +30,9 @@ describe("staffToolGroups", () => {
     expect(groups.flat()).toEqual([...STAFF_TOOLS]);
   });
 
-  test("the dungeon tool is one button: the portal editor's id opens nothing of its own", () => {
+  test("the instance editor is one button: the portal editor's id opens nothing of its own", () => {
     expect(ids(staffToolGroups(["portal_editor", "dungeon_editor"]))).toEqual([["dungeon_editor"]]);
-    expect(tool("dungeon_editor").name).toBe("Dungeon Tool");
+    expect(tool("dungeon_editor").name).toBe("Instance Editor");
   });
 });
 

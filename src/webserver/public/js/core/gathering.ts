@@ -1,6 +1,7 @@
 import { sendRequest, cachedPlayerId } from "./socket.js";
 import Cache from "./cache.js";
-import { NAME_OUTLINE, inScreenPixels, titleFont } from "./namesize.js";
+import { inScreenPixels, plateFont, plateTextSize } from "./namesize.js";
+import { drawPlateText } from "./nameplatecache.js";
 import { canvasDpr, worldToScreen, worldZoom } from "./worldzoom.js";
 import { drawKeyBadge, PLAIN_BADGE } from "./keybadge.js";
 import { nearMailbox } from "./mail.js";
@@ -131,21 +132,8 @@ function drawIcon(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, i
   ctx.save();
   ctx.globalAlpha = alpha;
   if (label) {
-    // the item's name under it, in white, outlined as creature names are (creature.ts)
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    ctx.font = titleFont();
-    ctx.shadowColor = "black";
-    ctx.shadowBlur = 2;
-    ctx.strokeStyle = NAME_OUTLINE;
-    ctx.lineWidth = 1;
-    ctx.fillStyle = "#FFFFFF";
-    inScreenPixels(ctx, at.x, b.bottom + 4, worldZoom(), () => {
-      ctx.strokeText(label, 0, 0);
-      ctx.fillText(label, 0, 0);
-    });
-    ctx.shadowBlur = 0;
-    ctx.shadowColor = "transparent";
+    // the item's name under it, in the letters of the plates over heads (overheadplate.ts)
+    inScreenPixels(ctx, at.x, b.bottom + 4, worldZoom(), () => drawPlateText(ctx, label, 0, Math.round(plateTextSize() * 0.78), plateFont(plateTextSize()), "#ffffff"));
   }
   const img = imageOf(icon);
   if (img) {

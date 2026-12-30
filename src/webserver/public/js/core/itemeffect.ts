@@ -6,10 +6,11 @@ const STATS: ReadonlyArray<readonly [string, string, string]> = [
   ["stat_healing", "Healing", ""],
   ["stat_armor", "Armor", "%"],
   ["stat_health", "Health", ""],
-  ["stat_stamina", "Stamina", ""],
+  ["stat_mana", "Mana", ""],
   ["stat_critical_chance", "Critical Chance", "%"],
   ["stat_critical_damage", "Critical Damage", "%"],
   ["stat_avoidance", "Avoidance", "%"],
+  ["stat_resilience", "Resilience", ""],
 ];
 
 const whole = (value: unknown): number => Math.trunc(Number(value) || 0);

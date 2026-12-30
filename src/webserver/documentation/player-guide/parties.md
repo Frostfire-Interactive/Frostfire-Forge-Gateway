@@ -41,7 +41,7 @@ When someone invites you, an **Invitation** window appears with two buttons:
 
 ## Party frames
 
-While you are in a party, a frame for every member is shown on your screen. Each frame shows the member's name, health and mana, and whether they are online, and the role of their [subclass](#/player-guide/subclasses) when they have one, so you can see at a glance who needs help.
+While you are in a party, a frame for every member is shown on your screen. Each frame shows the member's name, health and mana, and whether they are online. Hold the mouse over a frame to see the numbers.
 
 ## Leaving a party
 
@@ -60,6 +60,7 @@ The leader is the player who started the party.
 | Invite more players | Use the player menu or `/invite` |
 | Remove a member | **Right-click** the member's party frame and choose **Kick**. On a touch screen, tap the frame. |
 | Pass the lead | Leave the party. The next member becomes the leader. |
+| Set the difficulty and raid size | **Right-click** your own portrait. See [Choosing the difficulty](#/player-guide/dungeons/choosing-the-difficulty). |
 
 A kicked player is told they were removed, and the rest of the party is told who was kicked.
 

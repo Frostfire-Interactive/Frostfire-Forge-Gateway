@@ -1,6 +1,7 @@
 import query, { transaction, type TransactionStatement } from "../controllers/sqldatabase";
 import { verify, randomBytes, verifyGuestPassword } from "../modules/hash";
 import log from "../modules/logger";
+import { manaColumn } from "./manacolumn";
 
 export const TOKEN_LIFETIME_MS = (Number(process.env.TOKEN_LIFETIME_HOURS) || 24 * 7) * 60 * 60 * 1000;
 
@@ -48,7 +49,7 @@ interface NewGuest {
   geo: string | null;
 }
 
-function newGuestStatements(guests: NewGuest[], classId: number | null): TransactionStatement[] {
+function newGuestStatements(guests: NewGuest[], classId: number | null, mana: string): TransactionStatement[] {
   const multiInsert = (sql: string, perRow: (g: NewGuest) => any[]): TransactionStatement => {
     const group = `(${perRow(guests[0]).map(() => "?").join(", ")})`;
     return { sql: `${sql} VALUES ${guests.map(() => group).join(", ")}`, values: guests.flatMap(perRow) };
@@ -58,11 +59,11 @@ function newGuestStatements(guests: NewGuest[], classId: number | null): Transac
       "INSERT INTO accounts (email, username, token, token_expires, password_hash, ip_address, geo_location, map, position, guest_mode, class_id)",
       (g) => [g.email, g.username, g.token, g.tokenExpires, g.password_hash, g.ip, g.geo, "", "0,0", 1, classId]
     ),
-    ...firstCharacterStatements(guests.map((g) => g.username), classId),
+    ...firstCharacterStatements(guests.map((g) => g.username), classId, mana),
   ];
 }
 
-export function firstCharacterStatements(names: string[], classId: number | null): TransactionStatement[] {
+export function firstCharacterStatements(names: string[], classId: number | null, mana: string = "mana"): TransactionStatement[] {
   const marks = names.map(() => "?").join(", ");
   // A row for each of the new characters, found by name.
   const forEach = (table: string, columns: string, values: any[]): TransactionStatement => ({
@@ -80,7 +81,7 @@ export function firstCharacterStatements(names: string[], classId: number | null
       values: names,
       mustChange: true,
     },
-    forEach("stats", "health, max_health, stamina, max_stamina, xp, max_xp, level, stat_critical_damage, stat_critical_chance", [100, 100, 100, 100, 0, 100, 1, 10, 10]),
+    forEach("stats", `health, max_health, ${mana}, max_${mana}, xp, max_xp, level, stat_critical_damage, stat_critical_chance`, [100, 100, 100, 100, 0, 100, 1, 10, 10]),
     forEach("clientconfig", "fps, music_volume, effects_volume, ambience_volume, weather_volume, muted", [60, 50, 30, 50, 60, 0]),
     // (Nothing for the quest log: see register, below.)
     forEach("currency", "copper, silver, gold", [0, 0, 0]),
@@ -141,7 +142,7 @@ const player = {
 
     const expires = Date.now() + TOKEN_LIFETIME_MS;
     await transaction(
-      newGuestStatements(rows.map((r) => ({ username: r.username, email: r.email, password_hash: "guest:benchmark", token: r.token, tokenExpires: expires, ip: ip ?? null, geo: geo ?? null })), 0)
+      newGuestStatements(rows.map((r) => ({ username: r.username, email: r.email, password_hash: "guest:benchmark", token: r.token, tokenExpires: expires, ip: ip ?? null, geo: geo ?? null })), 0, await manaColumn())
     );
 
     return rows.map((r) => r.token);
@@ -176,7 +177,7 @@ const player = {
     // A guest has one character, made with the account (newGuestStatements), without a class: it picks one on the character page.
     if (guest) {
       try {
-        await transaction(newGuestStatements([{ username, email, password_hash, token: null, tokenExpires: null, ip: req.ip ?? null, geo: req.headers?.["cf-ipcountry"] ?? null }], null));
+        await transaction(newGuestStatements([{ username, email, password_hash, token: null, tokenExpires: null, ip: req.ip ?? null, geo: req.headers?.["cf-ipcountry"] ?? null }], null, await manaColumn()));
       } catch (err: any) {
         log.error(err);
         return { error: "An unexpected error occurred" };

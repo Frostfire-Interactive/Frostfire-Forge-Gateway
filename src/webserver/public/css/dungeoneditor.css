@@ -1,4 +1,4 @@
-/* The Dungeon Tool's own lines; everything else is tools.css. */
+/* The Instance Editor's own lines; everything else is tools.css. */
 .dg-sizes .tl-checks { grid-template-columns: repeat(2, max-content); gap: 0 var(--s-5); }
 
 /* The portal colour: a swatch that opens the system's picker, its code, and the way back to the type's colour. */
@@ -18,3 +18,42 @@
 .pe-colour-swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
 .pe-colour-code { flex: 1; min-width: 0; font-family: var(--font-mono); font-size: var(--t-sm); }
 .pe-colour .tl-btn[hidden] { display: none; }
+
+/* The Live battles tab: the whole battleground, and beside it the score and who does what. */
+.tl-page-fill .tl-page-inner:has(.lb) { display: flex; flex-direction: column; align-items: stretch; max-width: none; }
+.tl-page-fill:has(.lb) { padding: 0; }
+.tl-work-main:has(> .lb) { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.lb { display: grid; flex: 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 440px; min-height: 0; }
+.lb-map { position: relative; min-width: 0; min-height: 0; overflow: hidden; background: var(--nav-bg); }
+.lb-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
+.lb-map-tools { position: absolute; top: var(--s-3); right: var(--s-3); display: grid; gap: 2px; padding: 2px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface); }
+.lb-tip { position: absolute; top: 0; left: 0; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: var(--r-md); background: var(--surface-raised); box-shadow: var(--shadow); color: var(--text-muted); font-size: var(--t-sm); line-height: 1.45; white-space: nowrap; pointer-events: none; }
+.lb-tip > :first-child { color: var(--text-strong); font-weight: 600; }
+.lb-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--border); }
+.lb-score { display: grid; flex-shrink: 0; gap: var(--s-3); padding: var(--s-4); border-bottom: 1px solid var(--border); }
+.lb-time { display: flex; align-items: baseline; justify-content: space-between; color: var(--text-muted); }
+.lb-time strong { color: var(--text-strong); font: 600 var(--t-xl)/1.1 var(--font-display); font-variant-numeric: tabular-nums; }
+.lb-team { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px var(--s-3); align-items: center; }
+.lb-team-name { display: flex; align-items: center; gap: var(--s-2); color: var(--text); font-weight: 600; }
+.lb-left { font-variant-numeric: tabular-nums; }
+.lb-bar { grid-column: 1 / -1; height: 6px; border-radius: var(--r-pill); background: var(--slate-800); overflow: hidden; }
+.lb-bar > span { display: block; height: 100%; border-radius: inherit; }
+.lb-dot { flex-shrink: 0; width: 9px; height: 9px; border-radius: 50%; background: var(--slate-500); }
+.lb-faint { color: var(--text-muted); font-weight: 400; font-size: var(--t-sm); }
+.lb-go { flex-shrink: 0; padding: var(--s-3) var(--s-4) 0; }
+.lb-picks { flex-shrink: 0; padding: var(--s-3) var(--s-4); }
+.lb-body { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.lb-table { table-layout: fixed; }
+.lb-table th:first-child { width: 164px; }
+.lb-table :is(th, td).tl-num { padding: 0; }
+.lb-table td.tl-num { padding: 0 6px; }
+.lb-table .tl-sort { gap: 2px; padding: 8px 6px; }
+.lb-table th:first-child .tl-sort { padding-left: var(--s-4); }
+.lb-table th:is(:nth-child(5), :nth-child(6)) { width: 66px; }
+.lb-table td { height: 42px; padding: 0 6px; }
+.lb-table td:first-child { padding-left: var(--s-4); }
+.lb-table td:first-child > .lb-dot { display: inline-block; margin-right: 9px; vertical-align: middle; }
+.lb-table tr.is-out td { opacity: 0.45; }
+.lb-who { display: inline-grid; max-width: 118px; line-height: 1.25; vertical-align: middle; }
+.lb-who > * { overflow: hidden; text-overflow: ellipsis; }
+.lb-line { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px var(--s-4); border-bottom: 1px solid var(--border-soft); }

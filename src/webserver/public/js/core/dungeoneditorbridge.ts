@@ -6,10 +6,33 @@ import { DEFAULT_NAME_MAX, entranceHint, entranceProblem, mapProblem, nameMaxOf,
 import type { ToolHost, ToolPart } from "./dungeontoolparts.js";
 import { ToolPartBase } from "./toolpart.js";
 
-// The Dungeons tab of the Dungeon Tool (dungeontoolbridge.ts): every dungeon and raid, listed, made and edited.
+// The Dungeons tab of the Instance Editor (dungeontoolbridge.ts): every dungeon and raid, listed, made and edited.
 
 type SizeKey = "5" | "10" | "20";
 interface Multiplier { health: number | null; damage: number | null }
+
+type HardMode = "heroic" | "mythic";
+/** A harder mode, as the server's dungeons/modes.ts ModeRules. */
+interface ModeRules {
+  enabled: boolean; minLevel: number | null; level: number | null;
+  health: number | null; damage: number | null; spells: number | null; bossHealth: number | null; bossDamage: number | null; bossSpells: number | null; mechanics: number | null; cooldowns: number | null; bossMoney: number | null; gearReset: string;
+}
+const HARD_MODES: Array<{ mode: HardMode; label: string }> = [
+  { mode: "heroic", label: "Heroic" }, { mode: "mythic", label: "Mythic" },
+];
+const FALLBACK_MODE: ModeRules = { enabled: false, minLevel: 1, level: null, health: 1.5, damage: 1.25, spells: 1.25, bossHealth: 1.5, bossDamage: 1.25, bossSpells: 1.25, mechanics: 1, cooldowns: 1, bossMoney: 1, gearReset: "none" };
+/** As the server's MODE_LIMITS. */
+const MODE_NUMBERS: Array<{ key: "health" | "damage" | "spells" | "bossHealth" | "bossDamage" | "bossSpells" | "mechanics" | "cooldowns" | "bossMoney"; label: string; min: number; max: number; hint: string }> = [
+  { key: "health", label: "Health", min: 0.1, max: 1000, hint: "Ordinary creatures' health, on top of the size's." },
+  { key: "bossHealth", label: "Boss health", min: 0.1, max: 1000, hint: "Bosses' health, on top of the size's." },
+  { key: "damage", label: "Weapon damage", min: 0.1, max: 100, hint: "What ordinary creatures' swings deal, on top of the size's." },
+  { key: "bossDamage", label: "Boss weapon damage", min: 0.1, max: 100, hint: "What bosses' swings deal, on top of the size's." },
+  { key: "spells", label: "Spell damage", min: 0.1, max: 100, hint: "What ordinary creatures' spells deal, on top of the size's. Spells already grow with the level." },
+  { key: "bossSpells", label: "Boss spell damage", min: 0.1, max: 100, hint: "What bosses' spells deal, on top of the size's. Spells already grow with the level." },
+  { key: "mechanics", label: "Mechanic damage", min: 0.1, max: 10, hint: "The share of health their marked attacks take." },
+  { key: "cooldowns", label: "Ability cooldowns", min: 0.1, max: 10, hint: "Below 1, abilities come more often." },
+  { key: "bossMoney", label: "Boss money", min: 0, max: 1000, hint: "The money bosses give." },
+];
 
 interface Dungeon {
   id: number | null;
@@ -25,6 +48,7 @@ interface Dungeon {
   portalColor: string | null;
   /** The entrance portal it leads from, as portalKey writes it, or "" for none. Kept here only: saved as `portal`. */
   portal?: string;
+  modes: Record<HardMode, ModeRules>;
 }
 
 /** A dungeon portal on a map (made on the Portals tab), and the dungeon it leads into (null: none). */
@@ -49,7 +73,7 @@ const typeWord = (type: string): string => (type === "raid" ? "Raid" : "Dungeon"
 export class DungeonPart extends ToolPartBase<EditorShell> implements ToolPart {
   readonly kind = "dungeons";
   protected readonly listPacket = "DUNGEON_EDITOR_LIST";
-  private data: { dungeons: Dungeon[]; maps: MapOption[]; portals: PortalRef[]; defaults: Record<SizeKey, Multiplier>; ready: boolean } = {
+  private data: { dungeons: Dungeon[]; maps: MapOption[]; portals: PortalRef[]; defaults: Record<SizeKey, Multiplier>; modeDefaults?: Record<HardMode, ModeRules>; ready: boolean } = {
     dungeons: [], maps: [], portals: [], defaults: clone(FALLBACK_DEFAULTS), ready: true,
   };
   /** The longest name the server takes. */
@@ -141,6 +165,8 @@ export class DungeonPart extends ToolPartBase<EditorShell> implements ToolPart {
     for (const key of SIZE_KEYS) d.multipliers[key] ??= { ...this.defaultsOf(key) };
     if (typeof d.portalColor !== "string" || !PORTAL_COLOR.test(d.portalColor)) d.portalColor = null;
     if (typeof d.portal !== "string") d.portal = this.portalOf(d.id);
+    if (!d.modes || typeof d.modes !== "object") d.modes = {} as Record<HardMode, ModeRules>;
+    for (const { mode } of HARD_MODES) d.modes[mode] ??= { ...(this.data.modeDefaults?.[mode] ?? FALLBACK_MODE) };
   }
 
   /** The portal that leads into the dungeon now, or "" for none. */
@@ -249,6 +275,18 @@ export class DungeonPart extends ToolPartBase<EditorShell> implements ToolPart {
       }
     }
 
+    for (const { mode } of HARD_MODES) {
+      const rules = d.modes[mode];
+      if (!rules.enabled) continue;
+      const whole = (value: unknown) => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 1000;
+      if (!whole(rules.minLevel)) errors[`modes.${mode}.minLevel`] = "This must be a whole number from 1 to 1000.";
+      if (rules.level && !whole(rules.level)) errors[`modes.${mode}.level`] = "This must be a whole number from 1 to 1000, or 0.";
+      for (const { key, min, max } of MODE_NUMBERS) {
+        const value = rules[key];
+        if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) errors[`modes.${mode}.${key}`] = `This must be a number from ${min} to ${max}.`;
+      }
+    }
+
     for (const [key, limit] of [["entranceX", map?.widthPx], ["entranceY", map?.heightPx]] as const) {
       const problem = entranceProblem(d[key], limit);
       if (problem) errors[key] = problem;
@@ -263,7 +301,7 @@ export class DungeonPart extends ToolPartBase<EditorShell> implements ToolPart {
     const d: Dungeon = {
       id: null, name: "New dungeon", map: "", type: "dungeon", sizes: [5],
       multipliers: { "5": this.defaultsOf("5"), "10": this.defaultsOf("10"), "20": this.defaultsOf("20") },
-      entranceX: 0, entranceY: 0, enabled: true, portalColor: null, portal: "",
+      entranceX: 0, entranceY: 0, enabled: true, portalColor: null, portal: "", modes: {} as Record<HardMode, ModeRules>,
     };
     return d;
   }
@@ -310,6 +348,12 @@ export class DungeonPart extends ToolPartBase<EditorShell> implements ToolPart {
     for (const size of d.sizes) {
       const m = d.multipliers[String(size) as SizeKey];
       lines.push(`At ${size} players: creatures have ${m?.health ?? "?"}× health and deal ${m?.damage ?? "?"}× damage.`);
+    }
+    for (const { mode, label } of HARD_MODES) {
+      const m = d.modes[mode];
+      if (!m.enabled) continue;
+      lines.push(`${label} is for level ${m.minLevel ?? "?"} and up.${m.level ? ` Its creatures are level ${m.level}.` : ""}`);
+      if (m.gearReset !== "none") lines.push(`Each ${label} boss gives a character gear once a ${m.gearReset === "weekly" ? "week" : "day"}.`);
     }
     lines.push(d.portalColor
       ? `Its portals glow ${d.portalColor}.`
@@ -442,6 +486,8 @@ export class DungeonPart extends ToolPartBase<EditorShell> implements ToolPart {
       }, `multipliers.${key}.damage`, target));
     }
 
+    for (const { mode, label } of HARD_MODES) this.modeSection(main, d.modes[mode], mode, label);
+
     const entrance = this.section(main, "Entrance", "The portal players go in through, and where they arrive on the map");
     entrance.appendChild(this.field({
       key: "portal", label: "Entrance portal", type: "select", wide: true, asText: true, options: () => this.portalOptions(),
@@ -465,6 +511,22 @@ export class DungeonPart extends ToolPartBase<EditorShell> implements ToolPart {
     this.summaryEl = el("div", "tl-summary");
     body.append(head, this.summaryEl);
     this.paintLive();
+  }
+
+  /** One harder mode: a switch, and what it changes while it is on. */
+  private modeSection(main: HTMLElement, rules: ModeRules, mode: HardMode, label: string): void {
+    const grid = this.section(main, label, `A harder version of the dungeon, chosen at its portal. What ${label} bosses drop and which abilities they add is set on each creature.`);
+    const add = (field: Field) => grid.appendChild(this.field(field, `modes.${mode}.${field.key}`, rules));
+    add({ key: "enabled", label: `${label} is open`, type: "switch", wide: true, rerender: true });
+    if (!rules.enabled) return;
+    add({ key: "minLevel", label: "Player level", type: "number", min: 1, step: 1, hint: "The level a player needs to go in." });
+    add({ key: "level", label: "Creature level", type: "number", min: 0, step: 1, hint: "The level of every creature in it. 0 keeps their own." });
+    add({
+      key: "gearReset", label: "Gear from each boss", type: "segmented",
+      options: () => [{ value: "none", label: "No limit" }, { value: "daily", label: "Once a day" }, { value: "weekly", label: "Once a week" }],
+      hint: "When it resets is in Game Settings, under Dungeons.",
+    });
+    for (const one of MODE_NUMBERS) add({ ...one, type: "number", step: 0.05, unit: "×" });
   }
 
   /** The portal's colour: the type's own until one is picked, and a button back to it. */
@@ -596,6 +658,7 @@ export class DungeonPart extends ToolPartBase<EditorShell> implements ToolPart {
       id: this.originalId, name: String(d.name ?? "").trim(), map: d.map, type: d.type, sizes: d.sizes.slice(),
       multipliers: Object.fromEntries(SIZE_KEYS.map((k) => [k, { health: d.multipliers[k].health, damage: d.multipliers[k].damage }])),
       entranceX: d.entranceX, entranceY: d.entranceY, enabled: d.enabled, portalColor: d.portalColor,
+      modes: Object.fromEntries(HARD_MODES.map(({ mode }) => [mode, { ...d.modes[mode], level: d.modes[mode].level || null }])),
     };
     // the portal links are sent only when the pick changed, so a save leaves links made elsewhere alone
     if ((d.portal ?? "") !== this.portalOf(this.originalId)) {

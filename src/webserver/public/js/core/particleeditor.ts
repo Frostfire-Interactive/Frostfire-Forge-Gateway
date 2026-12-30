@@ -2,6 +2,7 @@ import { sendRequest } from "./socket.js";
 import { config } from "../web/global.js";
 import { FADE_IN } from "./particlelife.js";
 import type { Directions } from "./facing.js";
+import type { ParticleShape } from "./particleshape.js";
 
 interface Particle {
   name: string;
@@ -34,8 +35,19 @@ interface Particle {
   image?: string | null;
   /** how it is drawn over what is behind it: "light" adds its light, "normal" lays its colour over it */
   blend?: "light" | "normal";
-  /** what it is drawn as without an image: a soft round dot, a glint with four points, or a whole ring */
-  shape?: "round" | "star" | "ring";
+  /** what it is drawn as without an image (particleshape.ts) */
+  shape?: ParticleShape;
+  /** how it sets off, slows and tumbles, how much they differ in size, and how hot a shape's middle is (particlemotion.ts) */
+  burst?: number;
+  drag?: number;
+  spin?: number;
+  vary?: number;
+  core?: number;
+  /** how it follows the way of a hit, goes around its ring, winds behind a spell, and how long it waits (ms) */
+  aim?: number;
+  orbit?: number;
+  weave?: number;
+  delay?: number;
   /** How far it floats up and down from its place (px), and the seconds one float up and down takes. */
   hover?: number;
   hover_time?: number;

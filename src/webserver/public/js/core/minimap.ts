@@ -2,7 +2,7 @@ import Cache from "./cache.js";
 import { cachedPlayerId } from "./socket.js";
 import { serverTime } from "./ui.js";
 import { getCorpseMarkerTarget, getCorpseWarpTarget } from "./death.js";
-import { drawQuestSpot, questMarks, questSpotsHere } from "./questmarkers.js";
+import { drawQuestSpot, groupSpotOn, questMarks, questSpotsHere } from "./questmarkers.js";
 import { getCachedImage } from "./images.js";
 import { getSkeletonSpriteUrl } from "./skeletons.js";
 import { renderMinimapMap } from "./glmap/index.js";
@@ -13,6 +13,7 @@ import { markerAt, markerPinColor, markersOfKind } from "./mapmarkers.js";
 import { zoneOrTitle, zonesList } from "./zonelogic.js";
 import { fittedSize } from "./fittext.js";
 import { inPartyOf } from "./partytarget.js";
+import { againstUs, battleMates, battlePins, sideColor, sideOf } from "./battlestate.js";
 import { hasName } from "./names.js";
 import { heldToRim, minimapView } from "./minimapview.js";
 import { afterFrame } from "./drawnframe.js";
@@ -280,6 +281,9 @@ function renderMinimap() {
     if (player.isStealth && !currentPlayer.isAdmin) continue;
     // Corpses despawn for everyone else; ghosts stay visible.
     if (player.isDead) continue;
+    // Those of the other side of a battle are not given away.
+    const side = sideOf(player.username);
+    if (againstUs(player.username)) continue;
     // Ghosts pending teleport render only once their spawn confirm lands.
     if (player.isGhost && player.ghostTeleportPending) continue;
     const px = halfSize + (player.position.x - viewX) / minimapZoom;
@@ -294,12 +298,33 @@ function renderMinimap() {
         color = "#00ff88";
       } else if (hasName(currentPlayer.guild, player.username)) {
         color = "#00CC66";
+      } else if (side !== null) {
+        color = sideColor(side);
       }
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.arc(px, py, size, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  // The others of the player's side of a battle who are out of sight, and the battle's places, held to the rim.
+  const seen = new Set(playersArray.map((player: any) => String(player?.username ?? "").toLowerCase()));
+  for (const mate of battleMates()) {
+    if (mate.dead || seen.has(mate.name.toLowerCase())) continue;
+    const mx = (mate.x - viewX) / minimapZoom, my = (mate.y - viewY) / minimapZoom;
+    if (Math.hypot(mx, my) > radius - 2) continue;
+    ctx.fillStyle = sideColor(mate.side);
+    ctx.beginPath();
+    ctx.arc(halfSize + mx, halfSize + my, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const pin of battlePins()) {
+    const size = pin.big ? PIN_RADIUS * 1.3 : PIN_RADIUS, lift = pinLift(size), dx = (pin.place.x - viewX) / minimapZoom, dy = (pin.place.y - viewY) / minimapZoom - lift;
+    // One that is fought over is always shown, the others where they are in view.
+    if (pin.leftMs === null && Math.hypot(dx, dy) > radius - size - 3) continue;
+    const at = heldToRim(dx, dy, radius - size - 3);
+    drawMapPin(ctx, halfSize + at.dx, halfSize + at.dy + lift, pin.color, size);
   }
 
   const markedMap = (window as any).mapData?.name;
@@ -378,6 +403,13 @@ function renderMinimap() {
     const dist = Math.hypot(dx, dy);
     if (dist <= questRim || dist === 0) continue;
     drawQuestSpot(ctx, mark, halfSize + (dx / dist) * questRim, halfSize + (dy / dist) * questRim, QUEST_ICON);
+  }
+
+  // Where the group is going (finder.ts): a pin on the entrance, held to the rim when it is farther.
+  const goal = groupSpotOn((window as any).mapData, { x: playerX, y: playerY });
+  if (goal) {
+    const lift = pinLift(PIN_RADIUS), at = heldToRim((goal.x - viewX) / minimapZoom, (goal.y - viewY) / minimapZoom - lift, radius - PIN_RADIUS - 3);
+    drawMapPin(ctx, halfSize + at.dx, halfSize + at.dy + lift, markerPinColor("group"));
   }
 
   // Current player marker: in the middle, or off it where the map ends

@@ -1,5 +1,7 @@
 import { drawEyes, eyesIn, type Eyes } from "./bodyeyes.js";
 import { drawSmoke } from "./bodysmoke.js";
+import { artOf, pixelsOf, type Art } from "./pictureart.js";
+import { isTouchScreen } from "./touchscreen.js";
 import { glowsUnder, queueGlow } from "./glowqueue.js";
 import { placeOn, sizeOf, unscaleBody } from "./playersize.js";
 
@@ -8,8 +10,8 @@ import { placeOn, sizeOf, unscaleBody } from "./playersize.js";
 
 export interface Body { color: string; strength: number; transparency: number; edge?: string; edge_strength?: number; flames?: string; flames_light?: string; flames_light2?: string; flames_strength?: number; eyes?: string; eyes_strength?: number }
 type Rgb = readonly [number, number, number];
-/** A body as it is drawn: the colors, and the amounts from 0 to 1. */
-export interface ShownBody { color: Rgb; tint: number; clear: number; edge: Rgb; rim: number; flames: Rgb; light: Rgb; light2: Rgb; fire: number; eyes: Rgb; burn: number }
+/** A body as it is drawn: the colors, and the amounts from 0 to 1. `bright`: how much brighter than usual it is, in its own colors. */
+export interface ShownBody { color: Rgb; tint: number; clear: number; edge: Rgb; rim: number; flames: Rgb; light: Rgb; light2: Rgb; fire: number; eyes: Rgb; burn: number; bright?: number }
 
 /** ms from one look to the next. */
 const CHANGE_MS = 350;
@@ -31,7 +33,8 @@ export function bodyOf(effects: unknown, now: number = Date.now()): Body | null 
 }
 
 interface Change { to: string; from: ShownBody; at: number; shown: ShownBody }
-const PLAIN: ShownBody = { color: [0, 0, 0], tint: 0, clear: 0, edge: [0, 0, 0], rim: 0, flames: [0, 0, 0], light: [0, 0, 0], light2: [0, 0, 0], fire: 0, eyes: [0, 0, 0], burn: 0 };
+/** A body that nothing changes. */
+export const PLAIN: ShownBody = { color: [0, 0, 0], tint: 0, clear: 0, edge: [0, 0, 0], rim: 0, flames: [0, 0, 0], light: [0, 0, 0], light2: [0, 0, 0], fire: 0, eyes: [0, 0, 0], burn: 0 };
 const changes = new WeakMap<object, Change>();
 
 function rgb(hex: string | undefined, otherwise: Rgb): Rgb {
@@ -73,8 +76,8 @@ export function bodyNow(host: object, body: Body | null, now: number = performan
   return change.shown;
 }
 
-/** `head`: it is the picture of the head, with the eyes in it. */
-export interface BodyPart { image: CanvasImageSource; x: number; y: number; width: number; height: number; head?: boolean }
+/** `head`: it is the picture of the head, with the eyes in it. `source`: the same picture where its pixels are read from, when `image` is on the graphics card. */
+export interface BodyPart { image: CanvasImageSource; x: number; y: number; width: number; height: number; head?: boolean; source?: CanvasImageSource }
 
 /** How far the edge reaches, in px of the parts. */
 const EDGE = 4;
@@ -84,7 +87,7 @@ const css = (color: Rgb): string => `rgb(${color.map(Math.round).join(", ")})`;
  *  and for all who look alike. Those longest unused go first. */
 interface Made { figure: HTMLCanvasElement; rim: HTMLCanvasElement | null; art: Art; eyes?: Eyes | null }
 const kept = new Map<string, Made>();
-const KEPT = 240;
+const KEPT = isTouchScreen() ? 240 : 600;
 let images = 0;
 const names = new WeakMap<object, number>();
 function nameOf(image: CanvasImageSource): number {
@@ -96,48 +99,28 @@ function nameOf(image: CanvasImageSource): number {
 const stepped = (share: number): number => Math.ceil(share * 12) / 12;
 let spare: HTMLCanvasElement | null = null;
 
-/** Where the drawn pixels of a picture are, in px of it. */
-interface Art { left: number; right: number; top: number; feet: number }
-const arts = new WeakMap<object, Art | null>();
-let reader: CanvasRenderingContext2D | null = null;
-
-function artOf(image: CanvasImageSource, width: number, height: number): Art | null {
-  let art = arts.get(image);
-  if (art !== undefined) return art;
-  reader ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-  reader.canvas.width = width;
-  reader.canvas.height = height;
-  reader.drawImage(image, 0, 0, width, height);
-  const { data } = reader.getImageData(0, 0, width, height);
-  art = null;
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3]! > 100) {
-    if (!art) art = { left: x, right: x + 1, top: y, feet: y + 1 };
-    else Object.assign(art, { left: Math.min(art.left, x), right: Math.max(art.right, x + 1), feet: y + 1 });
-  }
-  arts.set(image, art);
-  return art;
-}
-
 /** The eyes in the picture of all its parts: those in the head that nothing over it covers. */
-function eyesOfAll(parts: BodyPart[], left: number, top: number, width: number, height: number): Eyes | null {
-  const head = parts.findIndex((p) => p.head);
-  if (head < 0) return null;
-  reader ??= document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
-  const read = (some: BodyPart[]): Uint8ClampedArray => {
-    reader!.canvas.width = width;
-    reader!.canvas.height = height;
-    for (const p of some) reader!.drawImage(p.image, p.x - left, p.y - top, p.width, p.height);
-    return reader!.getImageData(0, 0, width, height).data;
-  };
-  const over = parts.slice(head + 1);
-  return eyesIn(read([parts[head]!]), width, height, over.length ? read(over) : null);
+export function eyesOfAll(parts: BodyPart[], left: number, top: number, read = pixelsOf): Eyes | null {
+  const at = parts.findIndex((p) => p.head), head = parts[at];
+  if (!head) return null;
+  const size = (p: BodyPart) => [Math.max(1, Math.round(p.width)), Math.max(1, Math.round(p.height))] as const;
+  const [width, height] = size(head), over = parts.length > at + 1 ? new Uint8ClampedArray(width * height * 4) : null;
+  for (const p of over ? parts.slice(at + 1) : []) {
+    const [w, h] = size(p), data = read(p.source ?? p.image, w, h), dx = Math.round(p.x - head.x), dy = Math.round(p.y - head.y);
+    for (let y = Math.max(0, dy); y < Math.min(height, dy + h); y++) for (let x = Math.max(0, dx); x < Math.min(width, dx + w); x++) {
+      const i = (y * width + x) * 4 + 3;
+      over![i] = Math.max(over![i]!, data[((y - dy) * w + x - dx) * 4 + 3]!);
+    }
+  }
+  const eyes = eyesIn(read(head.source ?? head.image, width, height), width, height, over), x = Math.round(head.x - left), y = Math.round(head.y - top);
+  return eyes && { pixels: eyes.pixels.map(([ex, ey, light]) => [ex + x, ey + y, light]), middles: eyes.middles.map(([ex, ey]) => [ex + x, ey + y]) };
 }
 
 /** Where the character is in the picture of all its parts. */
 function artOfAll(parts: BodyPart[], left: number, top: number): Art {
   const all: Art = { left: Infinity, right: -Infinity, top: Infinity, feet: -Infinity };
   for (const p of parts) {
-    const art = artOf(p.image, Math.max(1, Math.round(p.width)), Math.max(1, Math.round(p.height)));
+    const art = artOf(p.source ?? p.image, Math.max(1, Math.round(p.width)), Math.max(1, Math.round(p.height)));
     if (!art) continue;
     all.left = Math.min(all.left, p.x - left + art.left);
     all.right = Math.max(all.right, p.x - left + art.right);
@@ -227,6 +210,18 @@ function make(parts: BodyPart[], body: ShownBody, left: number, top: number, wid
   return { figure, rim, art };
 }
 
+/** What may still be painted in this frame of the world (ms); without end outside of it. */
+let time = Infinity;
+let always: object | null = null;
+/** The picture each character was drawn with last, and where its corner was. */
+const last = new WeakMap<object, { made: Made; left: number; top: number; width: number; height: number }>();
+const FRAME_MS = 2.5;
+
+/** Between these two the world is drawn, and only so much of a frame goes into new pictures: a crowd that comes into view, or
+ *  gets its look all at once, takes them over a few frames, and until then each keeps the one it has. Not `own`, the player's. */
+export function beginBodies(own: object | null): void { time = FRAME_MS; always = own; }
+export function endBodies(): void { time = Infinity; }
+
 /**
  * Draws the parts of `host` as one picture, so what is behind shows through all of it alike, and not each part through the
  * others. Their places are px of the parts; `scale` and (x, y) put them on the canvas. `still`: a second picture of them, which
@@ -234,15 +229,28 @@ function make(parts: BodyPart[], body: ShownBody, left: number, top: number, wid
  */
 export function drawBody(context: CanvasRenderingContext2D, host: object, parts: BodyPart[], body: ShownBody, x = 0, y = 0, scale = 1, still = false): void {
   if (parts.length === 0) return;
-  const left = Math.floor(Math.min(...parts.map((p) => p.x))) - EDGE, top = Math.floor(Math.min(...parts.map((p) => p.y))) - EDGE;
-  const width = Math.ceil(Math.max(...parts.map((p) => p.x + p.width))) - left + EDGE, height = Math.ceil(Math.max(...parts.map((p) => p.y + p.height))) - top + EDGE;
+  let left = Math.floor(Math.min(...parts.map((p) => p.x))) - EDGE, top = Math.floor(Math.min(...parts.map((p) => p.y))) - EDGE;
+  let width = Math.ceil(Math.max(...parts.map((p) => p.x + p.width))) - left + EDGE, height = Math.ceil(Math.max(...parts.map((p) => p.y + p.height))) - top + EDGE;
   const shown = { ...body, tint: stepped(body.tint), fire: stepped(body.fire) };
   const key = `${width}|${height}|${shown.tint}|${body.color.map(Math.round)}|${body.rim > 0}|${body.edge.map(Math.round)}|${shown.fire}|${parts.map((p) => `${nameOf(p.image)},${p.x - left},${p.y - top}`).join()}`;
   let made = kept.get(key);
-  if (made) kept.delete(key);
-  else made = make(parts, shown, left, top, width, height);
-  kept.set(key, made);
-  if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+  const before = last.get(host);
+  const plainly = () => { for (const p of parts) context.drawImage(p.image, x + Math.round(p.x * scale), y + Math.round(p.y * scale), Math.round(p.width * scale), Math.round(p.height * scale)); };
+  if (!made && time <= 0 && host !== always) {
+    if (!before) return plainly();
+    ({ made, left, top, width, height } = before);
+  } else {
+    if (made) kept.delete(key);
+    else {
+      const began = performance.now();
+      made = make(parts, shown, left, top, width, height);
+      if (body.burn > 0) made.eyes = eyesOfAll(parts, left, top);
+      time -= performance.now() - began;
+    }
+    kept.set(key, made);
+    if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+    last.set(host, { made, left, top, width, height });
+  }
   const alpha = context.globalAlpha, crisp = context.imageSmoothingEnabled;
   const now = performance.now();
   const at = [x + Math.round(left * scale), y + Math.round(top * scale), Math.round(width * scale), Math.round(height * scale)] as const;
@@ -266,7 +274,18 @@ export function drawBody(context: CanvasRenderingContext2D, host: object, parts:
   if (size > 0) smoke(false);
   context.imageSmoothingEnabled = crisp;
   context.globalAlpha = alpha * (1 - body.clear);
-  context.drawImage(made.figure, ...at);
+  // (one that only has light on it is drawn as ever: at another size its pixels would shift as the light comes)
+  if (body.tint > 0 || body.clear > 0 || body.fire > 0) context.drawImage(made.figure, ...at);
+  else plainly();
+  if (body.bright) {
+    const { globalCompositeOperation, shadowColor } = context;
+    context.globalCompositeOperation = "lighter";
+    context.shadowColor = "transparent";
+    context.globalAlpha = alpha * (1 - body.clear) * body.bright;
+    context.drawImage(made.figure, ...at);
+    context.globalCompositeOperation = globalCompositeOperation;
+    context.shadowColor = shadowColor;
+  }
   context.imageSmoothingEnabled = true;
   if (made.rim) {
     context.globalAlpha = alpha * body.rim;
@@ -275,9 +294,9 @@ export function drawBody(context: CanvasRenderingContext2D, host: object, parts:
   }
   if (size > 0) smoke(true);
   if (body.burn > 0) {
-    if (made.eyes === undefined) made.eyes = eyesOfAll(parts, left, top, width, height);
+    if (made.eyes === undefined) made.eyes = eyesOfAll(parts, left, top);
     context.globalAlpha = alpha * body.burn;
-    if (made.eyes) drawEyes(context, host, made.eyes, body.eyes, now, width, height, at);
+    if (made.eyes) drawEyes(context, made.eyes, body.eyes, now, width, height, at);
   }
   glowsUnder(false);
   context.imageSmoothingEnabled = crisp;

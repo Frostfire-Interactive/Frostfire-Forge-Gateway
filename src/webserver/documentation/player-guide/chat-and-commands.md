@@ -106,7 +106,7 @@ The players you ignore are listed under **Ignored** in your friends list (press 
 
 ## Reporting a player
 
-To tell the admins about a player, **right-click** them and choose **Report Player**. Pick a reason, add what happened if you like, and press **Send**. You can also type `/report`, their name and the reason.
+To tell the admins about a player, **right-click** them and choose **Report Player**. Pick a reason, add what happened if you like, and press **Send Report**. You can also type `/report`, their name and the reason.
 
 The admins see what that player said to you or near you just before. The player is not told that you reported them.
 

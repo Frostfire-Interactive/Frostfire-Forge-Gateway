@@ -1,4 +1,7 @@
+import { artIn, noteArt } from "./pictureart.js";
 
+/** The longest a sheet is cut at a time (ms). */
+const CUTTING_MS = 2;
 
 export async function extractFramesFromSpriteSheet(
   image: HTMLImageElement,
@@ -6,7 +9,8 @@ export async function extractFramesFromSpriteSheet(
 ): Promise<Map<number, HTMLImageElement>> {
   const frames = new Map<number, HTMLImageElement>();
   const canvas = document.createElement('canvas');
-  const ctx = canvas.getContext('2d');
+  // (kept in memory, not on the graphics card, which would have to be waited for at every frame)
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
 
   if (!ctx) {
     return frames;
@@ -17,8 +21,14 @@ export async function extractFramesFromSpriteSheet(
 
   const totalFrames = template.columns * template.rows;
   const loadPromises: Promise<void>[] = [];
+  let since = performance.now();
 
   for (let i = 0; i < totalFrames; i++) {
+    // (a sheet is cut in small pieces of time: many come at once when a crowd comes into view)
+    if (performance.now() - since > CUTTING_MS) {
+      await new Promise((resolve) => setTimeout(resolve));
+      since = performance.now();
+    }
     const col = i % template.columns;
     const row = Math.floor(i / template.columns);
 
@@ -36,6 +46,7 @@ export async function extractFramesFromSpriteSheet(
     );
 
     const frameImage = new Image();
+    noteArt(frameImage, artIn(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height));
 
     // toBlob, not toDataURL: the same PNG, encoded off the main thread. toDataURL encoded every frame of every sheet
     // right here, and the sheets of everyone in view load as the world is entered: the world stalled for seconds after
@@ -46,8 +57,12 @@ export async function extractFramesFromSpriteSheet(
         reject(new Error(`Failed to load extracted frame ${i}`));
       };
       canvas.toBlob((blob) => {
-        if (blob) frameImage.src = URL.createObjectURL(blob);
-        else reject(new Error(`Failed to load extracted frame ${i}`));
+        if (!blob) return reject(new Error(`Failed to load extracted frame ${i}`));
+        // (an object URL is asked of the browser's main process, and the page stands still until it answers)
+        const reader = new FileReader();
+        reader.onload = () => { frameImage.src = String(reader.result); };
+        reader.onerror = () => reject(new Error(`Failed to load extracted frame ${i}`));
+        reader.readAsDataURL(blob);
       }, 'image/png');
     });
 

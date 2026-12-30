@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { ToolPartBase, type PartShell } from "../webserver/public/js/core/toolpart";
 import type { ToolHost } from "../webserver/public/js/core/dungeontoolparts";
 
-// The request, refusal and problem handling the three tabs of the Dungeon Tool share (toolpart.ts), on a shell that
+// The request, refusal and problem handling the three tabs of the Instance Editor share (toolpart.ts), on a shell that
 // writes down what it is asked to do.
 
 type Call = [string, ...unknown[]];

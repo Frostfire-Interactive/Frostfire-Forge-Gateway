@@ -541,7 +541,7 @@ class SpellEditorBridge {
 
     const casting = this.section(main, "Casting", "What it costs and what it does on hit");
     casting.appendChild(this.number("damage", "Damage", "Base damage on hit, raised by the caster's level and damage stat. A negative number heals instead. 0 is fine for a spell that only has effects."));
-    casting.appendChild(this.number("mana", "Mana cost", "Percent of the caster's base stamina: the stamina their level gives, not counting gear.", "%"));
+    casting.appendChild(this.number("mana", "Mana cost", "Percent of the caster's base mana: the mana their level gives, not counting gear.", "%"));
     casting.appendChild(this.number("range", "Range", "Longest distance to the target. 0 falls back to 100.", "pixels"));
     casting.appendChild(this.number("cast_time", "Cast time", "How long the cast bar takes. 0 is instant. Fractions work: 1.5.", "seconds"));
     casting.appendChild(this.number("cooldown", "Cooldown", "Whole seconds before it can be cast again.", "seconds"));
@@ -629,7 +629,7 @@ class SpellEditorBridge {
     if (damage > 0 && against !== 100) lines.push(`Against other players it deals ${against}% of its damage.`);
     lines.push(
       `${castTime > 0 ? `Takes ${seconds(castTime)} to cast` : "Instant"}, with a cooldown of ${seconds(toNumber(d.cooldown) || 0)}. ` +
-        `Costs ${toNumber(d.mana) || 0}% of base stamina, and ${d.can_move ? "can be cast while moving" : "the caster must stand still"}.`
+        `Costs ${toNumber(d.mana) || 0}% of base mana, and ${d.can_move ? "can be cast while moving" : "the caster must stand still"}.`
     );
     if (radius > 0 && (toNumber(d.charge_distance) > 0 || d.teleport_behind)) {
       lines.push("Charge and teleport behind only happen on single-target spells: with an area radius they are ignored.");

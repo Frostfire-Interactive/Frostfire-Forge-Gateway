@@ -1,14 +1,14 @@
 import { sendRequest } from "./socket.js";
 import { packetKind, type ToolKind } from "./dungeontoolparts.js";
 
-// The Dungeon Tool (/de, /dungeoneditor, /poe, /portaleditor): one window with the tabs Dungeons, Portals and Summoning
-// stones. This is its game side: it opens the window, passes each part's requests to the server and its answers back.
+// The Instance Editor (/de, /instanceeditor, /poe, /portaleditor): one window with the tabs Dungeons, Portals, Summoning
+// stones, Battlegrounds and Live battles. This is its game side: it opens the window, passes each part's requests to the server and its answers back.
 
 // The class editor's size: narrower than 1240 and the summary beside the form drops under it.
 const EDITOR_WIDTH = 1280;
 const EDITOR_HEIGHT = 820;
 /** The list each part asks for when the window opens. */
-const LISTS: Record<ToolKind, string> = { dungeons: "DUNGEON_EDITOR_LIST", portals: "PORTAL_EDITOR_LIST", stones: "SUMMON_STONE_EDITOR_LIST" };
+const LISTS: Record<ToolKind, string> = { dungeons: "DUNGEON_EDITOR_LIST", portals: "PORTAL_EDITOR_LIST", stones: "SUMMON_STONE_EDITOR_LIST", battlegrounds: "BATTLEGROUND_EDITOR_LIST", live: "LIVE_BATTLE_LIST" };
 
 class DungeonTool {
   public isActive = false;
@@ -37,7 +37,7 @@ class DungeonTool {
 
   private open(): void {
     this.isActive = true;
-    const url = window.location.origin + "/dungeon-editor";
+    const url = window.location.origin + "/instance-editor";
     const area = window.screen as Screen & { availLeft?: number; availTop?: number };
     const width = Math.min(EDITOR_WIDTH, area.availWidth - 40);
     const height = Math.min(EDITOR_HEIGHT, area.availHeight - 80);
@@ -98,6 +98,11 @@ class DungeonTool {
   /** A dungeon was changed in another editor. */
   onUpdated(data: any): void {
     this.toEditor({ type: "updated", tool: "dungeons", data: { by: data?.by ?? "someone" } });
+  }
+
+  /** The battle the Live battles tab shows, as it is now. */
+  onBattle(data: any): void {
+    this.toEditor({ type: "updated", tool: "live", data: { ...data, assetServer: (window as any).__assetServerUrl || "" } });
   }
 
   /** The player is on another map, or its portals or summoning stones changed: the lists of the map are asked for again. */

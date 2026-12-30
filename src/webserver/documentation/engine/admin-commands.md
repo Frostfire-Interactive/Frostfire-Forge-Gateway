@@ -53,7 +53,7 @@ Most commands take `<username | id>`. A value that is not a number is matched ag
 | `/admin <username \| id>` | `/setadmin` | `server.admin` or `server.*` | Toggles the admin role of an account |
 | `/kill [username \| id]` | none | `admin.kill` or `admin.*` | Kills an online player through the normal death flow |
 | `/revive [username \| id]` | none | `admin.revive` or `admin.*` | Revives a dead or ghost player in place |
-| `/respawn [username \| id]` | none | `admin.respawn` or `admin.*` | Sends a player to the entrance of the dungeon they are in, or else to the default map's spawn, at full health |
+| `/respawn [username \| id]` | none | `admin.respawn` or `admin.*` | Sends a player to where the last boss was killed in the dungeon they are in (its entrance when none was), or else to the default map's spawn, at full health |
 | `/cooldowns [username \| id]` | `/resetcooldowns` | `admin.cooldowns` or `admin.*` | Ends every cooldown an online player is waiting on, and gives back their dungeon entries |
 | `/speed <multiplier \| reset>` | none | `admin.speed` or `admin.*` | Sets your own total walk speed |
 | `/zoom <0.1 to 3 \| reset>` | none | `admin.zoom` or `admin.*` | Sets the size you are drawn at, for everyone |
@@ -84,8 +84,8 @@ Most commands take `<username | id>`. A value that is not a number is matched ag
 | `/spelleditor` | `/se` | admin role, `tools.spell_editor`, `tools.*`, `server.admin` or `server.*` | Opens the spell editor |
 | `/weathereditor` | `/we` | admin role, `tools.weather_editor`, `tools.*`, `server.admin` or `server.*` | Opens the weather editor |
 | `/classeditor` | `/cle` | admin role, `tools.class_editor`, `tools.*`, `server.admin` or `server.*` | Opens the class editor |
-| `/dungeoneditor` | `/de` | admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | Opens the Dungeon Tool |
-| `/portaleditor` | `/poe` | admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | Opens the Dungeon Tool |
+| `/instanceeditor` | `/dungeoneditor`, `/de` | admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | Opens the Instance Editor |
+| `/portaleditor` | `/poe` | admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | Opens the Instance Editor |
 | `/mailbox` | | admin role, `tools.mailbox_editor`, `tools.*`, `server.admin` or `server.*` | Opens the mailbox editor |
 | `/professions` | | admin role, `tools.profession_editor`, `tools.*`, `server.admin` or `server.*` | Opens the profession editor |
 | `/achievements` | | admin role, `tools.achievement_editor`, `tools.*`, `server.admin` or `server.*` | Opens the achievement editor |
@@ -212,8 +212,8 @@ All three act on yourself when no player is named. `/kill` and `/respawn` leave 
 | Command | Target | Behaviour |
 |---------|--------|-----------|
 | `/kill` | Online only | Runs the normal death flow with you as the killer. Fails with `<Name> is already dead` for a corpse or ghost. |
-| `/revive` | Online only | Brings a corpse or ghost back in place at full health and stamina. Fails with `<Name> is not dead` otherwise. Emits `onPlayerRevived`. |
-| `/respawn` | Online or offline | Inside a dungeon, moves the player to its entrance. Anywhere else, or when the dungeon no longer exists, moves the player to the spawn of the default map (`default_map` in the settings, `main` when unset), or to the centre of that map when it has no spawn. Clears the death state and restores health and stamina. Emits `onPlayerRespawn`. |
+| `/revive` | Online only | Brings a corpse or ghost back in place at full health and mana. Fails with `<Name> is not dead` otherwise. Emits `onPlayerRevived`. |
+| `/respawn` | Online or offline | Inside a dungeon, moves the player to where its last boss was killed, or to its entrance when none was. Anywhere else, or when the dungeon no longer exists, moves the player to the spawn of the default map (`default_map` in the settings, `main` when unset), or to the centre of that map when it has no spawn. Clears the death state and restores health and mana. Emits `onPlayerRespawn`. |
 
 ```text title="Example"
 /kill alice
@@ -542,8 +542,8 @@ These commands only tell the client to open a window. Each editor checks permiss
 | `/spelleditor` | `/se` | Admin role, `tools.spell_editor`, `tools.*`, `server.admin` or `server.*` | [Spell editor](#/tools/spell-editor) |
 | `/weathereditor` | `/we` | Admin role, `tools.weather_editor`, `tools.*`, `server.admin` or `server.*` | [Weather editor](#/tools/weather-editor) |
 | `/classeditor` | `/cle` | Admin role, `tools.class_editor`, `tools.*`, `server.admin` or `server.*` | [Class editor](#/tools/class-editor) |
-| `/dungeoneditor` | `/de` | Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | [Dungeon Tool](#/tools/dungeon-tool) |
-| `/portaleditor` | `/poe` | Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | [Dungeon Tool](#/tools/dungeon-tool) (the same window as `/dungeoneditor`) |
+| `/instanceeditor` | `/dungeoneditor`, `/de` | Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | [Instance Editor](#/tools/instance-editor) |
+| `/portaleditor` | `/poe` | Admin role, `tools.dungeon_editor`, `tools.*`, `server.admin` or `server.*` | [Instance Editor](#/tools/instance-editor) (the same window as `/instanceeditor`) |
 | `/mailbox` | | Admin role, `tools.mailbox_editor`, `tools.*`, `server.admin` or `server.*` | [Mailbox editor](#/tools/mailbox-editor) |
 | `/professions` | | Admin role, `tools.profession_editor`, `tools.*`, `server.admin` or `server.*` | [Profession editor](#/tools/profession-editor) |
 | `/achievements` | | Admin role, `tools.achievement_editor`, `tools.*`, `server.admin` or `server.*` | [Achievement editor](#/tools/achievement-editor) |

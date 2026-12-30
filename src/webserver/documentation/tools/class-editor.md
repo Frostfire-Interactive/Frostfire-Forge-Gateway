@@ -49,7 +49,7 @@ The permission is read from the database on every packet, so granting or removin
 
 ## The window
 
-The editor uses the shared workbench described in [Tools Overview](#/tools/overview/the-editor-workbench). The side pane lists every class with its health, stamina and number of spells and starter items. The open class is split over five tabs, **General**, **Stats**, **Spells**, **Starter items** and **Subclasses**, as the spell and item editors split theirs. Rest the pointer on a field to read what it is for. A tab with a field that needs fixing shows how many.
+The editor uses the shared workbench described in [Tools Overview](#/tools/overview/the-editor-workbench). The side pane lists every class with its health, mana and number of spells and starter items. The open class is split over five tabs, **General**, **Stats**, **Spells**, **Starter items** and **Subclasses**, as the spell and item editors split theirs. Rest the pointer on a field to read what it is for. A tab with a field that needs fixing shows how many.
 
 ### General
 
@@ -74,7 +74,7 @@ What a new character of the class starts with at level 1. These are starting val
 | Field | Range | Meaning |
 | --- | --- | --- |
 | Health | 1 to 100000 | Starting health and maximum health |
-| Stamina | 0 to 100000 | Starting stamina and maximum stamina |
+| Mana | 0 to 100000 | Starting mana and maximum mana |
 | Damage | 0 to 10000 | Added to every hit and every damaging spell |
 | Healing | 0 to 10000 | Added to every healing spell. Damage adds nothing to heals. |
 | Armor | 0 to 10000 | Taken away from the damage the character is dealt |
@@ -111,7 +111,7 @@ An open subclass takes the place of the class in the window, with tabs of its ow
 | Tab | Field | Notes |
 | --- | --- | --- |
 | General | Name | Up to 45 characters, unique in its class. It can be renamed later: characters refer to it by its id. |
-| General | Role | What it does in a group, in a word or two. Any text: roles already in use are offered as you type. Shown beside its name and in party frames. |
+| General | Role | What it does in a group, in a word or two. Any text: roles already in use are offered as you type. Shown beside its name. |
 | General | Description | Up to 500 characters. Shown when a player picks the subclass. |
 | General | Look | A name, particles, colors and a transparency as for a class, shown together with the look of the class. Where both have a color, that of the subclass is used, and the greater transparency. |
 | Passive | Passive name, Passive text | What players read about the passive. Only words: the rules below are what it does. |
@@ -192,7 +192,7 @@ A talent can have every rule of a passive as an effect, and these:
 
 | Effect | What it does |
 |------|--------------|
-| Change a stat | More or less of a stat, always: damage dealt or taken, healing done, health, stamina, armor, avoidance, cast time, critical chance or critical damage. For cast time and damage taken, less than 0 is better. |
+| Change a stat | More or less of a stat, always: damage dealt or taken, healing done, health, mana, armor, avoidance, cast time, critical chance or critical damage. For cast time and damage taken, less than 0 is better. |
 | Increased damage and healing | Increases the damage and healing of one spell |
 | Reduced cooldown | Reduces the cooldown of one spell |
 | Reduced cast time | Reduces the cast time of one spell. 100% in all makes it instant. |

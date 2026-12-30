@@ -9,6 +9,8 @@ class Cache {
   onlinePlayers: Set<string> = new Set();
   /** The players this one ignores, in lower case, as the server last sent them. */
   ignored: Set<string> = new Set();
+  /** Who leads the player's party, in lower case; null without one. */
+  partyLeader: string | null = null;
   pendingPlayers: Map<string, any> = new Map();
   pendingEffects: Map<string, any[]> = new Map();
   npcs: any[] = [];
@@ -18,6 +20,7 @@ class Cache {
   targetId: string | null = null;
   projectileIcons: Map<string, HTMLImageElement> = new Map();
   projectiles: Array<{
+    from?: string;
     startX: number;
     startY: number;
     targetPlayerId: string;

@@ -1,6 +1,10 @@
-import { flickerAt, hoverAt, shownAt, swayOf } from "./particlelife.js";
-import { drawSprite, getParticleSprite, haloReach, ovalOf, particleBrightness, particlePool, particleSprites } from "./particlesprites.js";
-import { drawNpcPlate } from "./npcplate.js";
+import { flickerAt, hoverAt, swayOf } from "./particlelife.js";
+import { drawParticle, drawSprite, getParticleSprite, haloReach, ovalOf, particleBrightness, particlePool, particleSprites } from "./particlesprites.js";
+import { fliesFree, seenAt, setOff, slow } from "./particlemotion.js";
+import { drawUnderFeet } from "./npcplate.js";
+import { drawSign } from "./overheadplate.js";
+import { headIn, topOver } from "./overheadplate.js";
+import { spriteArtTop } from "./targetmarker.js";
 import { canvasDpr, snapWorld, worldToScreen, worldZoom } from "./worldzoom.js";
 import { drawKeyBadge, PLAIN_BADGE } from "./keybadge.js";
 import { drawSpeech } from "./chat.js";
@@ -26,6 +30,17 @@ import { walkOf, poseAt, animationOf, isAway } from "./npcwalking.ts";
 import { serverNowMs } from "./ambience.js";
 import { changeLayeredAnimation } from "./layeredAnimation.js";
 import { drawCharacterShadow, figureOf } from "./charactershadow.js";
+import { drawBody, type BodyPart } from "./bodylook.js";
+import { hoverLook } from "./hoverlight.js";
+
+/** Where its middle is from its spot, in the world: the plain picture alone is drawn from its corner. */
+const middleOfNpc = (npc: any): number => (npc.layeredAnimation || npc.staticImage?.naturalWidth > 0 ? 0 : 16);
+/** From its spot up to the top of its head. */
+function headOfNpc(npc: any): number {
+  if (npc.layeredAnimation) return topOver(npc, headIn(npc.layeredAnimation.layers) || null, 1);
+  const own = npc.staticImage?.naturalWidth > 0, top = spriteArtTop(null, own ? npc.staticImage : npcImage, own ? 0 : (npcImage?.height ?? 0) / 2);
+  return top === null ? 0 : -top;
+}
 
 /** ms: a sprite still loading after this long is given up on, and the NPC is drawn without it. */
 const NPC_SPRITE_WAIT_MS = 4000;
@@ -245,9 +260,9 @@ function createNPC(data: any) {
     dialogue: function (this: typeof npc, context: CanvasRenderingContext2D) {
       // Nothing of it shows before its sprite does (show below).
       if (npcWaitingForSprite(this, performance.now())) return;
-      // Drawn as a player's chat is (chat.ts drawSpeech), at the same height over the head.
+      // Drawn as a player's chat is (chat.ts drawSpeech), right over the head.
       const text = formatNpcText(this.dialog);
-      if (text) drawSpeech(context, text, this.position.x + ((this as any).layeredAnimation ? 0 : 16), this.position.y - 20);
+      if (text) drawSpeech(context, text, this.position.x + middleOfNpc(this), this.position.y - headOfNpc(this));
     },
     show: function (this: typeof npc, context: CanvasRenderingContext2D) {
       if (!context || this.hidden || this.sound_npc) return;
@@ -257,6 +272,12 @@ function createNPC(data: any) {
       context.globalAlpha = npcFade(this, now);
       // All of it from one pixel of the screen, as a player (player.ts show): the name moves with the figure.
       const x = snapWorld(this.position.x), y = snapWorld(this.position.y);
+      // The mouse over it lights it (hoverlight.ts): its pictures are then drawn as one body.
+      const look = hoverLook(this, null, now), parts: BodyPart[] = [];
+      const draw = (image: HTMLImageElement, left: number, top: number, width: number, height: number): void => {
+        if (look) parts.push({ image, x: left, y: top, width, height });
+        else context.drawImage(image, x + left, y + top, width, height);
+      };
 
       if (this.layeredAnimation) {
         // The shadow at its feet, as a player's (player.ts show()): an animated NPC is drawn about its position as they are.
@@ -270,68 +291,32 @@ function createNPC(data: any) {
           if (!frame?.imageElement?.complete || !frame.imageElement.naturalWidth) continue;
           const ox = frame.offset?.x || 0;
           const oy = frame.offset?.y || 0;
-          context.drawImage(
-            frame.imageElement,
-            x + Math.round(ox - frame.width / 2),
-            y + Math.round(oy - frame.height / 2),
-            frame.width,
-            frame.height
-          );
+          draw(frame.imageElement, Math.round(ox - frame.width / 2), Math.round(oy - frame.height / 2), frame.width, frame.height);
         }
+        if (look) drawBody(context, this, parts, look, x, y);
         context.restore();
       } else if ((this as any).staticImage?.complete && (this as any).staticImage.naturalWidth > 0) {
         const img = (this as any).staticImage as HTMLImageElement;
-        context.drawImage(
-          img,
-          x + Math.round(-img.width / 2),
-          y + Math.round(-img.height / 2)
-        );
+        draw(img, Math.round(-img.width / 2), Math.round(-img.height / 2), img.width, img.height);
+        if (look) drawBody(context, this, parts, look, x, y);
       } else if (npcImage) {
-        context.drawImage(npcImage, x, y, npcImage.width, npcImage.height);
+        draw(npcImage, 0, 0, npcImage.width, npcImage.height);
+        if (look) drawBody(context, this, parts, look, x, y);
       } else {
         context.globalAlpha = 1;
         return;
       }
 
       // Where the plate reaches is kept, so it sorts with the NPC behind whatever covers it (renderer.ts collectOccluders), as a player's does.
-      const plateX = (this as any).layeredAnimation ? 0 : 16;
+      const plateX = middleOfNpc(this);
       // (an animated one stands as a player does; a plain picture reaches further down)
       const plateY = (this as any).layeredAnimation ? PLAYER_FEET + UNDER_FEET : 33;
-      const reach = drawNpcPlate(context, this, x + plateX, y + plateY, worldZoom());
-      // Plus the margin a player's has for the text stroke and shadow (player.ts).
-      (this as any).nameplate = reach ? { left: reach.half - plateX + 2, right: reach.half + plateX + 2, bottom: plateY + reach.below + 2 } : null;
-
-      const marker = getQuestMarker((this as any).id);
-      const markerOffsetX = (this as any).layeredAnimation ? 0 : 16;
-      const markerX = x + markerOffsetX;
-      // Gentle bob so quest markers catch the eye.
-      const markerY = y - 46 + Math.round(Math.sin(performance.now() * 0.0025) * 3);
-      const markerSprite = markerSpriteFor(marker);
-      if (markerSprite) {
-        const size = 30;
-        context.drawImage(
-          markerSprite,
-          markerX - size / 2,
-          markerY - size / 2,
-          size,
-          size
-        );
-      } else {
-        const glyph = markerGlyphFor(marker);
-        if (glyph) {
-          context.save();
-          context.font = "bold 20px 'Comic Relief'";
-          context.textAlign = "center";
-          context.shadowColor = "black";
-          context.shadowBlur = 3;
-          context.shadowOffsetX = 0;
-          context.strokeStyle = "black";
-          context.fillStyle = glyph.color;
-          context.strokeText(glyph.text, markerX, markerY);
-          context.fillText(glyph.text, markerX, markerY);
-          context.restore();
-        }
-      }
+      drawSign(context, this, y, npcFade(this, now), (on) => {
+        const reach = drawUnderFeet(on, this.subname, x + plateX, y + plateY, worldZoom(), this.name);
+        // Plus the margin a player's has for the text stroke and shadow (player.ts).
+        (this as any).nameplate = reach ? { left: reach.half - plateX + 2, right: reach.half + plateX + 2, bottom: plateY + reach.below + 2 } : null;
+        drawQuestMark(this, on, x, y);
+      });
       context.globalAlpha = 1;
     },
     updateParticle: (particle: Particle, npc: any, context: CanvasRenderingContext2D, deltaTime: number) => {
@@ -427,8 +412,7 @@ function createNPC(data: any) {
         newParticle.angle = start.angle;
         newParticle.localposition.x = Number(particle.localposition?.x || 0) + start.x;
         newParticle.localposition.y = Number(particle.localposition?.y || 0) + start.y;
-        newParticle.velocity.x = Number(particle.velocity.x || 0);
-        newParticle.velocity.y = Number(particle.velocity.y || 0);
+        setOff(particle, newParticle, start);
         // it catches the wind once out (particlewind.ts), rather than leaving with it
         resetWind(newParticle);
 
@@ -462,8 +446,9 @@ function createNPC(data: any) {
       const gravY = particle.gravity.y;
 
       // Velocity caps based on base particle velocity, wind can push beyond this
-      const maxVelX = Math.abs(particle.velocity.x) || 1;
-      const maxVelY = Math.abs(particle.velocity.y) || 1;
+      const free = fliesFree(particle);
+      const maxVelX = free ? Infinity : Math.abs(particle.velocity.x) || 1;
+      const maxVelY = free ? Infinity : Math.abs(particle.velocity.y) || 1;
       const particleOpacity = particle.opacity;
       const glowIntensity = particle.glow_intensity || 0;
 
@@ -506,13 +491,14 @@ function createNPC(data: any) {
         );
         p.velocity.x = newVelocity.vx;
         p.velocity.y = newVelocity.vy;
+        if (free) slow(particle, p, physDelta);
 
         // Always apply velocity to position
         p.localposition.x += p.velocity.x * physDelta;
         p.localposition.y += p.velocity.y * physDelta;
         if (windSpeed > 0) carryByWind(p, windSpeed, windDirection, gust, physDelta, seconds);
 
-        let alpha = shownAt(p.lifetime, p.currentLife, particle.fade_in) * particleOpacity;
+        let alpha = seenAt(particle, p) * particleOpacity;
         alpha *= fade * (lean?.level ?? 1);
 
         context.globalAlpha = alpha;
@@ -523,8 +509,7 @@ function createNPC(data: any) {
         const cx = npcPosX + p.localposition.x + swayOf(lean, particle.size || 5, p.lifetime, p.currentLife);
         const cy = npcPosY + p.localposition.y + hover;
         near ||= nearSpriteView(cx, cy, particleSprite.half);
-        if (alpha > 0.003) drawSprite(context, particleSprite, cx, cy);
-        if (glowMatrix) queueSprite(glowMatrix, particleSprite, cx, cy, alpha);
+        if (alpha > 0.003) drawParticle(context, particle, p, particleSprite, cx, cy, glowMatrix, alpha);
       }
       restUnlessNear(rest, near);
 
@@ -604,3 +589,37 @@ export function renderNpcInteractBadge(
 }
 
 export { createNPC, reinitNpcSprite, deleteNPC };
+
+/** The mark of a quest over an NPC's head. */
+function drawQuestMark(npc: any, context: CanvasRenderingContext2D, x: number, y: number): void {
+  const marker = getQuestMarker(npc.id);
+  const markerX = x + middleOfNpc(npc);
+  // Gentle bob so quest markers catch the eye.
+  const markerY = y - Math.round(headOfNpc(npc)) - 20 + Math.round(Math.sin(performance.now() * 0.0025) * 3);
+  const markerSprite = markerSpriteFor(marker);
+  if (markerSprite) {
+    const size = 30;
+    context.drawImage(
+      markerSprite,
+      markerX - size / 2,
+      markerY - size / 2,
+      size,
+      size
+    );
+  } else {
+    const glyph = markerGlyphFor(marker);
+    if (glyph) {
+      context.save();
+      context.font = "bold 20px 'Comic Relief'";
+      context.textAlign = "center";
+      context.shadowColor = "black";
+      context.shadowBlur = 3;
+      context.shadowOffsetX = 0;
+      context.strokeStyle = "black";
+      context.fillStyle = glyph.color;
+      context.strokeText(glyph.text, markerX, markerY);
+      context.fillText(glyph.text, markerX, markerY);
+      context.restore();
+    }
+  }
+}

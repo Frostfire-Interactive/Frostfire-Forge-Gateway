@@ -22,9 +22,10 @@ import { BIND_CONFIRM, equipData, needsBindConfirm, rowOf } from "./inventoryrow
 import { confirmDialog } from "./toolkit.js";
 import { endSpellCooldown, hotbarSaves, replaceHotbar, startPersistentSpellCooldown } from "./ui.js";
 import { selfPrediction, moveData as numberedMove, selfCharging, takesUnnumbered } from "./selfpredict.ts";
+import { loadProjectileIcon } from "./projectileicons.js";
 import { sampleTime, pushSample, pushEcho, setServerTickRate, noteBatch, seedSamples, resetClockEpoch, lastRenderTime, renderHeadroom, getClockOffset, getTickMs, TELEPORT_PX } from "./movementsmoothing.ts";
 import { renderMessageParts } from "./itemlinks.ts";
-import { keepReconnecting, reconnectDelay } from "./reconnect.ts";
+import { hasNewerClient, isNewMotd, keepReconnecting, reconnectDelay } from "./reconnect.ts";
 import { audioSettingsApplied } from "./audio.js";
 const cache = Cache.getInstance();
 
@@ -37,7 +38,9 @@ import { setSelfDead, setSelfGhost, clearSelfDeath, showReviveOfferPopup, hideRe
 import { setSpiritHealer } from "./spirithealer.js";
 import { updateFriendsList, updateIgnoredList } from "./friends.ts";
 import { startStatPreview, noteSelfSpritesChanged } from "./preview.js";
-import { createInvitationPopup, createDungeonSizePopup } from "./invites.ts";
+import { createInvitationPopup } from "./invites.ts";
+import { onDungeonSettings } from "./dungeonsettings.js";
+import { raiseGates } from "./battlestate.js";
 import { inPartyOf, selectedPlayerOf, setFarPartyTarget, setFarPartyTargetAnim, setPartyTarget } from "./partytarget.ts";
 import { showTrade, closeTrade } from "./trade.ts";
 import { startDuelCountdown, onDuelStarted, onDuelEnded, clearDuel } from "./duel.ts";
@@ -50,7 +53,6 @@ import { showTrainer, refreshTrainer } from "./trainer.ts";
 import { inspectClass, onSubclass, onTalents, showSheetClass } from "./subclasswindow.ts";
 import { setPartyRoles } from "./partyroles.ts";
 import { showResource } from "./resourcebar.ts";
-import { setClassLooksMax } from "./classlooks.ts";
 import { withEndTimes } from "./effecttime.ts";
 import { applyGatherSpawn, applyGatherDespawn, clearGatherNodes, heldGatherNodes, dropGatherNodesNotResent } from "./gathering.ts";
 import { applyFishing, chooseActivity, clearFishing } from "./fishing.ts";
@@ -89,6 +91,7 @@ import {
   levelLabel,
   damageLabel,
   healingLabel,
+  resilienceLabel,
   armorLabel,
   critChanceLabel,
   critDamageLabel,
@@ -135,14 +138,15 @@ import { setTileSounds } from "./tilesounds.ts";
 import { zonesLoaded } from "./areazones.js";
 import { hasDesktopHost, reportRealm } from "./desktophost.js";
 import { zonesOfKind } from "./zonelogic.js";
-import { setNameSize, setSpeechSize } from "./namesize.js";
+import { setPlateSize, setSpeechSize } from "./namesize.js";
+import { setFaintPlates } from "./namefade.js";
 import { setNpcReach } from "./quest.js";
 import { setZoomLimits, widestView } from "./worldzoom.js";
 import { sameName } from "./names.js";
 import { heldMapHashes, wholeLoadMap } from "./mapmeta.js";
 import { applyGround } from "./bossareas.js";
 import { particleRegistry, resolveParticles, spellParticles } from "./particleregistry.js";
-import { setEffectParticlesMax } from "./effectparticles.js";
+import { setCrowdParticlesMax, setEffectParticlesMax } from "./effectparticles.js";
 import { setShadowStrength } from "./charactershadow.js";
 import { carries, setDragLooks } from "./carry.js";
 import { dragEnded } from "./playerdrag.js";
@@ -412,6 +416,8 @@ const loadPlayersQueue: any[] = [];
 const itemsByName = new Map<string, any>();
 
 function systemChatLine(box: HTMLElement, data: any, channel: "party" | "guild"): void {
+  const isMotd = !!data?.motd || (channel === "guild" && String(data?.message ?? "").startsWith("Guild Message of the Day: "));
+  if (isMotd && !isNewMotd(String(data?.message ?? ""))) return;
   const line = document.createElement("div");
   line.classList.add("message", "ui");
   line.style.userSelect = "text";
@@ -419,7 +425,6 @@ function systemChatLine(box: HTMLElement, data: any, channel: "party" | "guild")
   stamp.textContent = `${new Date().toLocaleTimeString()} `;
   const said = document.createElement("span");
   said.className = `${channel}-message`;
-  const isMotd = !!data?.motd || (channel === "guild" && String(data?.message ?? "").startsWith("Guild Message of the Day: "));
   if (isMotd) said.classList.add("guild-motd");
   const id = Number(data?.achievementId);
   if (data?.achievement && Number.isFinite(id)) {
@@ -554,22 +559,10 @@ function dispatchProjectileData(data: any, expiresAt: number) {
       return;
     }
 
-    if (icon && spell && !cache.projectileIcons.has(spell)) {
-      fetch(icon)
-        .then((response) => {
-          if (!response.ok || response.headers.get("X-Asset-Fallback")) return null;
-          return response.blob();
-        })
-        .then((blob) => {
-          if (!blob) return;
-          const iconImage = new Image();
-          iconImage.onload = () => { cache.projectileIcons.set(spell, iconImage); };
-          iconImage.src = URL.createObjectURL(blob);
-        })
-        .catch(() => {});
-    }
+    if (icon && spell) void loadProjectileIcon(cache.projectileIcons, spell, icon);
 
     cache.projectiles.push({
+      from: player_id,
       startX: sourcePos.x,
       startY: sourcePos.y,
       targetPlayerId: player_id,
@@ -607,27 +600,10 @@ function dispatchProjectileData(data: any, expiresAt: number) {
     return;
   }
 
-  if (icon && spell && !cache.projectileIcons.has(spell)) {
-
-    fetch(icon)
-      .then((response) => {
-        if (!response.ok || response.headers.get("X-Asset-Fallback")) return null;
-        return response.blob();
-      })
-      .then((blob) => {
-        if (!blob) return;
-        const iconImage = new Image();
-        iconImage.onload = () => {
-          cache.projectileIcons.set(spell, iconImage);
-        };
-        iconImage.src = URL.createObjectURL(blob);
-      })
-      .catch((error) => {
-        console.error("Error loading projectile icon:", error);
-      });
-  }
+  if (icon && spell) void loadProjectileIcon(cache.projectileIcons, spell, icon);
 
   cache.projectiles.push({
+    from: player_id,
     startX: sourcePos.x,
     startY: sourcePos.y,
     targetPlayerId: target_id,
@@ -1775,6 +1751,7 @@ function clearMapEntities(): void {
   if (cache?.projectiles) cache.projectiles = [];
   cache.activeGroundAoeZones = {};
   clearSolids();
+  raiseGates();
   cache.groundAoeCastingPreviews = {};
   cache.groundTargetingSpell = null;
   document.body.style.cursor = '';
@@ -1803,6 +1780,11 @@ async function attemptReconnect(displayCode: number) {
       reconnectingInPlace = true;
       await initializeSocket();
       reconnectAttempts = 0;
+      // The servers were updated meanwhile: this page would go on as it was, and may not understand the new server.
+      if (await hasNewerClient()) {
+        window.location.reload();
+        return;
+      }
       clearStandingNotifications();
       showNotification("Reconnected.", true, false);
       return;
@@ -2219,13 +2201,6 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
               }
             });
           }
-        }
-      }
-      if (data.groundX !== undefined && data.groundY !== undefined) {
-        const targetPlayer = Array.from(cache.players).find(p => p.id === data.id);
-        if (targetPlayer) {
-          targetPlayer.groundAoeTarget = { x: data.groundX, y: data.groundY };
-          targetPlayer.groundAoeRadius = data.groundRadius || 0;
         }
       }
       break;
@@ -2716,8 +2691,36 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       createInvitationPopup(data);
       break;
     }
-    case "DUNGEON_SIZE_CHOICE": {
-      createDungeonSizePopup(data);
+    case "BATTLE_STATUS":
+    case "BATTLE_OFFER":
+    case "BATTLE_STATE":
+    case "BATTLE_WAITING":
+    case "BATTLE_DETAILS":
+    case "BATTLE_MATES":
+    case "BATTLE_NEWS":
+    case "BATTLE_SCORE":
+    case "BATTLE_RESULT": {
+      import("./battleground.js").then((m) => m.onBattlePacket(type, data));
+      break;
+    }
+    case "WINDOW_PICTURES": {
+      import("./windowpictures.js").then((m) => m.onWindowPictures(data));
+      break;
+    }
+    case "FINDER_STATUS": {
+      import("./finder.js").then((m) => m.onFinderStatus(data));
+      break;
+    }
+    case "FINDER_BOARD": {
+      import("./finder.js").then((m) => m.onFinderBoard(data));
+      break;
+    }
+    case "FINDER_OFFER": {
+      import("./finder.js").then((m) => m.onFinderOffer(data));
+      break;
+    }
+    case "DUNGEON_SETTINGS": {
+      onDungeonSettings(data);
       break;
     }
     case "UPDATE_FRIENDS": {
@@ -2874,12 +2877,16 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       break;
     }
     case "UPDATE_PARTY": {
+      cache.partyLeader = data.leader ? String(data.leader).toLowerCase() : null;
       const currentPlayer = cache.players.size
         ? Array.from(cache.players).find((p) => p.id === cachedPlayerId)
         : null;
       if (currentPlayer) {
         currentPlayer.party = data.members || [];
         createPartyUI(currentPlayer.party, Array.from(cache.players));
+        import("./finder.js").then((m) => m.finderPartyChanged());
+        // (they go by the leader of the party)
+        sendRequest({ type: "DUNGEON_SETTINGS", data: null });
       }
       break;
     }
@@ -3816,7 +3823,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       import("./classeditor.js").then((m) => m.default.onUpdated(data));
       break;
     }
-    // The Dungeon Tool: one window with the tabs Dungeons, Portals and Summoning stones (/de, /poe open it alike).
+    // The Instance Editor: one window with the tabs Dungeons, Portals and Summoning stones (/de, /poe open it alike).
     case "TOGGLE_DUNGEON_EDITOR": {
       import("./dungeontool.js").then((m) => m.default.toggle());
       break;
@@ -3831,6 +3838,26 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     }
     case "DUNGEON_EDITOR_UPDATED": {
       import("./dungeontool.js").then((m) => m.default.onUpdated(data));
+      break;
+    }
+    case "BATTLEGROUND_EDITOR_DATA": {
+      import("./dungeontool.js").then((m) => m.default.onData("battlegrounds", data));
+      break;
+    }
+    case "BATTLEGROUND_EDITOR_RESULT": {
+      import("./dungeontool.js").then((m) => m.default.onResult("battlegrounds", data));
+      break;
+    }
+    case "LIVE_BATTLE_DATA": {
+      import("./dungeontool.js").then((m) => m.default.onData("live", data));
+      break;
+    }
+    case "LIVE_BATTLE_RESULT": {
+      import("./dungeontool.js").then((m) => m.default.onResult("live", data));
+      break;
+    }
+    case "LIVE_BATTLE_VIEW": {
+      import("./dungeontool.js").then((m) => m.default.onBattle(data));
       break;
     }
     case "PORTAL_EDITOR_DATA": {
@@ -4393,7 +4420,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
     case "DUNGEON_PORTALS_CHANGED": {
       const { forgetPortalPreviews } = await import("./portalfx.js");
       forgetPortalPreviews();
-      // the Dungeon Tool's Dungeons tab lists the dungeon portals to pick from
+      // the Instance Editor's Dungeons tab lists the dungeon portals to pick from
       import("./dungeontool.js").then((m) => m.default.onPortalsChanged());
       break;
     }
@@ -4403,8 +4430,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       setPortalPeek(data);
       break;
     }
-    // The portals of a map were saved in the Dungeon Tool (on its Portals tab, or linked on its Dungeons tab): the map the
-    // player is on takes them at once, and an open Dungeon Tool lists them again.
+    // The portals of a map were saved in the Instance Editor (on its Portals tab, or linked on its Dungeons tab): the map the
+    // player is on takes them at once, and an open Instance Editor lists them again.
     case "MAP_PORTALS": {
       const map = window.mapData as any;
       const bare = (name: unknown) => String(name ?? "").replace(/\.json$/i, "");
@@ -4449,11 +4476,12 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         setGameLooks(envelope?.["settings"]?.looks);
         setLootList(envelope?.["settings"]);
         setEffectParticlesMax(envelope?.["settings"]?.effectParticlesMax);
-        setClassLooksMax(envelope?.["settings"]?.classLooksMax);
+        setCrowdParticlesMax(envelope?.["settings"]?.crowdParticlesMax);
         setShadowStrength(envelope?.["settings"]?.shadows);
         setZoomLimits(envelope?.["settings"]?.zoom);
-        setNameSize(envelope?.["settings"]?.nameSize);
         setSpeechSize(envelope?.["settings"]?.speechSize);
+        setPlateSize(envelope?.["settings"]?.nameplate);
+        setFaintPlates(envelope?.["settings"]?.nameplate?.others);
         setNpcReach(envelope?.["settings"]?.npcReach);
         setDragLooks(envelope?.["settings"]?.drag);
         sessionStorage.setItem("connectionId", connectionId);
@@ -5438,7 +5466,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       if (String(data.id) === String(cachedPlayerId)) {
         if (data.ghost) {
           setSelfGhost(true);
-          if ((data as any).spiritHealer) setSpiritHealer((data as any).spiritHealer);
+          if ("spiritHealer" in (data as any)) setSpiritHealer((data as any).spiritHealer);
           noteGhostDestination(data);
         } else clearSelfDeath();
       }
@@ -5593,7 +5621,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       updateXp(data.xp, data.level, data.max_xp);
       player.stats = data;
       player.max_health = data.total_max_health;
-      player.max_stamina = data.total_max_stamina;
+      player.max_mana = data.total_max_mana;
 
       if (statUI.style.display === "block" && statUI.getAttribute("data-id") === String(data.id)) {
         statLine(levelLabel, "Level", data.level);
@@ -5603,6 +5631,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         statLine(critChanceLabel, "Critical Chance", `${data.stat_critical_chance || 0}%`);
         statLine(critDamageLabel, "Critical Damage", `${data.stat_critical_damage || 0}%`);
         statLine(avoidanceLabel, "Avoidance", `${data.stat_avoidance || 0}%`);
+        statLine(resilienceLabel, "Resilience", `${data.stat_resilience || 0}`);
       }
 
       const currentPlayer = Array.from(cache.players).find(
@@ -5613,8 +5642,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           player.username,
           data.health,
           data.total_max_health,
-          data.stamina,
-          data.total_max_stamina,
+          data.mana,
+          data.total_max_mana,
           data.absorbtion
         );
       }
@@ -5627,11 +5656,12 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       setGameLooks(data?.looks);
       setLootList(data);
       setEffectParticlesMax(data?.effectParticlesMax);
-      setClassLooksMax(data?.classLooksMax);
+      setCrowdParticlesMax(data?.crowdParticlesMax);
       setShadowStrength(data?.shadows);
       setZoomLimits(data?.zoom);
-      setNameSize(data?.nameSize);
       setSpeechSize(data?.speechSize);
+      setPlateSize(data?.nameplate);
+      setFaintPlates(data?.nameplate?.others);
       setNpcReach(data?.npcReach);
       setDragLooks(data?.drag);
       break;
@@ -5841,7 +5871,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           const oldLevel = Number(t.stats?.level) || 0;
           t.stats = { ...t.stats, ...stats };
           t.max_health = stats.total_max_health;
-          t.max_stamina = stats.total_max_stamina;
+          t.max_mana = stats.total_max_mana;
           if (target === cachedPlayerId && Number.isFinite(Number(stats.xp)) && Number.isFinite(Number(stats.level)) && Number.isFinite(Number(stats.max_xp))) {
             updateXp(stats.xp, stats.level, stats.max_xp);
           }
@@ -5866,6 +5896,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           statLine(critChanceLabel, "Critical Chance", `${stats.stat_critical_chance || 0}%`);
           statLine(critDamageLabel, "Critical Damage", `${stats.stat_critical_damage || 0}%`);
           statLine(avoidanceLabel, "Avoidance", `${stats.stat_avoidance || 0}%`);
+          statLine(resilienceLabel, "Resilience", `${stats.stat_resilience || 0}`);
         }
 
         if (inPartyOf(currentPlayer, t.username)) {
@@ -5873,19 +5904,20 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
             t.username,
             stats.health,
             stats.total_max_health,
-            stats.stamina,
-            stats.total_max_stamina,
+            stats.mana,
+            stats.total_max_mana,
             stats.absorbtion ?? t.stats?.absorbtion
           );
         }
-      } else if (username && inPartyOf(currentPlayer, username)) {
+      // (also before the party's list or the player's own character is here: kept until there are frames)
+      } else if (username) {
 
         updatePartyMemberStats(
           username,
           stats.health,
           stats.total_max_health,
-          stats.stamina,
-          stats.total_max_stamina,
+          stats.mana,
+          stats.total_max_mana,
           stats.absorbtion
         );
       }
@@ -5899,7 +5931,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
 
       target.stats = data.stats;
       target.max_health = data.stats.total_max_health;
-      target.max_stamina = data.stats.total_max_stamina;
+      target.max_mana = data.stats.total_max_mana;
       target.isDead = false;
       target.isGhost = false;
       target.ghostTeleportPending = false;
@@ -5925,8 +5957,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
           target.username,
           data.stats.health,
           data.stats.total_max_health,
-          data.stats.stamina,
-          data.stats.total_max_stamina,
+          data.stats.mana,
+          data.stats.total_max_mana,
           data.stats.absorbtion
         );
       }
@@ -5953,6 +5985,7 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       statLine(critChanceLabel, "Critical Chance", `${data.stats.stat_critical_chance || 0}%`);
       statLine(critDamageLabel, "Critical Damage", `${data.stats.stat_critical_damage || 0}%`);
       statLine(avoidanceLabel, "Avoidance", `${data.stats.stat_avoidance || 0}%`);
+      statLine(resilienceLabel, "Resilience", `${data.stats.stat_resilience || 0}`);
 
       if (String(data.id) !== String(cachedPlayerId) && data.equipment) {
 

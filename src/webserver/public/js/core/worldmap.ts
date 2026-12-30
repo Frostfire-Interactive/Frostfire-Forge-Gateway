@@ -10,13 +10,15 @@ import { drawMapSwirl, SWIRL_FAR, SWIRL_NEAR, swirlInk } from "./mapswirl.js";
 import { drawMapPicture, drawMapPin, pictureHeight } from "./mappin.js";
 import { showsHouses, townPinRadius, townsOf, type Town } from "./maptowns.js";
 import { tornadoSpots } from "./tornado.js";
-import { drawQuestSpot, questSpotsOn, type QuestSpot } from "./questmarkers.js";
+import { drawQuestSpot, groupSpotOn, questSpotsOn, type QuestSpot } from "./questmarkers.js";
 import { zoneAt, zoneLabelPoint, type ClientZone } from "./zonelogic.js";
 import { besideMark, nameRound, heldAxis, landOf, levelWords, meetings, sharedBorders, realness, rounded, shoreFades, wholeZoom, zoneNameSpot, type Box, type Rect } from "./worldmapview.js";
 import { cutRock, cutSharpRock, edgeColor, paintHalls, paintLand, paintStone, rockRound, seaRound, type LandPainting } from "./worldmapart.js";
 import { worldToScreen } from "./worldzoom.js";
 import { partyPlacesDue, partyPlacesOn, startPartyPlaces } from "./partyplaces.js";
 import { inPartyOf } from "./partytarget.js";
+import { battle, battleMates, battlePins, sideColor } from "./battlestate.js";
+import { clockText } from "./clocktext.js";
 import { bossesOf, namedPlaces, parentMapOf, uploadedPicture, worldMapVersion, zonesDrawn, type PlaceSize } from "./worldmapdata.js";
 
 const cache = Cache.getInstance();
@@ -306,6 +308,8 @@ let places: MapPlace[] = [];
 let towns: Town<MapPlace>[] = [], caves: MapPlace[] = [], otherWarps: MapPlace[] = [];
 /** A cave's pin is smaller than any town's (px). */
 const CAVE_PIN_RADIUS = 5.5;
+/** The pin on the entrance the player's group goes to: bigger than any other. */
+const GROUP_PIN_RADIUS = 9;
 let placesOf: { warps: unknown; markers: number; map: string; tw: number; th: number } | null = null;
 
 function readPlaces(tw: number, th: number): void {
@@ -878,6 +882,10 @@ function draw() {
       if (sx < -60 || sy < -60 || sx > w + 60 || sy > h + 60) continue;
       drawQuestSpot(ctx, spot, sx, sy, 22, spot.radius ? (spot.radius / tw) * zoom : 0);
     }
+    // where the group is going (finder.ts): a pin on the entrance
+    const goal = groupSpotOn(shownMap(), selfPlayer()?.position ?? null), goalAt = goal && onScreen(goal.x / tw, goal.y / th);
+    if (goalAt) drawMapPin(ctx, goalAt.sx, goalAt.sy, markerPinColor("group"), GROUP_PIN_RADIUS);
+    drawBattle(ctx, me, (x, y) => onScreen(x / tw, y / th), taken);
     drawParty(ctx, me, partyPlacesOn(mapName(), dt), (x, y) => onScreen(x / tw, y / th), taken);
     ctx.restore();
     // the player
@@ -891,6 +899,35 @@ function draw() {
     }
   }
   raf = requestAnimationFrame(draw);
+}
+
+/** The battle the player is in, on its map: its places by who holds them, with the time left of one that is fought over, and the player's side. */
+function drawBattle(ctx: CanvasRenderingContext2D, me: any, onScreen: (x: number, y: number) => { sx: number; sy: number } | null, taken: Box[]) {
+  const now = battle();
+  if (!now || String(mapName()).replace(/\.json$/i, "") !== now.map.replace(/\.json$/i, "")) return;
+  for (const mate of battleMates()) {
+    const at = mate.name.toLowerCase() === String(me?.username ?? "").toLowerCase() || inPartyOf(me, mate.name) ? null : onScreen(mate.x, mate.y);
+    if (!at) continue;
+    ctx.fillStyle = sideColor(mate.side); ctx.strokeStyle = "#14100a"; ctx.lineWidth = 2;
+    ctx.globalAlpha = mate.dead ? 0.45 : 1;
+    ctx.beginPath(); ctx.arc(at.sx, at.sy, 4, 0, Math.PI * 2); ctx.stroke(); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.font = `13px ${FONT}`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "alphabetic";
+  for (const pin of battlePins()) {
+    const at = onScreen(pin.place.x, pin.place.y);
+    if (!at) continue;
+    const size = pin.big ? GROUP_PIN_RADIUS * 1.25 : GROUP_PIN_RADIUS;
+    drawMapPin(ctx, at.sx, at.sy, pin.color, size);
+    const text = pin.leftMs === null ? pin.place.name : `${pin.place.name} ${clockText(pin.leftMs + 999)}`, half = widthOf(ctx, text) / 2;
+    const box = { left: at.sx - half, right: at.sx + half, top: at.sy + 2, bottom: at.sy + 18 };
+    // (names that would lie over each other when the whole map is small are left out, but for those fought over)
+    if (pin.leftMs === null && taken.some((other) => other.left < box.right && other.right > box.left && other.top < box.bottom && other.bottom > box.top)) continue;
+    write(ctx, text, at.sx, at.sy + 15, "#fff1da");
+    taken.push(box);
+  }
 }
 
 /** The color of the party, as on the minimap and over their heads. */

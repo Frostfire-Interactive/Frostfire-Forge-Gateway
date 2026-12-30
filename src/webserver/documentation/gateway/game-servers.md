@@ -233,7 +233,7 @@ Two separate mechanisms deal with a game server that disappears.
 
 ### In the game client
 
-When the session to a game server closes unexpectedly and `GATEWAY_ENABLED` is `true`, the client tries to reconnect a few times, a short pause apart. Each attempt runs the connection steps above again: a fresh token, a fresh realm list, the chosen realm first and otherwise the first `online` realm. On success the page reloads. When every attempt has failed, the player is asked to refresh the page.
+When the session to a game server closes unexpectedly and `GATEWAY_ENABLED` is `true`, the client tries to reconnect for ten minutes, a short pause apart. Each attempt runs the connection steps above again: a fresh token, a fresh realm list, the chosen realm first and otherwise the first `online` realm. On success the player goes on where they were, on the same page. When the Gateway serves a newer client than the page is (the servers were updated meanwhile), the page loads anew by itself. When every attempt has failed, the player is asked to refresh the page.
 
 ### In the gateway server
 

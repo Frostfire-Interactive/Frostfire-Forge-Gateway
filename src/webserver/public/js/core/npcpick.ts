@@ -1,8 +1,18 @@
 import { clicked, PLAYER_FEET } from "./depthorder.js";
 
-// Which NPC a right-click in the world means (events.ts). No imports but the depth rules, so the tests load it alone.
+// Which NPC a click in the world means (events.ts). No imports but the depth rules, so the tests load it alone.
 
 const spot = ({ x, y }: { x: number; y: number }, own = false) => ({ x, y, feet: y + PLAYER_FEET, own });
+
+/** The NPC under a point of the world, which a click talks to, the front one where several are: never one that is not drawn. `slop`: px around it that count too. */
+export function npcAt(npcs: any[], worldX: number, worldY: number, slop = 0): any | null {
+  const inReach = npcs.filter((npc) => {
+    if (!npc?.position || npc.hidden || npc.sound_npc || npc.away) return false;
+    const { x, y } = npc.position;
+    return worldX >= x - 16 - slop && worldX <= x + 32 + slop && worldY >= y - 24 - slop && worldY <= y + 48 + slop;
+  });
+  return clicked(inReach.map((npc) => ({ ...spot(npc.position), npc })), worldX, worldY)?.npc ?? null;
+}
 
 /**
  * The NPC under a point of the world that can be edited, the front one where several are. One that is not drawn (hidden,

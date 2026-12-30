@@ -102,7 +102,7 @@ The minimap's bottom label shows the name of the zone the player is in (the smal
 
 ### Map titles
 
-A map with no zones, such as the inside of a house, can have a title of its own: a custom property `title` of type string on the map in Tiled (**Map > Map Properties**). The engine sends it as `title` in the `LOAD_MAP` metadata. A dungeon goes by the name it has in the [Dungeon Tool](#/tools/dungeon-tool) instead.
+A map with no zones, such as the inside of a house, can have a title of its own: a custom property `title` of type string on the map in Tiled (**Map > Map Properties**). The engine sends it as `title` in the `LOAD_MAP` metadata. A dungeon goes by the name it has in the [Instance Editor](#/tools/instance-editor) instead.
 
 A title is shown on the minimap and, on entry, as a zone's text is. A map with the bool property `interior` shows it on the minimap only, so there is no text at every door. The World Map Editor lists a map by its title too.
 

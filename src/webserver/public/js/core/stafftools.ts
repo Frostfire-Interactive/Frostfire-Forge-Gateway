@@ -25,7 +25,7 @@ export const STAFF_TOOLS: readonly StaffTool[] = [
   { id: "player_editor", name: "Player Editor", icon: "user", command: "/player edit", group: "admin" },
   { id: "game_settings", name: "Game Settings", icon: "gauge", command: "/gs", group: "admin" },
   { id: "tile_editor", name: "Map Editor", icon: "map", command: "/te", group: "world" },
-  { id: "dungeon_editor", name: "Dungeon Tool", icon: "layers", command: "/de", group: "world" },
+  { id: "dungeon_editor", name: "Instance Editor", icon: "layers", command: "/de", group: "world" },
   { id: "weather_editor", name: "Weather Editor", icon: "cloud", command: "/we", group: "world" },
   { id: "mailbox_editor", name: "Mailbox Editor", icon: "send", command: "/mailbox", group: "world" },
   { id: "worldmap_editor", name: "World Map Editor", icon: "pin", command: "/worldmap", group: "world" },

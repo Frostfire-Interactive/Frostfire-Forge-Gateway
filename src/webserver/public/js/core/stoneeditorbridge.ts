@@ -5,7 +5,7 @@ import { colourField } from "./particleeditorparts.js";
 import type { ToolHost, ToolPart } from "./dungeontoolparts.js";
 import { ToolPartBase } from "./toolpart.js";
 
-// The Summoning stones tab of the Dungeon Tool (dungeontoolbridge.ts): the summoning stones of the map the editor is on,
+// The Summoning stones tab of the Instance Editor (dungeontoolbridge.ts): the summoning stones of the map the editor is on,
 // listed, placed and edited by name. Two party members who touch a stone summon a third to it. The server checks
 // everything again, and takes no stones on a dungeon's map.
 

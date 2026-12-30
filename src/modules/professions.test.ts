@@ -1,5 +1,6 @@
 // What players see of professions: their window, the trainer's, and what a recipe item asks for.
 import { describe, expect, test } from "bun:test";
+import { talkOpensWindow } from "../webserver/public/js/core/npctalk.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { dropQuestion, madeWhere, nextRankNeeds, offerRow, professionGroups, recipesOf, requirementLine, skillShare, startButton, waitWords } from "../webserver/public/js/core/professionrules.ts";
@@ -109,7 +110,8 @@ describe("the trainer window", () => {
     const frame = core("questframe.ts");
     expect(frame).toContain(">Train me</div>");
     expect(frame).toContain('sendRequest({ type: "TRAINER_OPEN", data: { npcId } });');
-    expect(frame).toContain("data?.innkeeper !== true && data?.trainer !== true");
+    expect(frame).toContain("if (!talkOpensWindow(data)) {");
+    expect(talkOpensWindow({ quests: [], trainer: true })).toBe(true);
     expect(core("npc.ts")).toContain("!npc.auctioneer && !npc.trainer");
   });
 });

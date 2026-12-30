@@ -110,6 +110,36 @@ export function lastRenderTime(): number | null {
   return lastRenderAt;
 }
 
+/** How fast a mover's own extra delay changes (ms for each ms): they seem to walk that much slower or faster meanwhile. */
+const EXTRA_SLEW = 0.2;
+/** The steps in a row that must come in sparsely or densely before the delay follows: one lost packet says nothing. */
+const FEW_GAPS = 2;
+
+/** The usual time between a mover's last steps, or null while there are too few to tell. */
+export function stepSpacing(samples: MoveSample[]): number | null {
+  const gaps: number[] = [];
+  for (let i = 1; i < samples.length; i++) {
+    const a = samples[i - 1]!, b = samples[i]!;
+    if ((a.x !== b.x || a.y !== b.y) && b.t - a.t <= IDLE_GAP_MS) gaps.push(b.t - a.t);
+  }
+  return gaps.length < FEW_GAPS ? null : gaps.sort((a, b) => a - b)[gaps.length >> 1]!;
+}
+
+/** How much further in the past than the rest a mover is drawn. */
+export interface ExtraDelay { ms: number; goal: number; at: number }
+
+/** The server sends the steps of those far away less often than others' (its NEAR_TIER_DISTANCE). Drawn as little in the past as those
+ *  nearby, they would reach each step before the next is there, stand, and jump on. So each is drawn as late as their own steps need. */
+export function extraDelay(extra: ExtraDelay, samples: MoveSample[], now: number): number {
+  const spacing = stepSpacing(samples), usual = Math.max(TICK_MS, batchSpacing);
+  // (steps are seldom spaced to the millisecond: what is less than half a tick more is no difference)
+  if (spacing !== null) extra.goal = spacing - usual > TICK_MS / 2 ? Math.min(MAX_DELAY_MS, spacing - usual) : 0;
+  const step = Math.max(0, Math.min(100, now - extra.at)) * EXTRA_SLEW;
+  extra.at = now;
+  extra.ms += Math.max(-step, Math.min(step, extra.goal - extra.ms));
+  return extra.ms;
+}
+
 export function renderHeadroom(): number {
   return currentDelay - TICK_MS;
 }

@@ -186,7 +186,7 @@ Any `${player...}` expression in NPC text is filled in by the client from the pl
 | `${player.mounted}` | `true` or `false` |
 | `${player.isAdmin}` | `true` or `false` |
 | `${player.isGuest}` | `true` or `false` |
-| `${player.stats.<stat>}` | Any stat: `level`, `xp`, `max_xp`, `health`, `max_health`, `total_max_health`, `stamina`, `max_stamina`, `total_max_stamina`, `stat_damage`, `stat_healing`, `stat_armor`, `stat_health`, `stat_stamina`, `stat_critical_chance`, `stat_critical_damage`, `stat_avoidance` |
+| `${player.stats.<stat>}` | Any stat: `level`, `xp`, `max_xp`, `health`, `max_health`, `total_max_health`, `mana`, `max_mana`, `total_max_mana`, `stat_damage`, `stat_healing`, `stat_armor`, `stat_health`, `stat_mana`, `stat_critical_chance`, `stat_critical_damage`, `stat_avoidance` |
 | `${player.currency.<coin>}` | `copper`, `silver` or `gold` |
 
 `name` and `level` are shortcuts. Every other path is followed as written on the client's player object, so the table lists the paths the NPC editor suggests rather than a closed set. A path that leads nowhere, or to an object instead of a value, is left in the text as written.
@@ -319,7 +319,7 @@ export function validateChoice(quest: Quest, rewardChoiceIndex?: number): boolea
 }
 ```
 
-If the XP makes the player level up, the server recalculates their stats, refills health and stamina, and emits `onPlayerLevelUp`.
+If the XP makes the player level up, the server recalculates their stats, refills health and mana, and emits `onPlayerLevelUp`.
 
 ## Repeatable and daily quests
 

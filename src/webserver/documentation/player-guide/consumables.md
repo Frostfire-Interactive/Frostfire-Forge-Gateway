@@ -1,10 +1,10 @@
 ---
 title: Consumables
-description: Use potions and food from your bags or your hotbar to get health and stamina back.
+description: Use potions and food from your bags or your hotbar to get health and mana back.
 order: 62
 ---
 
-Consumables are items you use up, such as potions and food. Using one gives you health, stamina or both straight away. Some make you stronger for a while instead, or as well.
+Consumables are items you use up, such as potions and food. Using one gives you health, mana or both straight away. Some make you stronger for a while instead, or as well.
 
 Hover over an item to see what it does. A consumable has a green line that starts with "Use:", for example "Use: Restores 50 health."
 
@@ -15,7 +15,7 @@ There are two ways:
 - **From your bags.** Double-click the item. On a phone or tablet, double-tap it.
 - **From your hotbar.** Press the slot's number key, or select the slot.
 
-One is taken from the stack each time. The health and stamina are added at once, and never go above your maximum.
+One is taken from the stack each time. The health and mana are added at once, and never go above your maximum.
 
 ## Items that make you stronger for a while
 
@@ -43,7 +43,7 @@ To move the slot, hold **Shift** and drag it to another slot. To remove it, hold
 
 ## The cooldown
 
-After you use a consumable that gives back health or stamina you have to wait 30 seconds before you can use another. A developer can change this with the **Wait between consumables** game setting. The wait is shared: using a health potion also holds back your food and everything else that restores.
+After you use a consumable that gives back health or mana you have to wait 30 seconds before you can use another. A developer can change this with the **Wait between consumables** game setting. The wait is shared: using a health potion also holds back your food and everything else that restores.
 
 The clock is drawn over every item it holds back, in your bags and on your hotbar, so you can see when they are ready. Logging out does not clear it.
 
@@ -68,7 +68,7 @@ The time left is written over the clock:
 | "You cannot use items while trading." | Close the trade first |
 
 :::tip An item that restores two things
-An item that gives both health and stamina can be used as long as one of the two is not full.
+An item that gives both health and mana can be used as long as one of the two is not full.
 :::
 
 ## Where to get them

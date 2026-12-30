@@ -13,7 +13,7 @@ mock.module("../controllers/sqldatabase", () => ({
 
 const { default: characters } = await import("./characters");
 
-const MAGE = { name: "Mage", description: "Casts.", max_health: 80, max_stamina: 150, stat_damage: 3, stat_armor: 1, stat_critical_chance: 12, stat_critical_damage: 40, stat_avoidance: 5, spells: '[{"spell":"frost_bolt","level":1},{"spell":"blink","level":4}]', items: '[{"item":"Wooden_Staff","quantity":1},{"item":"health_potion","quantity":5},{"item":"gone_item","quantity":2}]' };
+const MAGE = { name: "Mage", description: "Casts.", max_health: 80, max_mana: 150, stat_damage: 3, stat_armor: 1, stat_critical_chance: 12, stat_critical_damage: 40, stat_avoidance: 5, spells: '[{"spell":"frost_bolt","level":1},{"spell":"blink","level":4}]', items: '[{"item":"Wooden_Staff","quantity":1},{"item":"health_potion","quantity":5},{"item":"gone_item","quantity":2}]' };
 
 // ids: account 1 = veteran (character 1), account 2 = newbie (character 2), character 3 = veteran's second character
 const VETERAN = { account: 1, character: 1 };
@@ -28,8 +28,8 @@ beforeEach(async () => {
     "CREATE TABLE guilds (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, leader TEXT, leader_id INTEGER)",
     "CREATE TABLE guild_members (character_id INTEGER, guild_id INTEGER, rank_index INTEGER)",
     "CREATE TABLE ignores (character_id INTEGER, ignored TEXT, created_at INTEGER)",
-    "CREATE TABLE classes (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, description TEXT, max_health INTEGER, max_stamina INTEGER, stat_damage INTEGER, stat_armor INTEGER, stat_critical_chance INTEGER, stat_critical_damage INTEGER, stat_avoidance INTEGER, spells TEXT, items TEXT)",
-    "CREATE TABLE stats (username TEXT, character_id INTEGER UNIQUE, health INTEGER, max_health INTEGER, stamina INTEGER, max_stamina INTEGER, xp INTEGER, max_xp INTEGER, level INTEGER, stat_critical_damage INTEGER DEFAULT 0, stat_critical_chance INTEGER DEFAULT 0, stat_armor INTEGER DEFAULT 0, stat_damage INTEGER DEFAULT 0, stat_health INTEGER DEFAULT 0, stat_stamina INTEGER DEFAULT 0, stat_avoidance INTEGER DEFAULT 0)",
+    "CREATE TABLE classes (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, description TEXT, max_health INTEGER, max_mana INTEGER, stat_damage INTEGER, stat_armor INTEGER, stat_critical_chance INTEGER, stat_critical_damage INTEGER, stat_avoidance INTEGER, spells TEXT, items TEXT)",
+    "CREATE TABLE stats (username TEXT, character_id INTEGER UNIQUE, health INTEGER, max_health INTEGER, mana INTEGER, max_mana INTEGER, xp INTEGER, max_xp INTEGER, level INTEGER, stat_critical_damage INTEGER DEFAULT 0, stat_critical_chance INTEGER DEFAULT 0, stat_armor INTEGER DEFAULT 0, stat_damage INTEGER DEFAULT 0, stat_health INTEGER DEFAULT 0, stat_mana INTEGER DEFAULT 0, stat_avoidance INTEGER DEFAULT 0)",
     "CREATE TABLE inventory (username TEXT, character_id INTEGER, item TEXT, quantity INTEGER DEFAULT 1)",
     "CREATE TABLE items (name TEXT, description TEXT, icon TEXT)",
     "CREATE TABLE bags (username TEXT, character_id INTEGER UNIQUE, slot_1 TEXT)",
@@ -51,7 +51,7 @@ beforeEach(async () => {
   await db.unsafe("INSERT INTO characters (account_id, name, name_key, map, position, is_dead, corpse_map) VALUES (1, 'veteran', 'veteran', 'forest', '120,80', 1, 'forest')");
   await db.unsafe("INSERT INTO characters (account_id, name, name_key, map, position) VALUES (2, 'newbie', 'newbie', '', '0,0')");
   await db.unsafe("INSERT INTO characters (account_id, name, name_key, map, position) VALUES (1, 'Veteran Alt', 'veteran alt', '', '0,0')");
-  await db.unsafe("INSERT INTO stats (character_id, health, max_health, stamina, max_stamina, xp, max_xp, level, stat_damage) VALUES (1, 300, 300, 200, 200, 50, 900, 12, 40)");
+  await db.unsafe("INSERT INTO stats (character_id, health, max_health, mana, max_mana, xp, max_xp, level, stat_damage) VALUES (1, 300, 300, 200, 200, 50, 900, 12, 40)");
   await db.unsafe("INSERT INTO inventory (character_id, item) VALUES (1, 'sword'), (1, 'potion')");
   await db.unsafe("INSERT INTO bags VALUES (NULL, 1, 'big_bag')");
   await db.unsafe("INSERT INTO equipment VALUES (NULL, 1, 'cap', 'sword')");
@@ -64,13 +64,13 @@ beforeEach(async () => {
   await db.unsafe("INSERT INTO collectables VALUES (NULL, 1, 'mount', 'horse')");
   await db.unsafe("INSERT INTO friendslist VALUES (NULL, 1, 'pal')");
   // a new account: character 2, and the veteran's second character 3, both with one row of stats
-  await db.unsafe("INSERT INTO stats (character_id, health, max_health, stamina, max_stamina, xp, max_xp, level) VALUES (2, 100, 100, 100, 100, 0, 100, 1), (3, 100, 100, 100, 100, 0, 100, 1)");
+  await db.unsafe("INSERT INTO stats (character_id, health, max_health, mana, max_mana, xp, max_xp, level) VALUES (2, 100, 100, 100, 100, 0, 100, 1), (3, 100, 100, 100, 100, 0, 100, 1)");
   await db.unsafe("INSERT INTO inventory (character_id, item) VALUES (3, 'alt_item')");
 });
 
 const addMage = async () => {
-  await db.unsafe(sqlWrapper("INSERT INTO classes (name, description, max_health, max_stamina, stat_damage, stat_armor, stat_critical_chance, stat_critical_damage, stat_avoidance, spells, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    [MAGE.name, MAGE.description, MAGE.max_health, MAGE.max_stamina, MAGE.stat_damage, MAGE.stat_armor, MAGE.stat_critical_chance, MAGE.stat_critical_damage, MAGE.stat_avoidance, MAGE.spells, MAGE.items], "sqlite"));
+  await db.unsafe(sqlWrapper("INSERT INTO classes (name, description, max_health, max_mana, stat_damage, stat_armor, stat_critical_chance, stat_critical_damage, stat_avoidance, spells, items) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    [MAGE.name, MAGE.description, MAGE.max_health, MAGE.max_mana, MAGE.stat_damage, MAGE.stat_armor, MAGE.stat_critical_chance, MAGE.stat_critical_damage, MAGE.stat_avoidance, MAGE.spells, MAGE.items], "sqlite"));
   return Number((await db.unsafe("SELECT id FROM classes WHERE name = 'Mage'"))[0].id);
 };
 
@@ -118,8 +118,8 @@ test("making the character starts it over with the class's stats, keeps what is 
   expect(await characters.create(VETERAN.account, VETERAN.character, id)).toEqual({ ok: true, className: "Mage" });
 
   expect(await one("SELECT class_id, map, position, is_dead, corpse_map FROM characters WHERE id = 1")).toEqual({ class_id: id, map: "", position: "0,0", is_dead: 0, corpse_map: null });
-  expect(await one("SELECT health, max_health, stamina, max_stamina, xp, max_xp, level, stat_damage, stat_armor, stat_critical_chance, stat_critical_damage, stat_avoidance FROM stats WHERE character_id = 1"))
-    .toEqual({ health: 80, max_health: 80, stamina: 150, max_stamina: 150, xp: 0, max_xp: 100, level: 1, stat_damage: 3, stat_armor: 1, stat_critical_chance: 12, stat_critical_damage: 40, stat_avoidance: 5 });
+  expect(await one("SELECT health, max_health, mana, max_mana, xp, max_xp, level, stat_damage, stat_armor, stat_critical_chance, stat_critical_damage, stat_avoidance FROM stats WHERE character_id = 1"))
+    .toEqual({ health: 80, max_health: 80, mana: 150, max_mana: 150, xp: 0, max_xp: 100, level: 1, stat_damage: 3, stat_armor: 1, stat_critical_chance: 12, stat_critical_damage: 40, stat_avoidance: 5 });
   // the class's starter items, under the items table's names; one no longer there is passed over
   expect(await db.unsafe("SELECT item, quantity FROM inventory WHERE character_id = 1 ORDER BY item")).toEqual([{ item: "health_potion", quantity: 5 }, { item: "wooden_staff", quantity: 1 }]);
   for (const table of ["bags", "learned_spells", "quest_log", "quest_objective_progress", "player_home"]) {

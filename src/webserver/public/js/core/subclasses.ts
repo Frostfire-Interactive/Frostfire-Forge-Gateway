@@ -25,18 +25,10 @@ export function pickOf(info: SubclassInfo, id: number): "current" | "choose" | "
   return currentOf(info) ? "change" : "choose";
 }
 
-const joined = (...parts: (string | null | undefined)[]): string => parts.filter(Boolean).join(", ");
-
 /** The party's roles by lower-case name. */
 export function rolesByName(data: unknown): Map<string, PartyRole> {
   return new Map(Object.entries(data && typeof data === "object" ? data : {}).filter(([, role]) => role).map(([name, role]) => [name.toLowerCase(), role as PartyRole]));
 }
-
-/** A party frame's small line: the subclass and its role, or the class of a member without one. */
-export const frameLine = (role: PartyRole | undefined): string => (role ? joined(role.subclass || role.className, role.role) : "");
-
-/** The same in full, for the frame's tooltip. */
-export const fullLine = (role: PartyRole | undefined): string => (role ? joined(role.className, role.subclass, role.role) : "");
 
 /** What someone is, as the character window says it ("Cake Baker"); "" when neither packet says. */
 export function sheetLine(isOwn: boolean, info: SubclassInfo | null, role: PartyRole | undefined): string {

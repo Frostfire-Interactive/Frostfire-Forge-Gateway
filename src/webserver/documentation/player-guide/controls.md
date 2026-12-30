@@ -22,7 +22,7 @@ If a gamepad is connected, its stick moves your character. Gamepad buttons are n
 
 Most spells need a target. You can pick one in several ways:
 
-- **Left-click** a player, creature or character to target it.
+- **Left-click** a player, creature or character to target it. A character in reach also talks to you, as with the **Interact / Loot** key.
 - **Left-click** a party member's frame in the party list to target them. Spells reach them when they are on your map.
 - Press **Tab** to target the nearest enemy on your screen, whichever way you face. Those already fighting you come first. Press it again to step to the next one.
 - **Left-click** empty ground to clear your target.
@@ -49,6 +49,8 @@ Your target's name, level, health and mana appear in the target frame. A target 
 | G | Open or close the guild window |
 | K | Open or close the collectables window (your mounts) |
 | Y | Open or close the achievements window: every achievement, the ones you earned with the date, the others with your progress |
+| I | Open or close the group finder, to look for players for a dungeon or a raid |
+| H | Open or close the battlegrounds window: join a battle, see its score, and spend what you earned |
 | Enter | Open the chat box, press again to send |
 | Up and Down arrows | In the chat box: step through messages you sent earlier |
 | Shift + left-click an item or an achievement | Put a link to it in your message: the chat box opens if it was closed. For items, your bags, equipment, bag slots, vendor, trade, mail and quest rewards all work, and clicking the link in chat shows the item and its rarity. For achievements, Shift + left-click a row of the achievements window; the link shows in green, and clicking it in chat opens your own achievements window at that achievement. |
@@ -83,7 +85,7 @@ When you stand next to something a key acts on, a small badge over it shows that
 
 | Action | Result |
 |--------|--------|
-| Left-click a player, creature or character | Target it |
+| Left-click a player, creature or character | Target it, and talk to a character in reach |
 | Left-click a party member's frame | Target them |
 | Left-click empty ground | Clear your target |
 | Left-click a defeated creature that has loot for you | Open its loot window |
@@ -156,7 +158,7 @@ On phones and tablets the game adds on-screen controls. Hold your device sideway
 | Tap a party member or friend | Open their menu |
 | Tap a guild member | Open their panel in the guild window |
 
-The wheel of windows holds Inventory, Spellbook, Specialization, Quest Log, Professions, World Map, Character, Friends, Guild, Collectables, Achievements and Settings.
+The wheel of windows holds Inventory, Spellbook, Specialization, Quest Log, Professions, World Map, Character, Friends, Guild, Collectables, Achievements, Group Finder and Settings.
 
 On touch devices your own name, health, mana and level are shown in a frame of their own.
 
@@ -178,6 +180,7 @@ To close a window, press its key again, select the **✕** at its top right corn
 | Guild | G | Your guild, or the form to create one. See [Guilds](#/player-guide/guilds). |
 | Collectables | K | Your mounts. See [Mounts](#/player-guide/mounts). |
 | Achievements | Y | Your achievements and progress. |
+| Group Finder | I | Look for players for a dungeon or a raid. See [Dungeons](#/player-guide/dungeons). |
 | Menu | Esc | Settings, Manage Profile and Change character (neither for guests) and Logout. |
 
 ## Notifications
