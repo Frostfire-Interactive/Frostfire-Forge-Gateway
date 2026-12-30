@@ -19,6 +19,7 @@ import { anyAreas, clearAreas, drawAreas, hideWarning, landed, showWarning, type
 import { queuePaint } from "./glowqueue.js";
 import { bodyNow, bodyOf, drawBody, type Body, type BodyPart, type ShownBody } from "./bodylook.js";
 import { drawCharacterShadow, figureOf, type FigurePart } from "./charactershadow.js";
+import { hoverLook } from "./hoverlight.js";
 const cache = Cache.getInstance();
 
 export interface CreatureView {
@@ -424,6 +425,9 @@ export function applyCreatureCombatText(data: any): void {
   if (floatingTexts.length > 100) floatingTexts.splice(0, floatingTexts.length - 100);
 }
 
+/** Extra world pixels around a creature that still count as a mouse click on it. */
+export const CLICK_SLOP = 10;
+
 export function creatureAt(worldX: number, worldY: number, corpses = false, slop = 0): CreatureView | null {
   let best: CreatureView | null = null;
   let bestDist = Infinity;
@@ -579,10 +583,10 @@ function spriteMetrics(c: CreatureView): { height: number; feetY: number } | nul
   return null;
 }
 
-/** How the auras on a creature change its own look now, or null. */
+/** How the auras on a creature, and the mouse over it, change its own look now, or null. */
 function creatureBody(c: CreatureView): ShownBody | null {
   const since = performance.now() - (c.aurasAt || 0);
-  return bodyNow(c, bodyOf(c.auras?.filter((aura) => aura.body && aura.remainingMs > since)));
+  return hoverLook(c, bodyNow(c, bodyOf(c.auras?.filter((aura) => aura.body && aura.remainingMs > since))));
 }
 
 /** `turned`: its layers seen from the other side. `still`: a second picture of it (bodylook.ts). */

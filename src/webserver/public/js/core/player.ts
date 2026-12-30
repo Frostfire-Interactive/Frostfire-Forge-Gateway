@@ -15,6 +15,8 @@ import { initializeLayeredAnimation, wornExtras } from "./layeredAnimation.js";
 import { getVisibleLayersSorted } from "./layeredAnimation.js";
 import { bodyNow, bodyOf } from "./bodylook.js";
 import { hidesLook } from "./classlooks.js";
+import { hoverLook } from "./hoverlight.js";
+import { drawSilhouette } from "./silhouette.js";
 import { drawLayers } from "./layercanvas.js";
 import { NUMBER_FONT, TEXT_FONT } from "./fonts.js";
 import { inPartyOf } from "./partytarget.js";
@@ -285,7 +287,19 @@ async function createPlayer(data: any) {
       drawCastBar(context, x, top, worldZoom(), this.castingSpell, progress,
         this.castingInterrupted ? (this.castingSpell === "Failed" ? "failed" : "interrupted") : "casting", this.castingInterrupted ? null : this.castingDuration - elapsed);
     },
-    renderAnimation: function (context: CanvasRenderingContext2D) {
+    /** Draws their figure at (x, y) over what covers them, which is all there is on `context` (silhouette.ts). */
+    showCovered: function (context: CanvasRenderingContext2D, x: number, y: number) {
+      const at = this.renderPosition;
+      this.walksAt = at;
+      this.renderPosition = { x: snapWorld(x), y: snapWorld(y) };
+      try {
+        this.renderAnimation(context, true);
+      } finally {
+        this.renderPosition = at;
+        this.walksAt = null;
+      }
+    },
+    renderAnimation: function (context: CanvasRenderingContext2D, covered = false) {
 
       if (!this.layeredAnimation) {
         return;
@@ -293,14 +307,15 @@ async function createPlayer(data: any) {
 
       context.save();
       scaleBody(context, this, this.renderPosition.x, this.renderPosition.y);
-      this.renderLayeredAnimation(context);
+      this.renderLayeredAnimation(context, covered);
       context.restore();
     },
-    /** How buffs change the character's own look now, or null. */
+    /** How buffs, and the mouse over them, change the character's own look now, or null. */
     bodyLook: function () {
-      return bodyNow(this, hidesLook(this) ? null : bodyOf(this.activeEffects));
+      return hoverLook(this, bodyNow(this, hidesLook(this) ? null : bodyOf(this.activeEffects)));
     },
-    renderLayeredAnimation: function (context: CanvasRenderingContext2D) {
+    /** `covered`: only their figure, over what covers them. */
+    renderLayeredAnimation: function (context: CanvasRenderingContext2D, covered = false) {
       if (!this.layeredAnimation) return;
 
       const layers = getVisibleLayersSorted(this.layeredAnimation);
@@ -323,6 +338,11 @@ async function createPlayer(data: any) {
         context.rotate(carry.angle);
         context.scale(carry.wide, carry.tall);
         context.translate(-x, -pin);
+      }
+      if (covered) {
+        drawSilhouette(context, layers, this.renderPosition.x, this.renderPosition.y);
+        context.restore();
+        return;
       }
       if (this.isStealth || this.isVanished) {
         context.globalAlpha = 0.5;

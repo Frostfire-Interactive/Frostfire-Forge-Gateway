@@ -3,7 +3,7 @@ import Cache from "./cache.js";
 // (kept for the order the modules start in: see events.ts)
 import "./renderer.js";
 import { canvas } from "./ui.js";
-import { creatures, creatureAt, creatureTargetKey, parseCreatureTarget, setOurs, setOwnLevel } from "./creature.js";
+import { CLICK_SLOP, creatures, creatureAt, creatureTargetKey, parseCreatureTarget, setOurs, setOwnLevel } from "./creature.js";
 import creatureEditor from "./creatureeditor.js";
 import { clickCorpse } from "./creatureloot.js";
 import "./skeletons.js";
@@ -22,8 +22,6 @@ setOwnLevel(() => Number((Array.from(cache.players).find((p: any) => p?.id === c
 
 /** Extra world pixels around a creature that still count as a tap on it. */
 const TOUCH_SLOP = 24;
-/** Extra world pixels around a creature that still count as a mouse click on it. */
-const CLICK_SLOP = 10;
 /** A touch this short and still is a tap, not a joystick drag or long-press. */
 const TAP_MAX_MS = 500;
 const TAP_MAX_MOVE_PX = 12;

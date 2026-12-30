@@ -10,6 +10,7 @@ import { canOpenStaffTool } from './stafftools.js';
 import { inPartyOf } from "./partytarget.js";
 import { hasName, sameName } from "./names.js";
 import { capital } from "./activityrules.js";
+import { dungeonSettingLines, heldDungeonSettings, onDungeonSettingsChange } from "./dungeonsettings.js";
 
 /** Most members of any party; the server refuses invitations from a party this size. */
 const PARTY_CAP = 20;
@@ -199,7 +200,8 @@ const contextActions: Record<string, { allowed_self: boolean, harsh?: boolean, s
   },
 };
 
-function placeMenu(menu: HTMLElement, x: number, y: number): void {
+/** `grown`: a menu that is open already stays where it is, and only moves up or left as far as it has to. */
+function placeMenu(menu: HTMLElement, x: number, y: number, grown = false): void {
   const width = window.visualViewport?.width || window.innerWidth, height = window.visualViewport?.height || window.innerHeight;
   const margin = 8;
   // Measured on the screen, written in the UI's zoom (uiscale.ts).
@@ -208,8 +210,8 @@ function placeMenu(menu: HTMLElement, x: number, y: number): void {
   menu.style.maxHeight = `${toZoomedPx(Math.max(0, height - margin * 2), zoom)}px`;
   menu.style.overflowY = "auto";
   const box = menu.getBoundingClientRect();
-  const left = x + box.width + margin > width ? x - box.width : x;
-  const top = y + box.height + margin > height ? y - box.height : y;
+  const left = !grown && x + box.width + margin > width ? x - box.width : x;
+  const top = !grown && y + box.height + margin > height ? y - box.height : y;
   menu.style.left = `${toZoomedPx(Math.round(Math.max(margin, Math.min(left, width - box.width - margin))), zoom)}px`;
   menu.style.top = `${toZoomedPx(Math.round(Math.max(margin, Math.min(top, height - box.height - margin))), zoom)}px`;
 }
@@ -217,11 +219,13 @@ function placeMenu(menu: HTMLElement, x: number, y: number): void {
 interface MenuEntry { action?: string; label: string; harsh?: boolean; staff?: boolean; run: () => void }
 
 /** Opens the menu at a point of the screen, in place of one already open: who or what it is about on top, then its entries,
- *  the harsh ones and the staff's tools each apart from the rest. Nothing opens without an entry. */
-function openMenu(at: { x: number; y: number }, title: string, entries: MenuEntry[]): void {
+ *  the harsh ones and the staff's tools each apart from the rest. Nothing opens without an entry. `own`: the player's own
+ *  menu, which has the settings for dungeons and raids as well. */
+function openMenu(at: { x: number; y: number }, title: string, entries: MenuEntry[], own = false): void {
   if (!getIsLoaded()) return;
   document.getElementById("context-menu")?.remove();
-  if (!entries.length) return;
+  const settings = own ? settingsList() : null;
+  if (!entries.length && !settings) return;
 
   const menu = document.createElement("div");
   menu.id = "context-menu";
@@ -231,7 +235,11 @@ function openMenu(at: { x: number; y: number }, title: string, entries: MenuEntr
     name.innerText = title;
     menu.appendChild(name);
   }
-  for (const group of [entries.filter((e) => !e.harsh && !e.staff), entries.filter((e) => e.harsh), entries.filter((e) => e.staff)]) {
+  for (const group of [entries.filter((e) => !e.harsh && !e.staff), null, entries.filter((e) => e.harsh), entries.filter((e) => e.staff)]) {
+    if (!group) {
+      if (settings) menu.appendChild(settings);
+      continue;
+    }
     if (!group.length) continue;
     const ul = document.createElement("ul");
     for (const { action, label, harsh, run } of group) {
@@ -254,6 +262,54 @@ function openMenu(at: { x: number; y: number }, title: string, entries: MenuEntr
 }
 
 const pointOf = (event: MouseEvent) => ({ x: event.clientX, y: event.clientY });
+/** What the player sets for dungeons and raids, in every menu about themselves: a line each, whose choices open under it.
+ *  The menu stays open, and its lines follow what the server says is set. Null when there is nothing to set. */
+function settingsList(): HTMLElement | null {
+  const list = document.createElement("ul");
+  let open = "";
+  const add = (label: string, click: () => void): HTMLLIElement => {
+    const li = document.createElement("li");
+    li.innerText = label;
+    li.onclick = (e) => {
+      e.stopPropagation();
+      click();
+    };
+    list.appendChild(li);
+    return li;
+  };
+  const draw = (): void => {
+    list.replaceChildren();
+    for (const { key, label, disabled, choices } of dungeonSettingLines(heldDungeonSettings(), (data) => sendRequest({ type: "DUNGEON_SETTINGS_SET", data }))) {
+      const show = (which: string) => {
+        open = which;
+        draw();
+      };
+      const line = add(label, () => { if (!disabled) show(open === key ? "" : key); });
+      if (disabled) {
+        line.ariaDisabled = "true";
+        continue;
+      }
+      line.className = "context-setting";
+      line.ariaExpanded = String(open === key);
+      if (open !== key) continue;
+      for (const { label: name, checked, run } of choices) {
+        const choice = add(name, () => {
+          run();
+          show("");
+        });
+        choice.className = "context-choice";
+        if (checked) choice.ariaCurrent = "true";
+      }
+    }
+    const menu = list.parentElement;
+    if (!menu?.isConnected) return;
+    const { left, top } = menu.getBoundingClientRect();
+    placeMenu(menu, left, top, true);
+  };
+  draw();
+  onDungeonSettingsChange(() => { if (list.isConnected) draw(); });
+  return list.childElementCount ? list : null;
+}
 const selfPlayer = () => Array.from(cache.players).find(player => player.id === cachedPlayerId);
 
 function createPartyContextMenu(event: MouseEvent, username: string) {
@@ -261,7 +317,7 @@ function createPartyContextMenu(event: MouseEvent, username: string) {
   // (only the leader may kick)
   openMenu(pointOf(event), capital(username), Object.entries(partyContextActions)
     .filter(([action, { only_self, allowed_self }]) => (isSelf ? allowed_self : !only_self) && (action !== 'kick-player' || leads))
-    .map(([action, { label, harsh, handler }]) => ({ action, label, harsh, run: () => handler(username) })));
+    .map(([action, { label, harsh, handler }]) => ({ action, label, harsh, run: () => handler(username) })), isSelf);
 }
 
 function createGuildContextMenu(event: MouseEvent, username: string) {
@@ -310,7 +366,7 @@ function createContextMenu(event: MouseEvent, id: string) {
 
     entries.push({ action, label, harsh, staff: !!staff_tool, run: () => handler(id) });
   });
-  openMenu(pointOf(event), targetedPlayer?.isGuest ? "Guest" : capital(String(targetedPlayer?.username ?? "")), entries);
+  openMenu(pointOf(event), targetedPlayer?.isGuest ? "Guest" : capital(String(targetedPlayer?.username ?? "")), entries, isSelf);
 }
 
 /** The menu of an NPC in the world, for those the server lets open the NPC editor (STAFF_TOOLS); it checks every save regardless. */

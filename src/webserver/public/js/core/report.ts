@@ -1,91 +1,122 @@
 import { sendRequest } from "./socket.js";
+import Cache from "./cache.js";
+import { drawHead } from "./portrait.js";
+import { el } from "./professionparts.js";
 
-/** The reasons a report can give: what the server calls each, and what it is called here. */
-const CATEGORIES: Array<[string, string]> = [
-  ["harassment", "Harassment"],
-  ["spam", "Spam"],
-  ["cheating", "Cheating"],
-  ["name", "Offensive name"],
-  ["other", "Other"],
+/** The reasons a report can give: what the server calls each, what it is called here, and what it covers. */
+const CATEGORIES: Array<[string, string, string]> = [
+  ["harassment", "Harassment", "Threats, insults or hate"],
+  ["spam", "Spam", "Ads or repeated messages"],
+  ["cheating", "Cheating", "Hacks, bots or exploits"],
+  ["name", "Offensive Name", "The name of the character"],
+  ["other", "Other", "Anything else"],
 ];
 /** The most the server keeps of what was typed. */
 const DETAILS_MAX = 500;
+/** The px of the canvas the player's head is drawn on: that of its art. */
+const FACE = 64;
 
-export function openReportDialog(username: string) {
-  document.getElementById("report-popup")?.remove();
-  const name = username.charAt(0).toUpperCase() + username.slice(1);
+/** Closes the window that is open. */
+let close: (() => void) | null = null;
+
+function button(label: string, className: string, onClick: () => void): HTMLButtonElement {
+  const made = el("button", className, label);
+  made.type = "button";
+  made.addEventListener("click", onClick);
+  return made;
+}
+
+/** The player's head as it looks in the world, once its pictures are loaded. Null for one who is not in sight. */
+function face(player: any): HTMLCanvasElement | null {
+  if (!player?.layeredAnimation) return null;
+  const canvas = Object.assign(el("canvas", "report-face"), { width: FACE, height: FACE });
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  const draw = (): void => {
+    ctx.clearRect(0, 0, FACE, FACE);
+    if (!drawHead(ctx, player.layeredAnimation, FACE)) requestAnimationFrame(() => { if (canvas.isConnected) draw(); });
+  };
+  requestAnimationFrame(draw);
+  return canvas;
+}
+
+/** The window to report a player, in the professions window's format: the reasons on the left, who it is about and what happened on the right. */
+export function openReportDialog(username: string): void {
+  close?.();
+  const player = Array.from(Cache.getInstance().players as Iterable<any>).find((p) => p?.username === username);
   let category = "";
 
-  const popup = document.createElement("div");
-  popup.id = "report-popup";
-  popup.className = "popup ui";
+  const popup = el("div", "ui");
+  popup.id = "report-window";
+  popup.setAttribute("role", "dialog");
+  popup.setAttribute("aria-label", "Report Player");
 
-  const title = document.createElement("h2");
-  title.innerText = `Report ${name}`;
-
-  const reasons = document.createElement("div");
-  reasons.className = "report-reasons";
-  reasons.setAttribute("role", "radiogroup");
-  reasons.setAttribute("aria-label", "Reason for the report");
-
-  const details = document.createElement("textarea");
-  details.id = "report-details";
-  details.maxLength = DETAILS_MAX;
-  details.placeholder = "What happened? (optional)";
-  details.spellcheck = false;
-
-  const send = document.createElement("button");
-  send.id = "report-send";
-  send.type = "button";
-  send.innerText = "Send";
-  send.disabled = true;
-
-  const cancel = document.createElement("button");
-  cancel.id = "report-cancel";
-  cancel.type = "button";
-  cancel.innerText = "Cancel";
-
-  for (const [key, label] of CATEGORIES) {
-    const reason = document.createElement("button");
-    reason.type = "button";
-    reason.className = "report-reason";
-    reason.setAttribute("role", "radio");
-    reason.setAttribute("aria-checked", "false");
-    reason.innerText = label;
-    reason.addEventListener("click", () => {
-      category = key;
-      for (const other of reasons.children) other.setAttribute("aria-checked", String(other === reason));
-      send.disabled = false;
-    });
-    reasons.appendChild(reason);
-  }
-
-  const buttons = document.createElement("div");
-  buttons.className = "button-container";
-  buttons.append(send, cancel);
-  popup.append(title, reasons, details, buttons);
-
-  const close = () => {
+  const closeNow = (): void => {
     popup.remove();
     document.removeEventListener("keydown", onKey, true);
+    close = null;
   };
   // Escape closes it wherever the focus is. Seen first, so the game's own Escape (the pause menu) is not opened under it.
-  const onKey = (event: KeyboardEvent) => {
+  const onKey = (event: KeyboardEvent): void => {
     if (event.code !== "Escape") return;
     event.stopPropagation();
-    close();
+    closeNow();
   };
-  document.addEventListener("keydown", onKey, true);
 
-  cancel.addEventListener("click", close);
-  send.addEventListener("click", () => {
+  const send = button("Send Report", "craft-button", () => {
     if (!category) return;
-    sendRequest({
-      type: "REPORT_PLAYER",
-      data: { username, category, details: details.value.trim() },
-    });
-    close();
+    sendRequest({ type: "REPORT_PLAYER", data: { username, category, details: details.value.trim() } });
+    closeNow();
   });
+  // Nothing to send until a reason is picked.
+  send.disabled = true;
 
+  const reasons = el("div", "profession-list");
+  reasons.setAttribute("role", "radiogroup");
+  reasons.setAttribute("aria-label", "Reason");
+  reasons.append(el("div", "profession-group", "Reason"));
+  const picks = CATEGORIES.map(([key, label, covers]) => {
+    const pick = button("", "profession-pick", () => {
+      category = key;
+      for (const other of picks) other.setAttribute("aria-checked", String(other === pick));
+      send.disabled = false;
+    });
+    pick.setAttribute("role", "radio");
+    pick.setAttribute("aria-checked", "false");
+    const words = el("span", "profession-words");
+    words.append(el("span", "craft-name", label), el("span", "profession-note", covers));
+    pick.append(words);
+    return pick;
+  });
+  reasons.append(...picks);
+
+  const about = el("div", "profession-about"), head = el("div", "craft-head"), who = el("div", "profession-words"), picture = face(player);
+  who.append(el("div", "profession-title", player?.isGuest ? "Guest" : username.charAt(0).toUpperCase() + username.slice(1)));
+  if (player?.stats?.level) who.append(el("div", "profession-rank", `Level ${player.stats.level}`));
+  if (picture) head.append(picture);
+  head.append(who);
+  about.append(head);
+
+  const details = el("textarea");
+  details.maxLength = DETAILS_MAX;
+  details.placeholder = "Optional";
+  details.setAttribute("aria-label", "What happened? (optional)");
+  details.spellcheck = false;
+
+  const buttons = el("div", "button-container");
+  buttons.append(button("Cancel", "craft-button small", closeNow), send);
+
+  const detail = el("div", "profession-detail");
+  detail.append(about, el("div", "profession-group", "What happened"), details, buttons);
+  const pages = el("div", "profession-pages");
+  pages.append(reasons, detail);
+
+  const x = button("✕", "panel-close", closeNow);
+  x.setAttribute("aria-label", "Close");
+  popup.append(x, el("h2", "", "Report Player"), pages);
+
+  document.addEventListener("keydown", onKey, true);
+  close = closeNow;
   document.body.appendChild(popup);
 }

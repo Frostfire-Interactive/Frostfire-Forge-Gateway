@@ -130,14 +130,19 @@ test("everything on the plate lies on whole pixels, is one size at every zoom an
     // (each picture has 4 px around its text)
     for (const p of on.pictures) { expect(p.x).toBeGreaterThanOrEqual(health.x - 5); expect(p.x + p.w).toBeLessThanOrEqual(health.x + wide + 6); }
     expect(on.pictures[1].x + on.pictures[1].w - 4).toBeLessThanOrEqual(on.pictures[0].x + 4 + 1);
-    // the cast bar goes into the place kept for it, clear of the figures over it, and is the same bar
+    // the cast bar goes into the place kept for it, clear of the figures over it, thinner than the bar of health, its left end under that one's and the time beside it, up to the right end
     const top = 200 - plates.plateOver(22, one, zoom) + plates.plateRows(one).cast / zoom, cast = pen(zoom);
     bars.drawCastBar(cast, 100, top, zoom, "Summon Zombie Horde", 0.5, "casting", 1400);
     const [track, fill] = cast.rects;
-    expect([track.x, track.w, track.h, fill.x, fill.w]).toEqual([rim.x, rim.w, rim.h, health.x, wide / 2]);
+    expect([track.x, fill.x, fill.w]).toEqual([rim.x, health.x, Math.round((track.w - 2) / 2)]);
+    expect(track.h).toBeLessThan(rim.h);
+    const [time] = cast.pictures;
+    expect(time.x + 4).toBeGreaterThan(track.x + track.w);
+    expect(time.x + time.w - 4).toBe(health.x + wide);
     expect(track.y - rim.y).toBeGreaterThan(rim.h + 14);
     expect(track.y + bars.castBarHeight()).toBeLessThanOrEqual((200 - 22) * zoom);
-    expect(cast.pictures.map((p: any) => p.text)).toEqual(["1.4", expect.stringMatching(/^Summon Zo/)]);
+    expect(cast.pictures.map((p: any) => p.text)).toEqual(["1.4", expect.stringMatching(/^Summon/)]);
+    for (const p of cast.pictures) { expect(p.x + 4).toBeGreaterThan(fill.x); expect(p.x + p.w - 4).toBeLessThanOrEqual(fill.x + wide); }
   }
 });
 

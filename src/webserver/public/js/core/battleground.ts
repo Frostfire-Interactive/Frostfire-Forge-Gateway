@@ -61,7 +61,7 @@ function listPage(held: BattleOffer): HTMLElement {
 
 
 /** Where the player stands with the queue, in a line under the bar. */
-function standingLine(held: BattleOffer, why: string | null): HTMLElement {
+function standingLine(held: BattleOffer, why: string | null): HTMLElement | null {
   const line = element("div", "profession-next");
   if (why) line.append(element("span", "battle-why", why));
   else if (status.queue) {
@@ -70,7 +70,8 @@ function standingLine(held: BattleOffer, why: string | null): HTMLElement {
     words.append(waited);
     line.append(words);
   } else if (status.invite) line.append(element("span", "", "Your battle is ready."));
-  else line.append(element("span", "", held.party > 1 ? "Your party joins together." : "You can play on while you wait."));
+  else if (held.party > 1) line.append(element("span", "", "Your party joins together."));
+  else return null;
   return line;
 }
 
@@ -87,8 +88,10 @@ function aboutQueue(held: BattleOffer, one: Ground): HTMLElement {
   const open = held.battlegrounds.filter((each) => !each.locked).length || held.battlegrounds.length;
   box.append(
     pageHead(one, ["Random Battleground", open > 1 ? `One of ${open}, picked by chance` : one.name, `${needed / 2 === one.teamSize ? one.teamSize : `${needed / 2} to ${one.teamSize}`} players a side`], act),
-    skillBar({ skill: waiting, cap: needed }, "Players waiting"), standingLine(held, why),
+    skillBar({ skill: waiting, cap: needed }, "Players waiting"),
   );
+  const line = standingLine(held, why);
+  if (line) box.append(line);
   return box;
 }
 

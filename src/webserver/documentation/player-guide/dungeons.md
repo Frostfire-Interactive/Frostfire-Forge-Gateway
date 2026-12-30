@@ -50,9 +50,16 @@ In a raid the bosses also learn new tricks. On Heroic they have one more attack 
 
 Plan about two hours or more for a whole raid. The bosses you killed stay dead as long as the copy is open, so keep someone inside when the group takes a break.
 
-Walk into the portal and a window named after the dungeon asks for the difficulty. One you cannot enter yet says why. If only Normal is open to you, you walk straight in without being asked.
+### Choosing the difficulty
 
-In a party the leader chooses, and everyone else who walks in joins that copy. A player who may not enter its difficulty is refused.
+**Right-click** your own portrait or your character. On a touch screen, press and hold it. The menu has three lines: **Dungeon Difficulty**, **Raid Difficulty** and **Raid Size**. Select one to see its choices, with the one in use marked. Then walk into the portal.
+
+- On your own, the choice is yours and is kept for the next time you play.
+- In a party, the leader chooses for everyone, and everyone is told. The other members see what is set but cannot change it. The party keeps its choice when the lead passes to someone else.
+- Nobody can change it while anyone in the party is inside a dungeon or raid.
+- A dungeon without the difficulty you chose opens at the next one below. If you are not yet at the level a difficulty asks for, the portal tells you so.
+
+Each difficulty and raid size has a copy of its own. If you leave a Heroic copy and switch to Normal, the portal leads to a Normal one, and back to the Heroic one once you switch back.
 
 ### Gear limits
 
@@ -88,11 +95,11 @@ These lists do not move anyone: a group made here travels to the entrance and wa
 - **Request Invite** next to a listed group asks its leader to let you in. The leader sees it under **Requests** and selects **Accept** or **Decline**.
 - **Remove Listing** takes you or your group off the list.
 
-You can have one listing at a time, and a new one replaces it. A group leaves the list when it is full. While a group is listed, the entrance is marked on its members' maps, and the dungeon opens at the difficulty it was listed for.
+You can have one listing at a time, and a new one replaces it. A group leaves the list when it is full. While a group is listed, the entrance is marked on its members' maps, and the leader's difficulty is set to the one it was listed for, with the raid's largest size.
 
 ## Group sizes
 
-Some raids can be opened at 10 players, at 20 players, or both. When there is a choice, a window named after the raid opens with the text "Choose a group size" and one button for each size, plus **Cancel**. Pick a size within 60 seconds, or the choice is dropped and you walk into the portal again.
+Some raids can be opened at 10 players, at 20 players, or both. Set the **Raid Size** as you set the difficulty (see [Choosing the difficulty](#/player-guide/dungeons/choosing-the-difficulty)). A raid that does not have the size you chose opens at the one it has.
 
 The size also sets how hard the dungeon is. Creatures in a larger mode have more health and hit harder: by default 10 players doubles their health and raises their damage by half, and 20 players quadruples their health and doubles their damage. The people who built the dungeon can change these numbers.
 

@@ -3648,8 +3648,7 @@ input[type=range]:disabled {
   opacity: 0.5;
 }
 
-:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup),
-#dungeon-size-popup {
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) {
   position: fixed;
   z-index: 1000;
   top: 50%;
@@ -3666,15 +3665,13 @@ input[type=range]:disabled {
   justify-content: flex-start;
 }
 
-:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) button,
-#dungeon-size-popup button {
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) button {
   border-radius: 5px;
   border: none;
   outline: none;
 }
 
-:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) h2,
-#dungeon-size-popup h2 {
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) h2 {
   margin: 0;
   margin-bottom: 10px;
   font-family: Comic Relief;
@@ -3685,8 +3682,7 @@ input[type=range]:disabled {
   letter-spacing: 0.5px;
 }
 
-:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) p,
-#dungeon-size-popup p {
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) p {
   margin: 10px 0;
   font-family: Comic Relief;
   font-size: 0.85em;
@@ -3697,30 +3693,11 @@ input[type=range]:disabled {
   line-height: 1.4;
 }
 
-:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) .button-container,
-#dungeon-size-popup .button-container {
+:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) .button-container {
   display: flex;
   flex-direction: row;
   gap: 10px;
   justify-content: center;
-}
-
-#dungeon-size-popup button {
-  min-width: 100px;
-  height: 32px;
-  padding: 0 10px;
-  cursor: pointer;
-  background: #4a7a4a;
-  color: #FFF1DA;
-  font-family: 'Comic Relief';
-  font-weight: 600;
-  font-size: 0.9em;
-  border: 1px solid #3d6b3d;
-}
-
-#dungeon-size-popup button:last-child {
-  background: #7a4a4a;
-  border-color: #6b3d3d;
 }
 
 :is(#accept-invitation, #finder-accept, #battle-accept) {
@@ -3788,138 +3765,6 @@ input[type=range]:disabled {
   transform: translateY(0px);
   -webkit-box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(0, 0, 0, 0.3);
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-
-/* Reporting a player: a reason picked from a few, room to say what happened, and the same two buttons an invitation has. */
-#report-popup {
-  position: fixed;
-  z-index: 1005;
-  top: 50%;
-  left: 50%;
-  width: 494px;
-  height: 332px;
-  box-sizing: border-box;
-  transform: translate(-50%, -50%);
-  background: url("../img/ui/ui-message-popup.png") no-repeat center center;
-  background-size: cover;
-  padding: 100px 80px 20px 80px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  font-family: 'Comic Relief';
-}
-
-#report-popup h2 {
-  margin: 0;
-  font-size: 1.3em;
-  font-weight: 600;
-  color: #FFF1DA;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
-  letter-spacing: 0.5px;
-}
-
-#report-popup .report-reasons {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-}
-
-#report-popup .report-reason {
-  padding: 4px 10px;
-  border: 2px solid #8b7030;
-  border-radius: 5px;
-  background: rgba(255, 241, 218, 0.9);
-  color: #813700;
-  font-family: 'Comic Relief';
-  font-size: 0.8em;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-#report-popup .report-reason:hover {
-  background: #fff8ea;
-}
-
-#report-popup .report-reason[aria-checked="true"] {
-  border-color: #3d6b3d;
-  background: linear-gradient(180deg, #5a8f5a 0%, #4a7a4a 100%);
-  color: #FFF1DA;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
-}
-
-#report-details {
-  width: 100%;
-  height: 58px;
-  flex: none;
-  box-sizing: border-box;
-  padding: 6px 10px;
-  resize: none;
-  background: rgba(255, 241, 218, 0.9);
-  border: 2px solid #8b7030;
-  border-radius: 5px;
-  color: #813700;
-  font-family: 'Comic Relief';
-  font-size: 0.85em;
-  font-weight: 600;
-  outline: none;
-}
-
-#report-details::placeholder {
-  color: rgba(129, 55, 0, 0.5);
-}
-
-#report-popup .button-container {
-  display: flex;
-  flex-direction: row;
-  gap: 10px;
-  justify-content: center;
-}
-
-#report-send,
-#report-cancel {
-  width: 100px;
-  height: 32px;
-  outline: none;
-  cursor: pointer;
-  color: #FFF1DA;
-  font-family: 'Comic Relief';
-  font-weight: 600;
-  font-size: 0.9em;
-  border-radius: 5px;
-  -webkit-box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.3);
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
-  transition: all 0.2s ease;
-}
-
-#report-send {
-  background: linear-gradient(180deg, #5a8f5a 0%, #4a7a4a 100%);
-  border: 2px solid #3d6b3d;
-}
-
-#report-send:hover:not(:disabled) {
-  background: linear-gradient(180deg, #6aa06a 0%, #5a8f5a 100%);
-  transform: translateY(-2px);
-}
-
-/* Nothing to send until a reason is picked. */
-#report-send:disabled {
-  cursor: default;
-  filter: grayscale(0.8);
-  opacity: 0.6;
-}
-
-#report-cancel {
-  background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
-  border: 2px solid #7a3838;
-}
-
-#report-cancel:hover {
-  background: linear-gradient(180deg, #b86565 0%, #a85555 100%);
-  transform: translateY(-2px);
 }
 
 /* Trading with another player (js/core/trade.ts): this player's side and the other's, each a
@@ -6600,6 +6445,37 @@ body.tiny-landscape .notification {
 }
 #context-menu li.harsh { color: #94200f; }
 #context-menu li:hover { background: rgba(195, 153, 124, 0.45); }
+/* A setting (difficulty, raid size): its choices open under it, set in a little, the one in use with a check. */
+#context-menu li.context-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#context-menu li.context-setting::after {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9'%3E%3Cpath d='M3 1.5 6 4.5 3 7.5' stroke='%233d2b12' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E") center / 9px 9px no-repeat;
+}
+#context-menu li.context-setting[aria-expanded="true"]::after { transform: rotate(90deg); }
+#context-menu li.context-choice {
+  padding-left: 32px;
+  color: #3d2b12;
+}
+#context-menu li.context-choice[aria-current="true"] {
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5.5 4 8 8.5 2.5' stroke='%232a1c10' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E") 16px center / 10px 10px no-repeat;
+  color: #2a1c10;
+  font-weight: 700;
+}
+#context-menu li.context-choice[aria-current="true"]:hover { background-color: rgba(195, 153, 124, 0.45); }
+/* what the party's leader has set, for the others */
+#context-menu li[aria-disabled="true"] {
+  background: none;
+  color: #3d2b12;
+  cursor: default;
+}
 /* room for a finger */
 @media (hover: none) and (pointer: coarse) {
   #context-menu li { padding: 9px 12px; }
@@ -7980,8 +7856,7 @@ body.tiny-landscape #stats-container {
     display: flex;
   }
 
-  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup),
-  #dungeon-size-popup {
+  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) {
     width: 340px;
     max-width: 90vw;
     height: 230px;
@@ -7989,14 +7864,12 @@ body.tiny-landscape #stats-container {
     background-size: 100% 100%;
   }
 
-  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) h2,
-  #dungeon-size-popup h2 {
+  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) h2 {
     font-size: 1.1em;
     margin-bottom: 6px;
   }
 
-  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) p,
-  #dungeon-size-popup p {
+  :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup) p {
     font-size: 0.8em;
     margin: 6px 0;
   }
@@ -11092,7 +10965,7 @@ body.tiny-landscape #stats-container {
 
 /* The crafting window (js/core/crafting.ts): the recipes a station offers, as the vendor window lists its stock. The
    professions window (professions.ts) and the trainer's (trainer.ts) are drawn the same. */
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window) {
   position: fixed;
   z-index: 1003;
   top: 14%;
@@ -11114,7 +10987,7 @@ body.tiny-landscape #stats-container {
   zoom: var(--ui-scale, 1);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window) h2 {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window) h2 {
   margin: 0;
   font-family: 'Comic Relief';
   font-size: 1.4em;
@@ -11123,7 +10996,7 @@ body.tiny-landscape #stats-container {
   text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-list {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -11136,31 +11009,31 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.25);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-list::-webkit-scrollbar,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list::-webkit-scrollbar,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar {
   width: 4px;
   height: 4px;
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-list::-webkit-scrollbar-track,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar-track {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list::-webkit-scrollbar-track,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar-track {
   background: rgba(101, 59, 29, 0.35);
   border-radius: 4px;
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-list::-webkit-scrollbar-thumb,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar-thumb {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list::-webkit-scrollbar-thumb,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar-thumb {
   background: linear-gradient(180deg, #ffab25 0%, #e08900 100%);
   border-radius: 4px;
   border: 1px solid #b87100;
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-list::-webkit-scrollbar-thumb:hover,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar-thumb:hover {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list::-webkit-scrollbar-thumb:hover,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-list::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(180deg, #ffc25e 0%, #ffab25 100%);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-row {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-row {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -11171,13 +11044,13 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.3);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-head {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-head {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name {
   flex: 1;
   min-width: 0;
   font-size: 13px;
@@ -11188,7 +11061,7 @@ body.tiny-landscape #stats-container {
   text-overflow: ellipsis;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-amount {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-amount {
   flex: none;
   width: 44px;
   height: 22px;
@@ -11201,12 +11074,12 @@ body.tiny-landscape #stats-container {
   color: #FFF1DA;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-make:disabled {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-make:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-materials {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-materials {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 10px;
@@ -11215,17 +11088,17 @@ body.tiny-landscape #stats-container {
 }
 
 /* Fewer held than the recipe needs. */
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-material.short {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-material.short {
   color: #ff6b6b;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-none {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-none {
   margin: auto;
   font-size: 13px;
   opacity: 0.8;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button {
   flex: none;
   min-width: 62px;
   height: 24px;
@@ -11243,38 +11116,38 @@ body.tiny-landscape #stats-container {
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button:hover:not(:disabled) {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button:hover:not(:disabled) {
   filter: brightness(1.1);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button:disabled {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button:disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.danger {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button.danger {
   border-color: #7a3838;
   background: linear-gradient(180deg, #a85555 0%, #8f4545 100%);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.small {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button.small {
   border-color: rgba(255, 241, 218, 0.35);
   background: rgba(0, 0, 0, 0.35);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .button-container {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .button-container {
   display: flex;
   justify-content: center;
   gap: 10px;
 }
 
 /* What a recipe still teaches the player. */
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-orange { color: #ff9a4d; }
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-yellow { color: #ffe94d; }
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-green { color: #62cf5c; }
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-gray { color: #b0a99c; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name.craft-orange { color: #ff9a4d; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name.craft-yellow { color: #ffe94d; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name.craft-green { color: #62cf5c; }
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name.craft-gray { color: #b0a99c; }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-group {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-group {
   flex: none;
   padding: 4px 2px 0;
   font-size: 12px;
@@ -11282,44 +11155,44 @@ body.tiny-landscape #stats-container {
   opacity: 0.85;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-where,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-progress,
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-price {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-where,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-progress,
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-price {
   flex: none;
   font-size: 12px;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-about {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-about {
   display: flex;
   flex-direction: column;
   gap: 6px;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-words {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-words {
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-words .craft-name {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-words .craft-name {
   flex: none;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-note {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-note {
   margin: 0;
   font-size: 12px;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-question {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-question {
   margin: 0;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
   font-size: 13px;
   text-align: center;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-bar {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-bar {
   position: relative;
   height: 18px;
   overflow: hidden;
@@ -11331,12 +11204,12 @@ body.tiny-landscape #stats-container {
   text-align: center;
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-bar > span {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-bar > span {
   position: relative;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.9);
 }
 
-:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-fill {
+:is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-fill {
   position: absolute;
   inset: 0 auto 0 0;
   background: linear-gradient(180deg, #62b858 0%, #3f8a39 100%);
@@ -11399,7 +11272,7 @@ body.tiny-landscape #stats-container {
   width: 680px;
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-pages {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-pages {
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr);
   gap: 12px;
@@ -11407,7 +11280,7 @@ body.tiny-landscape #stats-container {
   max-height: 62vh;
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-list {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list {
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -11420,7 +11293,7 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.25);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-detail {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-detail {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -11428,14 +11301,14 @@ body.tiny-landscape #stats-container {
   min-height: 0;
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-detail .craft-list {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-detail .craft-list {
   flex: 1;
   height: auto;
   min-height: 90px;
   max-height: none;
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-group {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-group {
   flex: none;
   display: flex;
   justify-content: space-between;
@@ -11446,11 +11319,11 @@ body.tiny-landscape #stats-container {
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-list > * ~ .profession-group {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list > * ~ .profession-group {
   margin-top: 6px;
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-pick {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-pick {
   flex: none;
   display: flex;
   align-items: center;
@@ -11466,16 +11339,16 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.3);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-pick:hover {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-pick:hover {
   background: rgba(0, 0, 0, 0.45);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-pick[aria-pressed="true"] {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-pick[aria-pressed="true"] {
   border-color: #ffd98a;
   background: rgba(0, 0, 0, 0.5);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-free {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-free {
   flex: none;
   padding: 7px 8px;
   font-size: 12px;
@@ -11484,7 +11357,7 @@ body.tiny-landscape #stats-container {
   opacity: 0.8;
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-about {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-about {
   flex: none;
   gap: 8px;
   padding: 10px;
@@ -11493,20 +11366,20 @@ body.tiny-landscape #stats-container {
   background: rgba(0, 0, 0, 0.42);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-title {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-title {
   font-size: 17px;
   font-weight: 600;
   line-height: 1.2;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-rank {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-rank {
   color: #ffd98a;
   font-size: 13px;
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-next {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-next {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 12px;
@@ -11514,12 +11387,12 @@ body.tiny-landscape #stats-container {
   text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
 }
 
-:is(#professions-window, #finder-container, #battle-container) .profession-ready {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-ready {
   color: #a9e89f;
 }
 
 /* What is done anywhere: a button each. */
-:is(#professions-window, #finder-container, #battle-container) .profession-starts {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-starts {
   flex: none;
   display: flex;
   flex-wrap: wrap;
@@ -11625,7 +11498,7 @@ body.tiny-landscape #stats-container {
 
 /* A phone held sideways: at the top, with a list as tall as the screen leaves room for. */
 @media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window) {
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window) {
     top: 6px;
     padding: 20px 22px 14px;
     gap: 6px;
@@ -11677,15 +11550,13 @@ body.tiny-landscape #stats-container {
   #confirm-guild-leader,
   #confirm-disband,
   #trade-accept,
-  #report-send,
-  #dungeon-size-popup button,
   #vendor-window .vendor-buy,
   #vendor-window .vendor-tab[aria-selected="true"],
   #subclass-window .talent-tree[aria-pressed="true"],
   #auction-window .auction-button[aria-pressed="true"],
   #auction-window .auction-button.auction-go,
   #mail-window .mail-button.primary,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button
 ) {
   background: #e08900;
   border: 1px solid #b87100;
@@ -11709,15 +11580,13 @@ body.tiny-landscape #stats-container {
   #confirm-guild-leader,
   #confirm-disband,
   #trade-accept,
-  #report-send,
-  #dungeon-size-popup button,
   #vendor-window .vendor-buy,
   #vendor-window .vendor-tab[aria-selected="true"],
   #subclass-window .talent-tree[aria-pressed="true"],
   #auction-window .auction-button[aria-pressed="true"],
   #auction-window .auction-button.auction-go,
   #mail-window .mail-button.primary,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button
 ):hover:not(:disabled) {
   background: #ef9a12;
   -webkit-box-shadow: none;
@@ -11736,15 +11605,13 @@ body.tiny-landscape #stats-container {
   #confirm-guild-leader,
   #confirm-disband,
   #trade-accept,
-  #report-send,
-  #dungeon-size-popup button,
   #vendor-window .vendor-buy,
   #vendor-window .vendor-tab[aria-selected="true"],
   #subclass-window .talent-tree[aria-pressed="true"],
   #auction-window .auction-button[aria-pressed="true"],
   #auction-window .auction-button.auction-go,
   #mail-window .mail-button.primary,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button
 ):active:not(:disabled) {
   background: #c97b00;
   -webkit-box-shadow: none;
@@ -11761,15 +11628,13 @@ body.tiny-landscape #stats-container {
   #cancel-guild-leader,
   #cancel-disband,
   #trade-cancel,
-  #report-cancel,
-  #dungeon-size-popup button:last-child,
   #vendor-close,
   #mail-close,
   #vendor-window .vendor-tab:not([aria-selected="true"]),
   #subclass-window .talent-tree:not([aria-pressed="true"]),
   #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
   #mail-window .mail-button:not(.primary),
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.danger
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button.danger
 ) {
   background: transparent;
   border: 1px solid rgba(139, 112, 48, 0.75);
@@ -11790,15 +11655,13 @@ body.tiny-landscape #stats-container {
   #cancel-guild-leader,
   #cancel-disband,
   #trade-cancel,
-  #report-cancel,
-  #dungeon-size-popup button:last-child,
   #vendor-close,
   #mail-close,
   #vendor-window .vendor-tab:not([aria-selected="true"]),
   #subclass-window .talent-tree:not([aria-pressed="true"]),
   #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
   #mail-window .mail-button:not(.primary),
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.danger
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button.danger
 ):hover:not(:disabled) {
   background: rgba(139, 112, 48, 0.15);
   -webkit-box-shadow: none;
@@ -11814,15 +11677,13 @@ body.tiny-landscape #stats-container {
   #cancel-guild-leader,
   #cancel-disband,
   #trade-cancel,
-  #report-cancel,
-  #dungeon-size-popup button:last-child,
   #vendor-close,
   #mail-close,
   #vendor-window .vendor-tab:not([aria-selected="true"]),
   #subclass-window .talent-tree:not([aria-pressed="true"]),
   #auction-window .auction-button:not([aria-pressed="true"]):not(.auction-go),
   #mail-window .mail-button:not(.primary),
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.danger
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button.danger
 ):active:not(:disabled) {
   background: rgba(139, 112, 48, 0.25);
   -webkit-box-shadow: none;
@@ -11849,9 +11710,6 @@ body.tiny-landscape #stats-container {
   #cancel-disband,
   #trade-accept,
   #trade-cancel,
-  #report-send,
-  #report-cancel,
-  #dungeon-size-popup button,
   #vendor-close,
   #mail-close,
   #vendor-window .vendor-buy,
@@ -11859,7 +11717,7 @@ body.tiny-landscape #stats-container {
   #subclass-window .talent-tree,
   #auction-window .auction-button,
   #mail-window .mail-button,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button
 ):focus-visible {
   outline: 2px solid #8a5a0c;
   outline-offset: 2px;
@@ -11870,9 +11728,8 @@ body.tiny-landscape #stats-container {
   #vendor-window .vendor-buy,
   #auction-window .auction-button,
   #mail-window .mail-button,
-  #report-send,
   #trade-accept,
-  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button
+  :is(#craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button
 ):disabled {
   opacity: 0.45;
   cursor: default;
@@ -11888,8 +11745,6 @@ body.tiny-landscape #stats-container {
    no shadow behind them. */
 :is(
   :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup),
-  #dungeon-size-popup,
-  #report-popup,
   #trade-window,
   #creature-loot-popup,
   #vendor-window,
@@ -11910,7 +11765,6 @@ body.tiny-landscape #stats-container {
 }
 :is(
   :is(#invitation-popup, #finder-ready-popup, #battle-ready-popup),
-  #dungeon-size-popup,
   #death-popup,
   #revive-popup,
   #graveyard-resurrect-popup,
@@ -12605,13 +12459,13 @@ body.tiny-landscape #stats-container {
   box-shadow: none;
 }
 
-/* ---------- The small message popups (an invitation, a summon, a trade request, a dungeon's group size, a report, death
+/* ---------- The small message popups (an invitation, a summon, a trade request, a dungeon's group size, death
    and revival, deleting an item, the guild's confirmations): their own torn paper picture (ui-message-popup.png, 292 x 196,
    its inner page x 36-262 y 48-180), with the quest window's contents on that page: its title with the diamond under it,
    its ink text, and its foot (.quest-buttons), right-aligned under a full-width line, the way out first and the main
    action last. The padding is a share of the popup's width, so the text stays on the inner page at any size, and the paper
    stretches downwards when a popup holds more than it has room for. ---------- */
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup {
   box-sizing: border-box;
   --popup-width: min(494px, 92vw);
@@ -12631,7 +12485,7 @@ body.tiny-landscape #stats-container {
   font-family: 'Comic Relief', sans-serif;
   font-size: 14px;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup h2 {
   margin: 0 0 10px;
   padding: 0 20px;
@@ -12643,7 +12497,7 @@ body.tiny-landscape #stats-container {
   text-align: center;
   text-shadow: none;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup h2::after {
   content: "";
   display: block;
@@ -12654,7 +12508,7 @@ body.tiny-landscape #stats-container {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup p {
   margin: 0 0 12px;
   font-family: 'Comic Relief', sans-serif;
@@ -12680,7 +12534,7 @@ body.tiny-landscape #stats-container {
 #delete-item-popup.popup p.delete-item-note strong {
   color: #3d2b12;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container {
   position: relative;
   display: flex;
@@ -12691,7 +12545,7 @@ body.tiny-landscape #stats-container {
   margin-top: 4px;
   padding-top: 14px;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container::before {
   content: "";
   position: absolute;
@@ -12702,7 +12556,7 @@ body.tiny-landscape #stats-container {
   background: rgba(139, 112, 48, 0.55);
   pointer-events: none;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container button {
   width: auto;
   min-width: 104px;
@@ -12717,53 +12571,11 @@ body.tiny-landscape #stats-container {
   white-space: nowrap;
 }
 /* The way out sits first, as Decline does in the quest window. */
-:is(:is(#decline-invitation, #finder-decline, #battle-decline), #decline-graveyard-revive, #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel),
-#dungeon-size-popup .button-container button:last-child {
+:is(:is(#decline-invitation, #finder-decline, #battle-decline), #decline-graveyard-revive, #cancel-delete-item, #cancel-guild-leader, #cancel-disband) {
   order: -1;
 }
-/* The difficulties of a dungeon and its group sizes, each a row of its own over Cancel, as large as the popup's other
-   buttons; under the difficulties, why one is locked. */
-#dungeon-size-popup.popup :is(.dungeon-modes, .dungeon-sizes) {
-  display: flex;
-  justify-content: center;
-  gap: 8px;
-  margin: 0 0 12px;
-}
-#dungeon-size-popup.popup .dungeon-modes-locked {
-  margin: -4px 0 12px;
-  color: #3d2b12;
-  font-family: 'Comic Relief', sans-serif;
-  font-size: 12px;
-  line-height: 1.4;
-  text-align: center;
-}
-#dungeon-size-popup.popup :is(.dungeon-mode, .dungeon-sizes button) {
-  width: auto;
-  min-width: 88px;
-  height: 32px;
-  margin: 0;
-  padding: 0 12px;
-  font-family: 'Comic Relief', sans-serif;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: normal;
-  white-space: nowrap;
-}
-#dungeon-size-popup.popup .dungeon-mode:disabled {
-  background: #e0b79a;
-  border-color: #b87100;
-  color: #6b5232;
-  cursor: default;
-  filter: none;
-  opacity: 0.8;
-}
-#dungeon-size-popup.popup .dungeon-mode[aria-pressed="false"]:not(:disabled) {
-  background: #e0b79a;
-  border-color: #b87100;
-  color: #3d2b12;
-}
-/* The delete popup's "delete" box and the report's details: the page's text boxes (the guild window's). */
-:is(#delete-item-popup, #report-popup).popup :is(input, textarea) {
+/* The delete popup's "delete" box: the page's text box (the guild window's). */
+#delete-item-popup.popup :is(input, textarea) {
   box-sizing: border-box;
   width: 100%;
   margin: 0 0 12px;
@@ -12796,83 +12608,46 @@ body.tiny-landscape #stats-container {
   box-shadow: none;
   cursor: default;
 }
-:is(#delete-item-popup, #report-popup).popup :is(input, textarea):focus {
+#delete-item-popup.popup :is(input, textarea):focus {
   border-color: rgba(61, 43, 18, 0.75);
   background: rgba(255, 241, 218, 0.7);
 }
-:is(#delete-item-popup, #report-popup).popup :is(input, textarea)::placeholder {
+#delete-item-popup.popup :is(input, textarea)::placeholder {
   color: rgba(61, 43, 18, 0.5);
-}
-/* A report's reasons: outlined as the quest window's second button, gold once picked. */
-#report-popup.popup .report-reasons {
-  justify-content: center;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-#report-popup.popup .report-reason {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid rgba(139, 112, 48, 0.75);
-  border-radius: 3px;
-  background: transparent;
-  color: #3d2b12;
-  font-size: 13px;
-  font-weight: 700;
-  text-shadow: none;
-}
-#report-popup.popup .report-reason:hover {
-  background: rgba(139, 112, 48, 0.15);
-}
-#report-popup.popup .report-reason[aria-checked="true"] {
-  border-color: #b87100;
-  background: #e08900;
-  color: #2a1c10;
-  text-shadow: none;
 }
 /* On the torn paper's brown the quest book's olive gold (#8b7030) turns muddy: the lines and the outlined button are in
    the ink instead, and the way out is the guild window's light button (the bottom plate's cream inside the frame's
    dark gold); the buttons sit centered on the paper. */
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container {
   justify-content: center;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container::before {
   background: rgba(42, 28, 16, 0.3);
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup h2::after {
   background:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%233d2b12' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%232a1c10' fill-opacity='0.35'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(:is(#decline-invitation, #finder-decline, #battle-decline), #decline-graveyard-revive,
-  #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel),
-#dungeon-size-popup.popup .button-container button:last-child {
+  #cancel-delete-item, #cancel-guild-leader, #cancel-disband) {
   background: #e0b79a;
   border: 1px solid #b87100;
   color: #3d2b12;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(:is(#decline-invitation, #finder-decline, #battle-decline), #decline-graveyard-revive,
-  #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel):hover,
-#dungeon-size-popup.popup .button-container button:last-child:hover {
+  #cancel-delete-item, #cancel-guild-leader, #cancel-disband):hover {
   background: #ead0b8;
 }
-:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #dungeon-size-popup, #report-popup, #death-popup, #revive-popup, #graveyard-resurrect-popup,
+:is(:is(#invitation-popup, #finder-ready-popup, #battle-ready-popup), #death-popup, #revive-popup, #graveyard-resurrect-popup,
   #delete-item-popup, #guild-confirm-popup).popup .button-container button:is(:is(#decline-invitation, #finder-decline, #battle-decline), #decline-graveyard-revive,
-  #cancel-delete-item, #cancel-guild-leader, #cancel-disband, #report-cancel):active,
-#dungeon-size-popup.popup .button-container button:last-child:active {
+  #cancel-delete-item, #cancel-guild-leader, #cancel-disband):active {
   background: #d3a688;
-}
-#report-popup.popup .report-reason:not([aria-checked="true"]) {
-  background: #e0b79a;
-  border-color: #b87100;
-  color: #3d2b12;
-}
-#report-popup.popup .report-reason:not([aria-checked="true"]):hover {
-  background: #ead0b8;
 }
 
 /* ---------- The friends window in the quest window's style: the same picture (ui-book.png) drawn as the quest window
@@ -13284,7 +13059,7 @@ body.tiny-landscape #stats-container {
   right: 20px;
 }
 /* A frame drawn as a 22 px border (border-image): the X is placed from inside that border already. */
-:is(#quest-log-container, #quest-frame-container, #friends-list-container, #inventory, #spell-book-container, #collectables-container, #professions-window, #subclass-window, :is(#achievements-container, #finder-container, #battle-container), #network-container) > .panel-close:not(#_),
+:is(#quest-log-container, #quest-frame-container, #friends-list-container, #inventory, #spell-book-container, #collectables-container, #professions-window, #subclass-window, #report-window, :is(#achievements-container, #finder-container, #battle-container), #network-container) > .panel-close:not(#_),
 :is(#pause-menu, #options-menu) .pause-header .menu-close-button:not(#_) {
   top: 4px;
   right: 2px;
@@ -13602,7 +13377,7 @@ body.tiny-landscape #stats-container {
 #professions-window {
   width: 680px;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window) {
   padding: 0 10px 8px;
   gap: 10px;
   /* The page's color under the picture, inside its outer rim: at some screen scales the picture's slices land on
@@ -13618,7 +13393,7 @@ body.tiny-landscape #stats-container {
   color: #2a1c10;
   font-size: 13px;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) h2 {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window) h2 {
   position: relative;
   padding: 4px 30px 0;
   color: #3d2b12;
@@ -13627,7 +13402,7 @@ body.tiny-landscape #stats-container {
   letter-spacing: 0.5px;
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) h2::after {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window) h2::after {
   content: "";
   display: block;
   height: 11px;
@@ -13636,13 +13411,13 @@ body.tiny-landscape #stats-container {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='11' height='11'%3E%3Cpath d='M5.5 1 10 5.5 5.5 10 1 5.5z' fill='%23ecd6a4' stroke='%238b7030' stroke-width='1.3'/%3E%3C/svg%3E") center / 11px 11px no-repeat,
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1' height='1'%3E%3Crect width='1' height='1' fill='%238b7030' fill-opacity='0.65'/%3E%3C/svg%3E") center / 100% 1px no-repeat;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-pages {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-pages {
   grid-template-columns: 210px minmax(0, 1fr);
   gap: 0;
   height: 420px;
 }
 /* Left page: the professions, the spine on its right edge (as #quest-log-left). */
-:is(#professions-window, #finder-container, #battle-container) .profession-list {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list {
   gap: 2px;
   padding: 0 12px 0 2px;
   border: 0;
@@ -13652,12 +13427,12 @@ body.tiny-landscape #stats-container {
   -webkit-box-shadow: 1px 0 0 rgba(255, 241, 218, 0.35);
   box-shadow: 1px 0 0 rgba(255, 241, 218, 0.35);
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-detail {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-detail {
   gap: 10px;
   padding: 0 4px 0 16px;
 }
 /* Headings: small capitals over a hairline, the count on the right. */
-:is(#professions-window, #finder-container, #battle-container) .profession-group {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-group {
   padding: 0 2px 3px;
   border-bottom: 1px solid rgba(139, 112, 48, 0.35);
   color: #3d2b12;
@@ -13667,13 +13442,13 @@ body.tiny-landscape #stats-container {
   text-transform: uppercase;
   text-shadow: none;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-list > * ~ .profession-group {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list > * ~ .profession-group {
   margin-top: 10px;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-list > .profession-group {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list > .profession-group {
   margin-bottom: 4px;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-pick {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-pick {
   min-height: 46px;
   padding: 4px 8px 4px 6px;
   border: 0;
@@ -13682,27 +13457,27 @@ body.tiny-landscape #stats-container {
   color: #2a1c10;
   transition: background-color 0.12s ease;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-pick:hover {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-pick:hover {
   background: rgba(61, 43, 18, 0.08);
 }
 /* The one shown: a brown wash and nothing else, no mark down its side. */
-:is(#professions-window, #finder-container, #battle-container) .profession-pick[aria-pressed="true"] {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-pick[aria-pressed="true"] {
   background: rgba(61, 43, 18, 0.1);
   -webkit-box-shadow: none;
   box-shadow: none;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-pick .craft-name {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-pick .craft-name {
   color: #2a1c10;
   font-size: 13px;
   font-weight: 700;
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-note {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-note {
   color: #3d2b12;
   font-size: 11.5px;
   text-shadow: none;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-free {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-free {
   margin-top: 2px;
   padding: 7px 8px;
   border: 1px dashed rgba(139, 112, 48, 0.5);
@@ -13714,7 +13489,7 @@ body.tiny-landscape #stats-container {
 }
 
 /* Right page: the profession picked. */
-:is(#professions-window, #finder-container, #battle-container) .profession-about {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-about {
   gap: 8px;
   padding: 0 0 12px;
   border: 0;
@@ -13722,32 +13497,32 @@ body.tiny-landscape #stats-container {
   border-radius: 0;
   background: none;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-about .craft-head {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-about .craft-head {
   gap: 10px;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-title {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-title {
   color: #2a1c10;
   font-size: 18px;
   font-weight: 700;
   text-shadow: none;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-rank {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-rank {
   color: #3d2b12;
   font-size: 12.5px;
   font-weight: 700;
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) p.profession-note {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) p.profession-note {
   color: #3d2b12;
   font-size: 12.5px;
   line-height: 1.45;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-question {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-question {
   color: #2a1c10;
   text-shadow: none;
 }
 /* The skill: a flat bar in the page's ink, filled in a muted gold (lighter than an achievement's: it has words on it). */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-bar {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-bar {
   height: 16px;
   border: 1px solid rgba(61, 43, 18, 0.4);
   border-radius: 3px;
@@ -13757,69 +13532,69 @@ body.tiny-landscape #stats-container {
   font-weight: 700;
   line-height: 16px;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-bar > span {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-bar > span {
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-fill {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-fill {
   background: #c9a868;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-next {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-next {
   color: #3d2b12;
   font-size: 12px;
   text-shadow: none;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-ready {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-ready {
   color: #2c3a08;
   font-weight: 700;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-needs {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-needs {
   text-shadow: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-need {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-need {
   color: #6e150c;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .profession-need.met {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .profession-need.met {
   color: #2c3a08;
 }
 /* Give up: only outlined, as the quest window's way out. */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.small {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button.small {
   background: transparent;
   border: 1px solid rgba(61, 43, 18, 0.45);
   color: #3d2b12;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-button.small:hover:not(:disabled) {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-button.small:hover:not(:disabled) {
   background: rgba(61, 43, 18, 0.08);
 }
 
 /* The recipes: rows on the page, a dashed rule between them. */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-list {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-list {
   gap: 0;
   padding: 0 2px 0 0;
   border: 0;
   border-radius: 0;
   background: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-row {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-row {
   padding: 6px 4px;
   border: 0;
   border-bottom: 1px dashed rgba(139, 112, 48, 0.3);
   border-radius: 0;
   background: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-row:last-child {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-row:last-child {
   border-bottom: 0;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name {
   color: #2a1c10;
   font-weight: 700;
   text-shadow: none;
 }
 /* What a recipe still teaches (orange, yellow, green, gray, as the game has it), in muted earth shades of those. */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-orange { color: #6b2405; }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-yellow { color: #4a3800; }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-green { color: #2c3a08; }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-name.craft-gray { color: #403a33; }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-group {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name.craft-orange { color: #6b2405; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name.craft-yellow { color: #4a3800; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name.craft-green { color: #2c3a08; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-name.craft-gray { color: #403a33; }
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-group {
   padding: 8px 2px 3px;
   color: #3d2b12;
   font-size: 10.5px;
@@ -13828,30 +13603,30 @@ body.tiny-landscape #stats-container {
   text-transform: uppercase;
   opacity: 1;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-materials {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-materials {
   color: #3d2b12;
   opacity: 1;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-material.short {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-material.short {
   color: #6e150c;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window) :is(.craft-where, .craft-progress, .craft-price) {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window) :is(.craft-where, .craft-progress, .craft-price) {
   color: #3d2b12;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-none {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-none {
   color: #3d2b12;
   font-style: italic;
   opacity: 1;
 }
 /* How many to make: the book's text box. */
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-amount {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-amount {
   border: 1px solid rgba(61, 43, 18, 0.4);
   background: rgba(255, 241, 218, 0.5);
   color: #3d2b12;
   font-family: 'Comic Relief', sans-serif;
   outline: none;
 }
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .craft-amount:focus {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .craft-amount:focus {
   border-color: rgba(61, 43, 18, 0.75);
 }
 
@@ -14241,8 +14016,8 @@ body.tiny-landscape #stats-container {
   #subclass-window .subclass-pick { margin-top: 4px; }
 }
 
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .item-frame[data-quality="common"],
-:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #finder-container, #battle-container) .item-frame:not([data-quality]) {
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .item-frame[data-quality="common"],
+:is(#professions-window, #craft-window, #trainer-window, #subclass-window, #report-window, #finder-container, #battle-container) .item-frame:not([data-quality]) {
   border-color: rgba(61, 43, 18, 0.35);
   background: rgba(255, 249, 235, 0.45);
 }
@@ -14409,6 +14184,73 @@ body.tiny-landscape #stats-container {
   font-style: italic;
 }
 
+/* ---------- Reporting a player (js/core/report.ts): the professions window, the reasons on the left, who it is about and what
+   happened on the right. ---------- */
+#report-window {
+  width: 580px;
+  max-width: calc((100vw - 16px) / var(--ui-scale, 1));
+  z-index: 1005;
+}
+#report-window .profession-pages {
+  height: auto;
+  max-height: none;
+}
+#report-window .profession-pick[aria-checked="true"] {
+  background: rgba(61, 43, 18, 0.1);
+}
+#report-window .report-face {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+}
+#report-window textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 90px;
+  box-sizing: border-box;
+  padding: 7px 9px;
+  resize: none;
+  border: 1px solid rgba(61, 43, 18, 0.4);
+  border-radius: 3px;
+  background: rgba(255, 241, 218, 0.5);
+  color: #2a1c10;
+  font-family: 'Comic Relief', sans-serif;
+  font-size: 13px;
+  line-height: 1.4;
+  outline: none;
+}
+#report-window textarea:focus {
+  border-color: rgba(61, 43, 18, 0.75);
+}
+#report-window textarea::placeholder {
+  color: #3d2b12;
+  opacity: 0.75;
+}
+#report-window .button-container {
+  justify-content: flex-end;
+}
+#report-window .craft-button {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+/* A phone held upright: the reasons over the rest. */
+@media (max-width: 600px) {
+  #report-window .profession-pages {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  #report-window:not(#_) .profession-list {
+    margin-right: 0;
+    padding: 0;
+  }
+  #report-window:not(#_) .profession-detail {
+    padding: 0;
+    border-left: 0;
+  }
+}
+
 /* ---------- The group finder (key I, js/core/finder.ts) and the battlegrounds (key H, js/core/battleground.ts): the professions window. ---------- */
 :is(#finder-body, #battle-body) {
   flex: 1 1 auto;
@@ -14481,7 +14323,7 @@ body.tiny-landscape #stats-container {
 }
 /* The two pages of the book are as far from the line between them as from each other's edges: a scrollbar hangs beside what it
    scrolls, in that margin, and keeps its room when there is nothing to scroll, so nothing moves from page to page. */
-:is(#professions-window, #finder-container, #battle-container) .profession-list {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-list {
   margin-right: 6px;
   padding: 0 6px 0 0;
   border-right: 0;
@@ -14489,16 +14331,16 @@ body.tiny-landscape #stats-container {
   box-shadow: none;
   scrollbar-gutter: stable;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-detail {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-detail {
   padding: 0 0 0 16px;
   border-left: 2px solid rgba(139, 112, 48, 0.45);
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-detail .craft-list {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-detail .craft-list {
   margin: 0 -10px 0 -6px;
   padding: 0 6px;
   scrollbar-gutter: stable;
 }
-:is(#professions-window, #finder-container, #battle-container) .profession-detail .craft-row {
+:is(#professions-window, #finder-container, #battle-container, #report-window) .profession-detail .craft-row {
   padding: 5px 0;
 }
 .battle-coins {
@@ -15313,10 +15155,10 @@ html.hand-held, html.hand-held * { cursor: none !important; }
     max-height: none;
   }
   /* These stand on their own over the world. */
-  body > :is(#vendor-window, #trade-window, #auction-window, #mail-window, #craft-window, #professions-window, #trainer-window, #subclass-window, #creature-loot-popup, #pause-menu-container, #options-menu-container, .popup) {
+  body > :is(#vendor-window, #trade-window, #auction-window, #mail-window, #craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #creature-loot-popup, #pause-menu-container, #options-menu-container, .popup) {
     --ui-scale: var(--window-scale, 1);
   }
-  body > :is(#vendor-window, #trade-window, #auction-window, #mail-window, #craft-window, #professions-window, #trainer-window, #subclass-window, #creature-loot-popup) {
+  body > :is(#vendor-window, #trade-window, #auction-window, #mail-window, #craft-window, #professions-window, #trainer-window, #subclass-window, #report-window, #creature-loot-popup) {
     max-height: calc(100vh / var(--ui-scale) - 12px);
   }
   body > #auction-window {

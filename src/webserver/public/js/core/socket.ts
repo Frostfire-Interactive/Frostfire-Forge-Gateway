@@ -38,7 +38,8 @@ import { setSelfDead, setSelfGhost, clearSelfDeath, showReviveOfferPopup, hideRe
 import { setSpiritHealer } from "./spirithealer.js";
 import { updateFriendsList, updateIgnoredList } from "./friends.ts";
 import { startStatPreview, noteSelfSpritesChanged } from "./preview.js";
-import { createInvitationPopup, createDungeonSizePopup } from "./invites.ts";
+import { createInvitationPopup } from "./invites.ts";
+import { onDungeonSettings } from "./dungeonsettings.js";
 import { raiseGates } from "./battlestate.js";
 import { inPartyOf, selectedPlayerOf, setFarPartyTarget, setFarPartyTargetAnim, setPartyTarget } from "./partytarget.ts";
 import { showTrade, closeTrade } from "./trade.ts";
@@ -2696,6 +2697,10 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       import("./battleground.js").then((m) => m.onBattlePacket(type, data));
       break;
     }
+    case "WINDOW_PICTURES": {
+      import("./windowpictures.js").then((m) => m.onWindowPictures(data));
+      break;
+    }
     case "FINDER_STATUS": {
       import("./finder.js").then((m) => m.onFinderStatus(data));
       break;
@@ -2708,8 +2713,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
       import("./finder.js").then((m) => m.onFinderOffer(data));
       break;
     }
-    case "DUNGEON_SIZE_CHOICE": {
-      createDungeonSizePopup(data);
+    case "DUNGEON_SETTINGS": {
+      onDungeonSettings(data);
       break;
     }
     case "UPDATE_FRIENDS": {
@@ -2862,6 +2867,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
         currentPlayer.party = data.members || [];
         createPartyUI(currentPlayer.party, Array.from(cache.players));
         import("./finder.js").then((m) => m.finderPartyChanged());
+        // (they go by the leader of the party)
+        sendRequest({ type: "DUNGEON_SETTINGS", data: null });
       }
       break;
     }
@@ -5882,7 +5889,8 @@ async function dispatchMessage(type: string, data: any, bytes: Uint8Array, envel
             stats.absorbtion ?? t.stats?.absorbtion
           );
         }
-      } else if (username && inPartyOf(currentPlayer, username)) {
+      // (also before the party's list or the player's own character is here: kept until there are frames)
+      } else if (username) {
 
         updatePartyMemberStats(
           username,

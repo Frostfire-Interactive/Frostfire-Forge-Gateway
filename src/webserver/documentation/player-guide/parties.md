@@ -60,6 +60,7 @@ The leader is the player who started the party.
 | Invite more players | Use the player menu or `/invite` |
 | Remove a member | **Right-click** the member's party frame and choose **Kick**. On a touch screen, tap the frame. |
 | Pass the lead | Leave the party. The next member becomes the leader. |
+| Set the difficulty and raid size | **Right-click** your own portrait. See [Choosing the difficulty](#/player-guide/dungeons/choosing-the-difficulty). |
 
 A kicked player is told they were removed, and the rest of the party is told who was kicked.
 

@@ -11,7 +11,11 @@ import { artIn } from "../webserver/public/js/core/pictureart";
 const page = globalThis as any;
 page.window ??= { devicePixelRatio: 1 };
 page.localStorage ??= { getItem: () => null, setItem: () => {} };
-const { fitted, spellLabel } = await import("../webserver/public/js/core/castbar");
+const { fitted, secondsLeft, spellLabel } = await import("../webserver/public/js/core/castbar");
+
+test("the seconds left of a cast are never wider than 0.0", () => {
+  expect([-5, 0, 449, 1500, 9940, 9960, 12_400].map(secondsLeft)).toEqual(["0.0", "0.0", "0.4", "1.5", "9.9", "10", "12"]);
+});
 
 test("the player's own cast bar has the bar and the colors of those over the heads", async () => {
   const read = (file: string) => Bun.file(new URL(`../webserver/public/${file}`, import.meta.url)).text();

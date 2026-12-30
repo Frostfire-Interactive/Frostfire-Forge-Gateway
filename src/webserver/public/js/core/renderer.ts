@@ -17,7 +17,7 @@ import { setSpriteView } from "./spriteview.js";
 import { drawSignsOn, drawUnderCovers, drawUnderCoversOn } from "./undercovers.js";
 import { smokeReach } from "./bodysmoke.js";
 import { getNearestNpcId, canInteractWith } from "./quest.js";
-import { stepCreatures, drawCreature, drawCreatureAgain, creatureEffects, creatureHost, drawMarkedGround, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, FEET_FRACTION, targetArrowFor } from "./creature.js";
+import { stepCreatures, drawCreature, drawCreatureAgain, creatureEffects, creatureHost, drawMarkedGround, drawFloatingTexts, creatureFeetY, parseCreatureTarget, creaturePositionFor, creatures, creatureAt, CLICK_SLOP, FEET_FRACTION, targetArrowFor } from "./creature.js";
 import { drawTargetArrow, TARGET_ARROWS } from "./targetmarker.js";
 import { backToFront, PLAYER_FEET, type Standing } from "./depthorder.js";
 import { trailsOf } from "./smokedepth.js";
@@ -61,7 +61,7 @@ import { drawSpiritHealer, spiritHealerHere } from './spirithealer.js';
 import { litLayers, renderLightMap } from './lightmap.js';
 import { skylight } from './skylight.js';
 import { lightDue } from './lightrate.js';
-import { applyWorldTransform, betweenPixels, snappedPixels, snapWorld, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldZoom } from './worldzoom.js';
+import { applyWorldTransform, betweenPixels, screenToWorld, snappedPixels, snapWorld, stepWorldZoom, worldOffset, viewWidth, viewHeight, userZoom, worldZoom } from './worldzoom.js';
 import { updateTileSounds } from './tilesounds.js';
 import { waveWind } from './tilewaves.js';
 import { groundCover, snowCoverOn } from './snowcover.js';
@@ -99,6 +99,9 @@ import { isWebkit } from "./renderpath.js";
 import { FAR, HARM, HEAL, drawGlow, placeOn, type Color } from "./aoeground.js";
 import { beginBodies, endBodies } from "./bodylook.js";
 import { fadeNames } from "./namefade.js";
+import { hoverOver, mouseSpot } from "./hoverlight.js";
+import { npcAt } from "./npcpick.js";
+import { playerAt } from "./playerpick.js";
 import { colorOf } from "./glworld/color.js";
 import { canvas, ctx, ghostCanvas, ghostCtx, aboveCanvas, aboveCtx, castbarCanvas, castbarCtx, debugLayerCanvas, debugLayerCtx, fpsSlider, healthBar, manaBar } from "./ui.js";
 import { editorOverlays } from "./editoroverlays.js";
@@ -168,6 +171,14 @@ function glideCarried(players: any[], now: number): void {
     const at = held ? glide.follow(p.id, p.renderPosition, own ?? p.position, now, own ? FOLLOW_OWN_MS : FOLLOW_MS) : glide.settle(p.id, p.renderPosition, now);
     if (at) { p.renderPosition.x = at.x; p.renderPosition.y = at.y; }
   }
+}
+
+/** Who a click would pick now: a creature before an NPC, and that before a player. */
+function underMouse(): any | null {
+  const spot = mouseSpot();
+  if (!spot || (window as any).tileEditor?.isActive || cache.groundTargetingSpell) return null;
+  const { x, y } = screenToWorld(spot.x, spot.y);
+  return creatureAt(x, y, false, CLICK_SLOP) ?? creatureAt(x, y, true, CLICK_SLOP) ?? npcAt(cache.npcs, x, y) ?? playerAt(x, y);
 }
 
 /** Draws a player as if they stood at (x, y): on a walk into or out of a portal (portaltransit.ts). */
@@ -1813,6 +1824,7 @@ function animationLoop(stamp?: number) {
 
   const effectSources: EffectSource[] = [];
   fadeNames(!!cache.targetId || playersArray.some((p) => p.targeted));
+  hoverOver(underMouse());
   const looks = showingLooks(visiblePlayers);
   for (const p of visiblePlayers) {
     const shown: any[] = [];
@@ -1961,6 +1973,8 @@ function animationLoop(stamp?: number) {
 
   const targetedCreature = parseCreatureTarget(cache.targetId);
   const standing: Standing[] = [];
+  // The player's own figure, for where something covers them (silhouette.ts).
+  let ownFigure: ((on: CanvasRenderingContext2D) => void) | null = null;
   // Those walking through a portal whose feet are past its plane: drawn in its opening, on its picture (portalfx.ts).
   const through: PortalWalker[] = [];
   const scene = ctx;
@@ -1996,6 +2010,7 @@ function animationLoop(stamp?: number) {
       continue;
     }
     const walked = at !== p.renderPosition;
+    if (p.id === cachedPlayerId && !p.isGhost) ownFigure = (on) => p.showCovered(on, at.x, at.y);
     standing.push({
       feet: at.y + PLAYER_FEET,
       own: p.id === cachedPlayerId,
@@ -2235,6 +2250,7 @@ function animationLoop(stamp?: number) {
     const at = worldOffset(smoothMapX, smoothMapY);
     coverCtx.save();
     coverCtx.translate(at.x, at.y);
+    if (upperLayer) withPlayer(true, () => ownFigure?.(coverCtx));
     drawTornadoesOverCovers(coverCtx, !!upperLayer);
     coverCtx.restore();
   }

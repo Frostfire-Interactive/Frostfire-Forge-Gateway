@@ -30,6 +30,8 @@ import { walkOf, poseAt, animationOf, isAway } from "./npcwalking.ts";
 import { serverNowMs } from "./ambience.js";
 import { changeLayeredAnimation } from "./layeredAnimation.js";
 import { drawCharacterShadow, figureOf } from "./charactershadow.js";
+import { drawBody, type BodyPart } from "./bodylook.js";
+import { hoverLook } from "./hoverlight.js";
 
 /** Where its middle is from its spot, in the world: the plain picture alone is drawn from its corner. */
 const middleOfNpc = (npc: any): number => (npc.layeredAnimation || npc.staticImage?.naturalWidth > 0 ? 0 : 16);
@@ -270,6 +272,12 @@ function createNPC(data: any) {
       context.globalAlpha = npcFade(this, now);
       // All of it from one pixel of the screen, as a player (player.ts show): the name moves with the figure.
       const x = snapWorld(this.position.x), y = snapWorld(this.position.y);
+      // The mouse over it lights it (hoverlight.ts): its pictures are then drawn as one body.
+      const look = hoverLook(this, null, now), parts: BodyPart[] = [];
+      const draw = (image: HTMLImageElement, left: number, top: number, width: number, height: number): void => {
+        if (look) parts.push({ image, x: left, y: top, width, height });
+        else context.drawImage(image, x + left, y + top, width, height);
+      };
 
       if (this.layeredAnimation) {
         // The shadow at its feet, as a player's (player.ts show()): an animated NPC is drawn about its position as they are.
@@ -283,24 +291,17 @@ function createNPC(data: any) {
           if (!frame?.imageElement?.complete || !frame.imageElement.naturalWidth) continue;
           const ox = frame.offset?.x || 0;
           const oy = frame.offset?.y || 0;
-          context.drawImage(
-            frame.imageElement,
-            x + Math.round(ox - frame.width / 2),
-            y + Math.round(oy - frame.height / 2),
-            frame.width,
-            frame.height
-          );
+          draw(frame.imageElement, Math.round(ox - frame.width / 2), Math.round(oy - frame.height / 2), frame.width, frame.height);
         }
+        if (look) drawBody(context, this, parts, look, x, y);
         context.restore();
       } else if ((this as any).staticImage?.complete && (this as any).staticImage.naturalWidth > 0) {
         const img = (this as any).staticImage as HTMLImageElement;
-        context.drawImage(
-          img,
-          x + Math.round(-img.width / 2),
-          y + Math.round(-img.height / 2)
-        );
+        draw(img, Math.round(-img.width / 2), Math.round(-img.height / 2), img.width, img.height);
+        if (look) drawBody(context, this, parts, look, x, y);
       } else if (npcImage) {
-        context.drawImage(npcImage, x, y, npcImage.width, npcImage.height);
+        draw(npcImage, 0, 0, npcImage.width, npcImage.height);
+        if (look) drawBody(context, this, parts, look, x, y);
       } else {
         context.globalAlpha = 1;
         return;

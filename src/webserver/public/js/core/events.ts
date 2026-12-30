@@ -30,7 +30,8 @@ import { isVendorOpen, sellItem } from "./vendor.js";
 import { touchStoneAt } from "./summonstones.js";
 import { setPartyTarget } from "./partytarget.js";
 import { pickablePlayer, shadowsStone, stoneAt } from "./stonelist.js";
-import { editableNpcAt, npcOver } from "./npcpick.js";
+import { editableNpcAt, npcAt, npcOver } from "./npcpick.js";
+import { mouseOver } from "./hoverlight.js";
 import { canOpenStaffTool } from "./stafftools.js";
 import { isMailOpen, attachItem, openNearestMailbox, mailboxAt } from "./mail.js";
 import { craftStationAt, openNearestStation, openStationAt } from "./crafting.js";
@@ -791,6 +792,11 @@ document.addEventListener("contextmenu", (event) => {
     return;
   }
 
+  if (!onWindows(event) && openUnitFrameMenu(event)) {
+    event.preventDefault();
+    return;
+  }
+
   if (onWindows(event)) {
 
     const partyMember = (event.target as HTMLElement).closest(".party-member") as HTMLElement;
@@ -908,7 +914,8 @@ canvas.addEventListener("touchstart", (e) => {
 
     const { x: worldX, y: worldY } = screenToWorld(screenX, screenY);
 
-    openWorldMenu({ clientX: longPressStartX, clientY: longPressStartY } as MouseEvent, worldX, worldY);
+    const at = { clientX: longPressStartX, clientY: longPressStartY } as MouseEvent;
+    if (!openUnitFrameMenu(at)) openWorldMenu(at, worldX, worldY);
 
     longPressTimer = null;
   }, 500);
@@ -1106,8 +1113,24 @@ function hoverUnitFrame(frame: HTMLElement | null): void {
   frame?.classList.add("hovered");
   frameUnderMouse = frame;
 }
-document.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse") hoverUnitFrame(unitFrameAt(event.clientX, event.clientY)); });
-document.documentElement.addEventListener("pointerleave", () => hoverUnitFrame(null));
+document.addEventListener("pointermove", (event) => {
+  if (event.pointerType !== "mouse") return;
+  const frame = unitFrameAt(event.clientX, event.clientY), rect = canvas.getBoundingClientRect();
+  hoverUnitFrame(frame);
+  // Who is under the mouse is lit (hoverlight.ts), but not through a window or a frame.
+  mouseOver(!frame && event.target === canvas ? { x: event.clientX - rect.left, y: event.clientY - rect.top } : null);
+});
+document.documentElement.addEventListener("pointerleave", () => {
+  hoverUnitFrame(null);
+  mouseOver(null);
+});
+
+/** A right click or long press on a unit frame: your own opens your menu, the others nothing. False when there is none. */
+function openUnitFrameMenu(event: MouseEvent): boolean {
+  const frame = unitFrameAt(event.clientX, event.clientY);
+  if (frame?.id === "self-frame" && cachedPlayerId) createContextMenu(event, cachedPlayerId);
+  return !!frame;
+}
 
 /** A click or tap on a unit frame: your own targets you, as your party frame does; the others keep the target. */
 function clickUnitFrame(clientX: number, clientY: number): boolean {
@@ -1189,16 +1212,7 @@ document.addEventListener("click", (event) => {
   }
 
   // Check if clicked on NPC
-  const clickedNpc = cache.npcs.find((npc: any) => {
-    // A sound NPC is only heard: there is nothing to click.
-    if (npc.sound_npc || npc.away) return false;
-    const npcX = npc.position.x;
-    const npcY = npc.position.y;
-    return (
-      worldX >= npcX - 16 - slop && worldX <= npcX + 32 + slop &&
-      worldY >= npcY - 24 - slop && worldY <= npcY + 48 + slop
-    );
-  });
+  const clickedNpc = npcAt(cache.npcs, worldX, worldY, slop);
 
   // A click on a summoning stone touches it, keeping the target (the party member to summon); the server says when it is
   // too far. A tap is the touch handler's (above), which touches it the same way.
@@ -1214,14 +1228,11 @@ document.addEventListener("click", (event) => {
   if (prevPlayer) {
     prevPlayer.targeted = false;
   }
-  const prevNpc = cache.npcs.find((npc: any) => npc.id === cache.targetId);
-  if (prevNpc) {
-    cache.targetId = null;
-  }
   setPartyTarget(null);
 
   if (clickedNpc) {
-    cache.targetId = clickedNpc.id;
+    // An NPC is talked to and is never a target.
+    cache.targetId = null;
     // A click on an NPC in reach talks to it, as the interact key does. A tap is the touch handler's (above).
     if (!isTouch && !isSelfActionLocked() && !(window as any).npcEditor?.isActive) void import("./quest.js").then((m) => m.interactWithNpc(clickedNpc));
     return;

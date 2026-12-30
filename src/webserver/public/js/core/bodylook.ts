@@ -10,8 +10,8 @@ import { placeOn, sizeOf, unscaleBody } from "./playersize.js";
 
 export interface Body { color: string; strength: number; transparency: number; edge?: string; edge_strength?: number; flames?: string; flames_light?: string; flames_light2?: string; flames_strength?: number; eyes?: string; eyes_strength?: number }
 type Rgb = readonly [number, number, number];
-/** A body as it is drawn: the colors, and the amounts from 0 to 1. */
-export interface ShownBody { color: Rgb; tint: number; clear: number; edge: Rgb; rim: number; flames: Rgb; light: Rgb; light2: Rgb; fire: number; eyes: Rgb; burn: number }
+/** A body as it is drawn: the colors, and the amounts from 0 to 1. `bright`: how much brighter than usual it is, in its own colors. */
+export interface ShownBody { color: Rgb; tint: number; clear: number; edge: Rgb; rim: number; flames: Rgb; light: Rgb; light2: Rgb; fire: number; eyes: Rgb; burn: number; bright?: number }
 
 /** ms from one look to the next. */
 const CHANGE_MS = 350;
@@ -33,7 +33,8 @@ export function bodyOf(effects: unknown, now: number = Date.now()): Body | null 
 }
 
 interface Change { to: string; from: ShownBody; at: number; shown: ShownBody }
-const PLAIN: ShownBody = { color: [0, 0, 0], tint: 0, clear: 0, edge: [0, 0, 0], rim: 0, flames: [0, 0, 0], light: [0, 0, 0], light2: [0, 0, 0], fire: 0, eyes: [0, 0, 0], burn: 0 };
+/** A body that nothing changes. */
+export const PLAIN: ShownBody = { color: [0, 0, 0], tint: 0, clear: 0, edge: [0, 0, 0], rim: 0, flames: [0, 0, 0], light: [0, 0, 0], light2: [0, 0, 0], fire: 0, eyes: [0, 0, 0], burn: 0 };
 const changes = new WeakMap<object, Change>();
 
 function rgb(hex: string | undefined, otherwise: Rgb): Rgb {
@@ -234,13 +235,9 @@ export function drawBody(context: CanvasRenderingContext2D, host: object, parts:
   const key = `${width}|${height}|${shown.tint}|${body.color.map(Math.round)}|${body.rim > 0}|${body.edge.map(Math.round)}|${shown.fire}|${parts.map((p) => `${nameOf(p.image)},${p.x - left},${p.y - top}`).join()}`;
   let made = kept.get(key);
   const before = last.get(host);
+  const plainly = () => { for (const p of parts) context.drawImage(p.image, x + Math.round(p.x * scale), y + Math.round(p.y * scale), Math.round(p.width * scale), Math.round(p.height * scale)); };
   if (!made && time <= 0 && host !== always) {
-    if (!before) {
-      const { imageSmoothingEnabled } = context;
-      for (const p of parts) context.drawImage(p.image, x + Math.round(p.x * scale), y + Math.round(p.y * scale), Math.round(p.width * scale), Math.round(p.height * scale));
-      context.imageSmoothingEnabled = imageSmoothingEnabled;
-      return;
-    }
+    if (!before) return plainly();
     ({ made, left, top, width, height } = before);
   } else {
     if (made) kept.delete(key);
@@ -277,7 +274,18 @@ export function drawBody(context: CanvasRenderingContext2D, host: object, parts:
   if (size > 0) smoke(false);
   context.imageSmoothingEnabled = crisp;
   context.globalAlpha = alpha * (1 - body.clear);
-  context.drawImage(made.figure, ...at);
+  // (one that only has light on it is drawn as ever: at another size its pixels would shift as the light comes)
+  if (body.tint > 0 || body.clear > 0 || body.fire > 0) context.drawImage(made.figure, ...at);
+  else plainly();
+  if (body.bright) {
+    const { globalCompositeOperation, shadowColor } = context;
+    context.globalCompositeOperation = "lighter";
+    context.shadowColor = "transparent";
+    context.globalAlpha = alpha * (1 - body.clear) * body.bright;
+    context.drawImage(made.figure, ...at);
+    context.globalCompositeOperation = globalCompositeOperation;
+    context.shadowColor = shadowColor;
+  }
   context.imageSmoothingEnabled = true;
   if (made.rim) {
     context.globalAlpha = alpha * body.rim;

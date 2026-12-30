@@ -12,14 +12,17 @@ export const TRACK = "rgba(0, 0, 0, 0.6)";
 /** From a bar down to the letters under it. */
 export const UNDER_BAR = 5;
 
-export type BarColor = "green" | "yellow" | "orange" | "red" | "casting" | "failed" | "interrupted" | "shield";
+export type BarColor = "green" | "yellow" | "orange" | "red" | "casting" | "failed" | "interrupted" | "shield" | "castingSoft" | "failedSoft" | "interruptedSoft";
 /** Health turns the picture's hue as the HUD's does (.yellow, .orange and .red in game.css). */
 const TURNED: Partial<Record<BarColor, number>> = { green: 0, yellow: 305, orange: 265, red: 250 };
 /** The others are the picture's light and dark in a color of their own. All of these stand in until the picture is there. */
 const COLORS: Record<BarColor, string> = {
   green: "#68b852", yellow: "#c8a520", orange: "#c87c1d", red: "#c81d1d",
   casting: "#ffb020", failed: "#e2452f", interrupted: "#9a9a9a", shield: "#a9d2ff",
+  castingSoft: "#e6940f", failedSoft: "#cf3a26", interruptedSoft: "#808080",
 };
+/** How much of the picture's shine a color keeps: a cast over a head has letters on it, which a bright line would run through. */
+const SHINE: Partial<Record<BarColor, number>> = { castingSoft: 0.3, failedSoft: 0.3, interruptedSoft: 0.3 };
 const ROWS = Object.keys(COLORS) as BarColor[];
 
 /** The color of a bar this full (0 to 1), as the HUD has it (ui.ts updateHealthBar). */
@@ -36,9 +39,9 @@ export function turnHue([r, g, b]: [number, number, number], degrees: number): [
   ];
 }
 /** A pixel of the picture in another color: as light or dark beside that as it was beside the picture's own middle green. */
-export function tint([r, g, b]: [number, number, number], color: string): [number, number, number] {
+export function tint([r, g, b]: [number, number, number], color: string, shine = 1): [number, number, number] {
   const light = (0.213 * r + 0.715 * g + 0.072 * b) / 150, own = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
-  return own.map((part) => Math.round(light <= 1 ? part * (0.35 + 0.65 * light) : part + (255 - part) * Math.min(0.85, (light - 1) * 1.3))) as [number, number, number];
+  return own.map((part) => Math.round(light <= 1 ? part * (0.35 + 0.65 * light) : part + (255 - part) * Math.min(0.85, (light - 1) * 1.3) * shine)) as [number, number, number];
 }
 
 let picture: HTMLImageElement | null = null;
@@ -57,7 +60,7 @@ function colored(): HTMLCanvasElement | null {
     const part = pen.getImageData(0, row * TALL, wide, TALL), turn = TURNED[color];
     for (let at = 0; at < part.data.length; at += 4) {
       const was: [number, number, number] = [part.data[at]!, part.data[at + 1]!, part.data[at + 2]!];
-      const now = turn === undefined ? tint(was, COLORS[color]) : turnHue(was, turn);
+      const now = turn === undefined ? tint(was, COLORS[color], SHINE[color]) : turnHue(was, turn);
       now.forEach((value, i) => { part.data[at + i] = value; });
     }
     pen.putImageData(part, 0, row * TALL);

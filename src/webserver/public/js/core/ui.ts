@@ -14,6 +14,7 @@ import { config } from "../web/global.js";
 import { itemForSlot, placeItemOnHotbar, refreshHotbarItems, useItem } from "./consumables.js";
 import { placeHotbar } from "./hotbarplacement.js";
 import { keepPartyTarget, partyAbsorb, updateFarPartyTargetStats } from "./partytarget.js";
+import { hasName } from "./names.js";
 import { toZoomedPx, zoomOf } from "./uiscale.js";
 import { openGameContext, worldContext } from "./gamecanvas.js";
 import { HotbarSaves, layoutSlots } from "./hotbarsaves.js";
@@ -1205,7 +1206,11 @@ function partyValue(): HTMLElement {
   return value;
 }
 
+/** What each party member's bars last were, for a frame made later: at a login they come before the player's own character is loaded. */
+const partyStats = new Map<string, Parameters<typeof updatePartyMemberStats>>();
+
 function createPartyUI(partyMembers: string[], players?: any[]) {
+  for (const name of partyStats.keys()) if (!hasName(partyMembers, name)) partyStats.delete(name);
   const partyContainer = document.getElementById("party-container");
   if (!partyContainer) return;
 
@@ -1287,18 +1292,17 @@ function createPartyUI(partyMembers: string[], players?: any[]) {
       memberElement.appendChild(barsContainer);
       partyContainer.appendChild(memberElement);
 
-      if (players) {
-        const playerData = players.find(p => p.username?.toLowerCase() === lowerName);
-        if (playerData?.stats) {
-          updatePartyMemberStats(
-            member,
-            playerData.stats.health,
-            playerData.stats.total_max_health,
-            playerData.stats.mana,
-            playerData.stats.total_max_mana
-          );
-        }
-      }
+      const told = partyStats.get(lowerName);
+      const playerData = players?.find(p => p.username?.toLowerCase() === lowerName);
+      if (playerData?.stats) {
+        updatePartyMemberStats(
+          member,
+          playerData.stats.health,
+          playerData.stats.total_max_health,
+          playerData.stats.mana,
+          playerData.stats.total_max_mana
+        );
+      } else if (told) updatePartyMemberStats(...told);
     }
   }
   fitPartyFrames();
@@ -1595,6 +1599,7 @@ function updatePartyMemberOnlineStatus(username: string, isOnline: boolean) {
  */
 function updatePartyMemberStats(username: string, health: number, maxHealth: number, mana: number, maxMana: number, absorb?: number) {
   updateFarPartyTargetStats(username, health, maxHealth, mana, maxMana, absorb);
+  partyStats.set(username.toLowerCase(), [username, health, maxHealth, mana, maxMana, absorb]);
   const partyContainer = document.getElementById("party-container");
   if (!partyContainer) return;
 

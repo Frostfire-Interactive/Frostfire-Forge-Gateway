@@ -1,15 +1,18 @@
 import { drawPlateText, onPixel, plateWidthOf } from "./nameplatecache.js";
 import { inScreenPixels, plateFont, plateTextSize, plateWidth } from "./namesize.js";
-import { BAR_HIGH, drawPlateBar, TRACK, UNDER_BAR } from "./platebars.js";
+import { BAR_HIGH, drawPlateBar, TRACK } from "./platebars.js";
 import { snapWorld } from "./worldzoom.js";
 
-// The player's own cast bar stands above the hotbar (ui.ts, #castbar), larger, in the same look. Everybody else's is part of the plate
+// The player's own cast bar stands above the hotbar (ui.ts, #castbar), larger, with the letters under it. Everybody else's is part of the plate
 // over their head. Every spell fills it with the same color; one that failed or was interrupted has its own.
 
 export type CastState = "casting" | "failed" | "interrupted";
 
 /** "acid_flask" as it is read: "Acid Flask". */
 export const spellLabel = (spell: string): string => spell.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+
+/** The seconds left of a cast as they are read, never wider than "0.0": past ten they are whole. */
+export const secondsLeft = (ms: number): string => { const left = Math.max(0, ms) / 1000; return left < 9.95 ? left.toFixed(1) : `${Math.round(left)}`; };
 
 /** As much of a name as fits, by `widthOf`: cut off with dots when it is too long. */
 export function fitted(name: string, most: number, widthOf: (text: string) => number): string {
@@ -34,20 +37,28 @@ export function cutTo(context: CanvasRenderingContext2D, text: string, most: num
   return cut;
 }
 
-/** How high the one over a head is with the letters under it, in px of the screen. */
-export const castBarHeight = (): number => BAR_HIGH + UNDER_BAR + Math.round(plateTextSize() * 0.78) + 3;
+/** How high the bar over a head is, in px of the screen: thinner than the one of health, in the middle of a row as high as that. */
+const CAST_HIGH = 4, ROW_TO_BAR = Math.ceil((BAR_HIGH - CAST_HIGH) / 2);
+/** From the top of that row down to the line its letters stand on, from the bar's ends in to them, and from its end to the time. The letters are higher
+ *  than the bar: they stand out over and under it by as much. */
+const lettersDown = (): number => Math.round((BAR_HIGH + plateTextSize() * 0.78) / 2);
+const INSET = 4, BEFORE_TIME = 6;
+/** How high the one over a head is with its letters, in px of the screen. */
+export const castBarHeight = (): number => lettersDown() + 1;
 
-/** Draws the one over a head as the bar of health over it is: its middle at `x`, its top at `y` in the world, as wide as the plate, one
- *  size on the screen at every zoom. Under it are the spell's name on the left and the seconds left on the right. */
+/** Draws the one over a head in the look of the plate's bar of health: the plate's middle at `x`, its own top at `y` in the world, one size on
+ *  the screen at every zoom. The bar begins at the plate's left end with the spell's name on it, and leaves room for the seconds left
+ *  beside it, which end at the plate's right end. */
 export function drawCastBar(context: CanvasRenderingContext2D, x: number, y: number, zoom: number, name: string, progress: number, state: CastState = "casting", left: number | null = null): void {
   const wide = plateWidth(), font = plateFont(plateTextSize());
   inScreenPixels(context, snapWorld(x), y, zoom, () => {
     context.shadowColor = "transparent";
-    const t = context.getTransform(), from = onPixel(-wide / 2, t.a, t.b, t.e), top = onPixel(0, t.d, t.c, t.f), line = top + BAR_HIGH + UNDER_BAR + Math.round(plateTextSize() * 0.78);
+    const t = context.getTransform(), from = onPixel(-wide / 2, t.a, t.b, t.e), top = onPixel(0, t.d, t.c, t.f), line = top + lettersDown();
+    const long = wide - Math.ceil(plateWidthOf(context, "0.0", font)) - BEFORE_TIME;
     context.fillStyle = TRACK;
-    context.fillRect(from - 1, top - 1, wide + 2, BAR_HIGH + 2);
-    drawPlateBar(context, state, from, top, Math.round(wide * Math.max(0, Math.min(1, progress))), BAR_HIGH);
-    const time = left === null ? 0 : drawPlateText(context, (Math.max(0, left) / 1000).toFixed(1), from + wide, line, font, "#ffffff", "right", t) * 2 + 5;
-    drawPlateText(context, cutTo(context, name, wide - time, font), from, line, font, "#ffffff", "left", t);
+    context.fillRect(from - 1, top + ROW_TO_BAR - 1, long + 2, CAST_HIGH + 2);
+    drawPlateBar(context, `${state}Soft`, from, top + ROW_TO_BAR, Math.round(long * Math.max(0, Math.min(1, progress))), CAST_HIGH);
+    if (left !== null) drawPlateText(context, secondsLeft(left), from + wide, line, font, "#ffffff", "right", t);
+    drawPlateText(context, cutTo(context, name, long - 2 * INSET, font), from + INSET, line, font, "#ffffff", "left", t);
   });
 }

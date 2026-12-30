@@ -5,6 +5,7 @@ import { boardFor, bossText, groupLine, offeredIn, personLine, ROLE_NAMES, ROLES
 import { drawGuard } from "./pressguard.js";
 import { sendRequest } from "./socket.js";
 import { hideItemTooltip, setupTextTooltip } from "./tooltip.js";
+import { loadHeads } from "./windowpictures.js";
 
 /**
  * The group finder (key I), laid out as the professions window: the dungeons and raids on its left page, the one picked on its right.
@@ -327,6 +328,7 @@ export function onFinderStatus(data: any): void {
 export function onFinderOffer(data: any): void {
   offer = data && Array.isArray(data.dungeons) ? data : null;
   render();
+  loadHeads(offer?.dungeons.flatMap((one) => one.bosses.map((boss) => boss.head)) ?? []);
 }
 
 /** FINDER_BOARD: who is listed. */

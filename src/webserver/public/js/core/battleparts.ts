@@ -1,4 +1,4 @@
-import { headFrame, placePicture } from "./battlepictures.js";
+import { headFrame, placePicture, type Spot } from "./battlepictures.js";
 import { count, objectiveText } from "./battlescore.js";
 import type { BossMark } from "./worldmapdata.js";
 
@@ -35,8 +35,9 @@ export function seal(color: string): HTMLElement {
   return node;
 }
 
-/** A battleground's picture: its first objective's place on its map. */
-export const groundPicture = (one: Details, size: number): HTMLElement => placePicture(one.map, one.objectives[0] ?? { x: (one.map?.width ?? 0) / 2, y: (one.map?.height ?? 0) / 2 }, size);
+/** Where a battleground's picture is taken: at its first objective, or in the middle of its map. */
+export const groundSpot = (one: { map: Details["map"]; objectives: Spot[] }): Spot => one.objectives[0] ?? { x: (one.map?.width ?? 0) / 2, y: (one.map?.height ?? 0) / 2 };
+export const groundPicture = (one: Details, size: number): HTMLElement => placePicture(one.map, groundSpot(one), size);
 
 /** The head of a page: a picture, a title over two lines, and what can be done. `counts`: the last line is the clock's. */
 export function pageHead(one: Details | null, [title, rank, note]: [string, string, string], act: HTMLElement | null, counts = false): HTMLElement {

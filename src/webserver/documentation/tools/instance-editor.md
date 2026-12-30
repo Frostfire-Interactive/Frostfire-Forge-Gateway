@@ -301,8 +301,8 @@ Every packet from the window checks the permission first.
 | `MAP_SUMMONING_STONES` | To client | A map's summoning stones after a save: `{ mapName, stones }`, sent to the players on it |
 | `MAP_OBJECT_OPTIONS` | To server | The Map Editor asks for the dungeons and loot tables its pickers offer |
 | `MAP_OBJECT_OPTIONS_DATA` | To client | `{ dungeons, lootTables }`, each a list of `{ id, name }` |
-| `DUNGEON_SIZE_CHOICE` | To client | A raid with more than one size, or a dungeon with more than one mode, asks the player for one: `{ dungeonId, name, sizes, modes, authorization }` |
-| `DUNGEON_SIZE_PICK` | To server | The size or mode picked: `{ authorization, size, mode }` |
+| `DUNGEON_SETTINGS` | Both | The difficulties and the raid size the player goes in with: `{ dungeon, raid, size, options, mayChange }` |
+| `DUNGEON_SETTINGS_SET` | To server | Change some of them: `{ dungeon, raid, size }`, each optional |
 | `DUNGEON_PORTAL_PREVIEW` | To server | `{ portal }`: what the named portal on your map leads to |
 | `DUNGEON_PORTAL_PREVIEW_DATA` | To client | `{ portal, map, x, y, tilewidth, tileheight, tilesets, color }`, or `map: null` |
 | `DUNGEON_PORTAL_PEEK` | To server | `{ portal, on }`: start or stop the live feed of a portal |
