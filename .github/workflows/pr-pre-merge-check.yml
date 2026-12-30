@@ -1,0 +1,31 @@
+name: PR Pre-Merge Check
+
+on:
+  pull_request:
+    branches:
+      - development
+
+concurrency:
+  group: 'pr-check-${{ github.ref }}'
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6.0.2
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Dependencies
+        run: bun install --frozen-lockfile
+
+      # (the tests that draw in a browser are left out: the map render job of the releases runs in Chrome on macOS)
+      - name: Run Unit Tests
+        run: bun test --parallel $(git ls-files 'src/*.test.ts' | grep -vE '/(maprender|bothways|softpaint)\.test\.ts$' | sed 's|^|./|')
+
+      - name: Run Type Checking
+        run: bun check
