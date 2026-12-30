@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { countdownText, duelOutcome, duelResultText, duelStateOf, opponentName, shownName } from "../webserver/public/js/core/duellogic";
+import { alreadyShown, countdownText, duelOutcome, endIsNews, duelResultText, duelStateOf, opponentName, shownName } from "../webserver/public/js/core/duellogic";
 
 // What the duel UI says (webserver/public/js/core/duellogic.ts).
 
@@ -64,5 +64,29 @@ describe("how a duel ended", () => {
     // One this client does not know still says who won.
     expect(duelResultText("something_new", "won")).toBe("You won the duel!");
     expect(duelResultText("something_new", "lost")).toBe("You lost the duel.");
+  });
+});
+
+describe("a duel that goes on while another server node takes the player over", () => {
+  const shown = duelStateOf(countdown);
+
+  test("what the new node says of the duel on the screen changes nothing there", () => {
+    expect(alreadyShown({ ...countdown, resumed: true }, shown)).toBe(true);
+    // A duel the page does not show (it logged in anew meanwhile) is put on the screen.
+    expect(alreadyShown({ ...countdown, resumed: true }, null)).toBe(false);
+    expect(alreadyShown({ ...countdown, duelId: "duel_2", resumed: true }, shown)).toBe(false);
+  });
+
+  test("a countdown that is not marked is always a new duel", () => {
+    expect(alreadyShown(countdown, shown)).toBe(false);
+  });
+
+  test("an end is always shown, but one told again only for the duel on the screen", () => {
+    expect(endIsNews({ duelId: "duel_1", winnerId: "a" }, shown)).toBe(true);
+    expect(endIsNews({ duelId: "duel_1", winnerId: "a" }, null)).toBe(true);
+    expect(endIsNews({ duelId: "duel_1", winnerId: "a", resumed: true }, shown)).toBe(true);
+    // The node that was left got its word through first, or the page shows another duel by now.
+    expect(endIsNews({ duelId: "duel_1", winnerId: "a", resumed: true }, null)).toBe(false);
+    expect(endIsNews({ duelId: "duel_1", winnerId: "a", resumed: true }, duelStateOf({ ...countdown, duelId: "duel_2" }))).toBe(false);
   });
 });

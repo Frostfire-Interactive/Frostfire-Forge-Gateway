@@ -4,7 +4,7 @@
 import Cache from "./cache.js";
 import { cachedPlayerId, sendRequest } from "./socket.js";
 import { showNotification } from "./notifications.js";
-import { countdownText, duelOutcome, duelResultText, duelStateOf, opponentName } from "./duellogic.ts";
+import { alreadyShown, countdownText, duelOutcome, duelResultText, duelStateOf, endIsNews, opponentName } from "./duellogic.ts";
 
 const cache = Cache.getInstance();
 
@@ -30,6 +30,9 @@ function div(className: string, text?: string): HTMLDivElement {
 
 /** The countdown has begun: the duel's ground and flag are drawn from now on, and nothing is fought until it is over. */
 export function startDuelCountdown(data: any): void {
+  // Another server node took the player over in the middle of their duel, and tells them of it again: it is on the
+  // screen already, with its countdown running by this page's own clock.
+  if (alreadyShown(data, cache.duel)) return;
   cache.duel = duelStateOf(data);
   cache.inDuel = false;
 
@@ -44,6 +47,10 @@ export function startDuelCountdown(data: any): void {
   removeCountdownOverlay();
   removeResultBanner();
 
+  showForfeitButton("Call off duel");
+  // Told again of a duel whose countdown is over: there is nothing to count, DUEL_STARTED follows.
+  if (!((Number(data.countdownSeconds) || 0) > 0)) return;
+
   const endsAt = performance.now() + (Number(data.countdownSeconds) || 0) * 1000;
   const left = () => (endsAt - performance.now()) / 1000;
 
@@ -53,8 +60,6 @@ export function startDuelCountdown(data: any): void {
   const numberEl = div("duel-countdown-number", countdownText(left()));
   countdownOverlay.appendChild(numberEl);
   document.body.appendChild(countdownOverlay);
-
-  showForfeitButton("Call off duel");
 
   // By the clock, not by counting ticks: a tab in the background does not fall behind.
   countdownInterval = setInterval(() => {
@@ -70,15 +75,19 @@ export function startDuelCountdown(data: any): void {
 export function onDuelStarted(_data: any): void {
   removeCountdownOverlay();
   if (!cache.duel) return;
+  // (said once: a server node that takes the player over says again that it has begun)
+  const begun = cache.inDuel;
   cache.inDuel = true;
   showForfeitButton("Give up duel");
-  showNotification(`Duel started against ${opponentName(cache.duel, selfId())}!`, true);
+  if (!begun) showNotification(`Duel started against ${opponentName(cache.duel, selfId())}!`, true);
 }
 
 /**
  * Takes the duel off the screen: its countdown, its button, its ground and flag. Also called when the duel is gone
- * without a word from the server: the connection was lost, or another server node took the player over. A duel does
- * not outlast either, and the DUEL_ENDED that says so was sent to a connection that is no longer read.
+ * without a word from the server: the connection was lost and the page logs in anew. A duel does not outlast that,
+ * and the DUEL_ENDED that says so was sent to a connection that is no longer read. It does outlast a move to another
+ * server node that keeps the player as they are (a resumed handoff): the duel stays on the screen, and the new node
+ * says how it stands.
  */
 export function clearDuel(): void {
   removeCountdownOverlay();
@@ -90,6 +99,9 @@ export function clearDuel(): void {
 
 /** Duel ended — show result banner, clean up state. */
 export function onDuelEnded(data: any): void {
+  // A duel that ended while the player was between two server nodes is told by the new one. If the old one got its
+  // word through first, or the page shows another duel by now, there is nothing to say.
+  if (!endIsNews(data, cache.duel)) return;
   clearDuel();
 
   const outcome = duelOutcome(data, selfId());

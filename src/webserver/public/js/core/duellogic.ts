@@ -44,6 +44,19 @@ export function duelStateOf(data: any): DuelState {
   };
 }
 
+/**
+ * Whether a DUEL_COUNTDOWN tells of the duel that is on the screen already. A server node that takes the player over
+ * in the middle of a duel marks what it says of it `resumed`.
+ */
+export function alreadyShown(data: any, shown: { duelId: string } | null): boolean {
+  return data?.resumed === true && !!shown && shown.duelId === String(data.duelId);
+}
+
+/** Whether a DUEL_ENDED is to be shown: always, but one marked `resumed` only for the duel that is on the screen. */
+export function endIsNews(data: any, shown: { duelId: string } | null): boolean {
+  return data?.resumed !== true || (!!shown && shown.duelId === String(data?.duelId));
+}
+
 /** How a duel ended for this player, from what DUEL_ENDED carries. No winner: nobody won. */
 export function duelOutcome(data: { winnerId?: string | null }, selfId: string): DuelOutcome {
   if (!data?.winnerId) return "none";
